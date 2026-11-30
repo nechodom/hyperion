@@ -6570,3 +6570,109 @@ tr:hover .fm-act { color: var(--text-dim); }
 @media (hover: hover) and (min-width: 701px) {
   .fm-table tr:not(:hover):not(:focus-within) .fm-act { opacity: 0.7; }
 }
+
+/* ============================================================
+ * Payments calendar (/calendar)
+ * ============================================================ */
+.cal-head { gap: 0.6rem; }
+.cal-month { font-size: 1rem; font-weight: 600; color: var(--text); min-width: 9.5rem; }
+.cal-nav { display: inline-flex; gap: 0.25rem; }
+.cal-grid { border-top: 1px solid var(--border); }
+.cal-row { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.cal-dow > span {
+  padding: 0.4rem 0.55rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+.cal-cell {
+  min-height: 6.2rem;
+  padding: 0.35rem 0.4rem 0.45rem;
+  border-top: 1px solid var(--border);
+  border-left: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 0;
+}
+.cal-row > .cal-cell:first-child { border-left: 0; }
+.cal-cell.blank { background: var(--surface-2); }
+.cal-cell.past > .cal-item { opacity: 0.55; }
+.cal-day {
+  align-self: flex-start;
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-dim);
+  padding: 0.05rem 0.35rem;
+  border-radius: var(--radius-pill);
+}
+.cal-cell.past .cal-day { opacity: 0.6; }
+.cal-cell.today .cal-day { background: var(--text); color: var(--surface); font-weight: 600; }
+.cal-item {
+  display: flex;
+  flex-direction: column;
+  padding: 0.2rem 0.4rem;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: 0.74rem;
+  line-height: 1.25;
+  text-decoration: none;
+  min-width: 0;
+}
+.cal-item:hover { border-color: var(--text-dim); text-decoration: none; }
+.cal-item.care { border-style: dashed; }
+.cal-item-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.cal-item-amt { color: var(--text-dim); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cal-more { font-size: 0.72rem; color: var(--text-dim); padding-left: 0.4rem; }
+.cal-empty { padding: 1.1rem 1rem; }
+.cal-table td.num, .cal-table th.right { font-variant-numeric: tabular-nums; }
+.cal-table tr.cal-past td { opacity: 0.6; }
+.cal-table .nowrap { white-space: nowrap; }
+@media (max-width: 720px) {
+  /* A month grid of names does not fit a phone: keep the grid as a dot map
+     of busy days and leave the detail to the list under it. */
+  .cal-cell { min-height: 3rem; align-items: center; }
+  .cal-day { align-self: center; }
+  .cal-item, .cal-more { display: none; }
+  .cal-cell.has::after {
+    content: "";
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: var(--text);
+  }
+  .cal-cell.has.past::after { opacity: 0.4; }
+}
+.cal-item.own { border-color: var(--text-dim); background: transparent; }
+.cal-fold { border-top: 1px solid var(--border); }
+.cal-fold > summary {
+  padding: 0.75rem 1rem;
+  cursor: pointer;
+  font-size: 0.88rem;
+  font-weight: 500;
+  color: var(--text);
+}
+.cal-fold > summary:hover { background: var(--surface-2); }
+.cal-form, .cal-import { padding: 0.25rem 1rem 1rem; }
+.cal-form {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 0.75rem;
+  align-items: end;
+}
+.cal-f { display: flex; flex-direction: column; gap: 0.3rem; grid-column: span 2; min-width: 0; font-size: 0.8rem; color: var(--text-dim); }
+.cal-f.wide { grid-column: span 4; }
+.cal-f.narrow { grid-column: span 2; }
+.cal-f em { font-style: normal; font-size: 0.72rem; }
+.cal-form-actions { grid-column: 1 / -1; display: flex; gap: 0.5rem; margin-top: 0.25rem; }
+.cal-import { display: flex; flex-direction: column; gap: 0.75rem; }
+.cal-import p { margin: 0; font-size: 0.82rem; line-height: 1.55; }
+.cal-import textarea { width: 100%; font-family: var(--font-mono, ui-monospace, monospace); font-size: 0.8rem; }
+.cal-errors { margin: 0.4rem 0 0; padding-left: 1.1rem; }
+@media (max-width: 720px) {
+  .cal-form { grid-template-columns: 1fr; }
+  .cal-f, .cal-f.wide, .cal-f.narrow { grid-column: 1 / -1; }
+}

@@ -89,6 +89,18 @@ pub const ENTRIES: &[Entry] = &[
         needs: Some(Capability::HostingFiles),
         all_sites: false,
     },
+    Entry {
+        id: 6,
+        date: "2026-11-30",
+        title: "Payments calendar",
+        body: "The Overview has a Calendar tab: which hosting and care payments fall in each \
+               month and what every website costs, with CSV export. Add or import your own \
+               entries, such as websites hosted elsewhere.",
+        link: "/calendar",
+        link_label: "Open the calendar",
+        needs: Some(Capability::ProfilesManage),
+        all_sites: true,
+    },
 ];
 
 /// The entries a session may see: newest first, at most [`FEED_LIMIT`],

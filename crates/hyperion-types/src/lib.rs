@@ -15,6 +15,8 @@
 
 pub mod acme_dns;
 pub mod antivirus;
+pub mod billing;
+pub mod calendar_entry;
 pub mod care_check;
 pub mod cert;
 pub mod clock;
@@ -53,6 +55,10 @@ pub mod wp;
 pub mod wpcron;
 
 pub use acme_dns::{AcmeDnsConfig, AcmeDnsLabel};
+pub use billing::{
+    billing_interval_secs, billing_occurrences, BillingCharge, BillingOverviewRow, BillingPrice,
+};
+pub use calendar_entry::{CalendarEntriesOp, CalendarEntry, CalendarEntryInput};
 pub use cert::{CertInfo, CertOverviewItem, CertRenewOutcome, CertRenewResult, PanelCertProgress};
 pub use db::{DbProvision, DbSummary};
 pub use dkim::DkimStatus;

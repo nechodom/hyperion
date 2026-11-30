@@ -27,6 +27,10 @@ struct DashboardTpl<'a> {
     active: &'static str,
     css_version: &'static str,
     htmx_version: &'static str,
+    /// The Overview / Calendar tab strip, for sessions that may open the
+    /// payments calendar.
+    show_calendar: bool,
+    tab: &'static str,
     agent_info: Option<AgentInfo>,
     recent: Vec<HostingSummary>,
     cluster: Option<ClusterStats>,
@@ -222,6 +226,8 @@ pub async fn get_dashboard(
         username: &ctx.username,
         user_initial: super::user_initial(&ctx.username),
         active: "dashboard",
+        show_calendar: crate::handlers::calendar::may_see(&ctx),
+        tab: "overview",
         css_version: super::css_version(),
         htmx_version: super::htmx_version(),
         agent_info: info,

@@ -855,14 +855,17 @@ async fn seed_demo(svc: &Arc<StubService>) {
                 2 | 3 | 4 | 6 => pids[1],
                 _ => continue,
             };
+            // The price snapshot and a billing clock, spread over the month
+            // so the payments calendar has something on several days.
+            let price = if pid == pids[0] { 19_900 } else { 59_900 };
             upsert_apply(
                 pool,
                 &HostingId(id.clone()),
                 Some(pid),
-                None,
-                None,
-                None,
-                None,
+                Some(price),
+                Some("CZK"),
+                Some("monthly"),
+                Some(now + (n as i64 * 4 + 2) * 86_400),
                 None,
                 None,
                 now - 30 * 86_400,
@@ -870,6 +873,41 @@ async fn seed_demo(svc: &Arc<StubService>) {
             .await
             .expect("profile apply");
         }
+        // Own calendar entries: a website hosted elsewhere, a licence, a date.
+        let entry = |name: &str, kind: &str, date: &str, repeat: &str, amount: Option<i64>| {
+            hyperion_types::CalendarEntryInput {
+                name: name.into(),
+                kind: kind.into(),
+                date: date.into(),
+                repeat: repeat.into(),
+                amount_minor: amount,
+                currency: amount.map(|_| "CZK".into()),
+                note: String::new(),
+            }
+        };
+        hyperion_state::calendar_entries::insert_all(
+            pool,
+            &[
+                entry(
+                    "stary-web.cz — other provider",
+                    "hosting",
+                    "2026-01-18",
+                    "yearly",
+                    Some(149_000),
+                ),
+                entry(
+                    "Elementor Pro licence",
+                    "event",
+                    "2026-03-07",
+                    "yearly",
+                    Some(499_000),
+                ),
+                entry("Quarterly review", "event", "2026-01-12", "quarterly", None),
+            ],
+            now,
+        )
+        .await
+        .expect("calendar entries");
     }
 
     // Hostings-list facts: WordPress on most sites, certificates at a mix

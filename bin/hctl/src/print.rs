@@ -1287,6 +1287,25 @@ pub fn print_pretty(resp: &Response) {
         Response::WpMailAutofixSet(on) => {
             println!("wp mail self-repair: {}", if *on { "on" } else { "off" });
         }
+        Response::BillingOverview(rows) => {
+            if rows.is_empty() {
+                println!("(no hosting on this node)");
+            }
+            for r in rows {
+                let price = r.price.as_ref().map_or("—".to_string(), |p| {
+                    format!("{}.{:02} {}/{}", p.minor / 100, p.minor % 100, p.currency, p.interval)
+                });
+                println!("{:<34} {:<28} +{} care", r.domain, price, r.charges.len());
+            }
+        }
+        Response::CalendarEntries(rows) => {
+            if rows.is_empty() {
+                println!("(no calendar entries)");
+            }
+            for e in rows {
+                println!("{:<5} {} {:<10} {}", e.id, e.date, e.repeat, e.name);
+            }
+        }
         Response::CareOverview(rows) => {
             if rows.is_empty() {
                 println!("(no site on this node holds a care package)");
