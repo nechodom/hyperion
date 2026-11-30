@@ -2377,6 +2377,16 @@ impl<A: AdapterPort + 'static> AgentApi for AgentImpl<A> {
     ) -> Result<Vec<hyperion_types::care_check::CareOverviewRow>, RpcError> {
         self.svc.care_overview(period).await
     }
+    async fn billing_overview(&self) -> Result<Vec<hyperion_types::BillingOverviewRow>, RpcError> {
+        self.svc.billing_overview().await
+    }
+    async fn calendar_entries(
+        &self,
+        op: hyperion_types::CalendarEntriesOp,
+        actor: String,
+    ) -> Result<Vec<hyperion_types::CalendarEntry>, RpcError> {
+        self.svc.calendar_entries(op, &actor).await
+    }
     async fn site_check_run(
         &self,
         sel: HostingSelector,

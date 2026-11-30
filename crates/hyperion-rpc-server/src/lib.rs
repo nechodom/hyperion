@@ -2343,6 +2343,14 @@ async fn dispatch_request(api: Arc<dyn AgentApi>, req: Request) -> Response {
             Ok(repriced) => Response::PackageReprice { repriced },
             Err(e) => Response::Error(e),
         },
+        Request::BillingOverview => match api.billing_overview().await {
+            Ok(v) => Response::BillingOverview(v),
+            Err(e) => Response::Error(e),
+        },
+        Request::CalendarEntries { op, actor } => match api.calendar_entries(op, actor).await {
+            Ok(v) => Response::CalendarEntries(v),
+            Err(e) => Response::Error(e),
+        },
         Request::CareOverview { period } => match api.care_overview(period).await {
             Ok(v) => Response::CareOverview(v),
             Err(e) => Response::Error(e),
@@ -4500,6 +4508,18 @@ mod tests {
             &self,
             _: String,
         ) -> Result<Vec<hyperion_types::care_check::CareOverviewRow>, RpcError> {
+            Ok(vec![])
+        }
+        async fn billing_overview(
+            &self,
+        ) -> Result<Vec<hyperion_types::BillingOverviewRow>, RpcError> {
+            Ok(vec![])
+        }
+        async fn calendar_entries(
+            &self,
+            _: hyperion_types::CalendarEntriesOp,
+            _: String,
+        ) -> Result<Vec<hyperion_types::CalendarEntry>, RpcError> {
             Ok(vec![])
         }
         async fn site_check_run(

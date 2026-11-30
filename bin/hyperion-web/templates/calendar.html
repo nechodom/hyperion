@@ -1,0 +1,325 @@
+{% extends "base.html" %}
+{% block title %}Calendar · Hyperion{% endblock %}
+{% block main %}
+<div class="page-header">
+  <div>
+    <h1>Payments calendar</h1>
+    <div class="subtitle">When each hosting and care package is next due, and what every website costs. Hyperion only reminds — it does not charge anyone.</div>
+  </div>
+</div>
+
+{% include "_overview_tabs.html" %}
+
+{% if let Some(m) = flash %}
+  <div class="flash success"><div class="flash-body">{{ m }}</div></div>
+{% endif %}
+{% if let Some(e) = error %}
+  <div class="flash error"><div class="flash-body">{{ e }}</div></div>
+{% endif %}
+
+{% if !unreachable.is_empty() %}
+  <div class="flash warn">
+    <div class="flash-body">
+      <strong>Incomplete.</strong>
+      No answer from {{ unreachable|join(", ") }} — its websites are missing from this page, and the export is refused until it answers. A server on an older version needs an update first.
+    </div>
+  </div>
+{% endif %}
+
+<div class="group">
+  <div class="ghead cal-head">
+    <span class="cal-month">{{ month_name }}</span>
+    <span class="cal-nav">
+      <a class="btn ghost small" href="/calendar?month={{ prev }}" aria-label="Previous month" title="Previous month">‹</a>
+      <a class="btn ghost small" href="/calendar?month={{ next }}" aria-label="Next month" title="Next month">›</a>
+      {% if !is_current %}<a class="btn ghost small" href="/calendar">Today</a>{% endif %}
+    </span>
+    <span class="grow"></span>
+    <span class="ghead-note">
+      {% if payments.is_empty() %}No payments this month{% else %}{{ payments.len() }} payment{% if payments.len() != 1 %}s{% endif %} · <strong>{{ month_total }}</strong>{% endif %}
+    </span>
+  </div>
+
+  <div class="cal-grid" role="table" aria-label="Payments in {{ month_name }}">
+    <div class="cal-row cal-dow" role="row">
+      <span role="columnheader">Mon</span><span role="columnheader">Tue</span><span role="columnheader">Wed</span><span role="columnheader">Thu</span><span role="columnheader">Fri</span><span role="columnheader">Sat</span><span role="columnheader">Sun</span>
+    </div>
+    {% for week in weeks %}
+    <div class="cal-row" role="row">
+      {% for c in week %}
+        {% if c.day == 0 %}
+          <div class="cal-cell blank" role="cell"></div>
+        {% else %}
+          <div class="cal-cell{% if c.today %} today{% endif %}{% if c.past %} past{% endif %}{% if c.count > 0 %} has{% endif %}" role="cell">
+            <span class="cal-day">{{ c.day }}</span>
+            {% for i in c.items %}
+              <a class="cal-item{% if i.care %} care{% endif %}{% if i.own %} own{% endif %}" href="{% if i.own %}#own{% else %}/hostings/{{ i.hosting_id }}{% endif %}" title="{{ i.domain }} · {{ i.item }} · {{ i.amount }}">
+                <span class="cal-item-name">{{ i.domain }}</span>
+                <span class="cal-item-amt">{% if i.own && i.amount == "—" %}{{ i.item }}{% else %}{{ i.amount }}{% endif %}</span>
+              </a>
+            {% endfor %}
+            {% if c.more > 0 %}<a class="cal-more" href="#payments">+{{ c.more }} more</a>{% endif %}
+          </div>
+        {% endif %}
+      {% endfor %}
+    </div>
+    {% endfor %}
+  </div>
+</div>
+
+<div class="group" id="payments">
+  <div class="ghead">
+    Payments in {{ month_name }}
+    <span class="grow"></span>
+    {% if !payments.is_empty() && unreachable.is_empty() %}
+      <a class="btn ghost small" href="/calendar/export?what=month&amp;month={{ month }}">Export CSV</a>
+    {% endif %}
+  </div>
+  {% if payments.is_empty() %}
+    <div class="cal-empty text-soft">Nothing is due in {{ month_name }}.</div>
+  {% else %}
+  <div class="table-wrap">
+    <table class="cal-table">
+      <thead>
+        <tr>
+          <th>Date</th>
+          <th>Website</th>
+          <th>For</th>
+          {% if multi_node %}<th class="hide-on-phone">Server</th>{% endif %}
+          <th class="right">Amount</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for p in payments %}
+        <tr{% if p.past %} class="cal-past"{% endif %}>
+          <td class="nowrap"><span class="text-soft">{{ p.weekday }}</span> {{ p.date }}</td>
+          <td>{% if p.own %}<a href="#own">{{ p.domain }}</a>{% else %}<a href="/hostings/{{ p.hosting_id }}">{{ p.domain }}</a>{% endif %}</td>
+          <td>{% if p.care %}<span class="pill">Care</span> {% endif %}{% if p.own %}<span class="pill">Own</span> {% endif %}{{ p.item }} <span class="text-soft">· {{ p.interval }}</span></td>
+          {% if multi_node %}<td class="hide-on-phone text-soft">{{ p.node }}</td>{% endif %}
+          <td class="right nowrap num">{{ p.amount }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+</div>
+
+<div class="group" id="own">
+  <div class="ghead">
+    Own entries
+    <span class="grow"></span>
+    <span class="ghead-note">Websites hosted elsewhere, domains, licences, one-off dates. Shown and summed here; nothing is sent for them.</span>
+  </div>
+  {% if own.is_empty() %}
+    <div class="cal-empty text-soft">No own entries yet. Add one below, or import a CSV.</div>
+  {% else %}
+  <div class="table-wrap">
+    <table class="cal-table">
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>First date</th>
+          <th class="hide-on-phone">Repeats</th>
+          <th class="right">Amount</th>
+          <th class="nowrap">Next</th>
+          <th class="hide-on-phone">Note</th>
+          <th class="right">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for e in own %}
+        <tr>
+          <td>{{ e.name }} <span class="pill">{% if e.event %}Event{% else %}External hosting{% endif %}</span></td>
+          <td class="nowrap">{{ e.date }}</td>
+          <td class="hide-on-phone">{{ e.repeat }}</td>
+          <td class="right nowrap num">{{ e.amount }}</td>
+          <td class="nowrap">{{ e.next }}</td>
+          <td class="hide-on-phone text-soft">{{ e.note }}</td>
+          <td class="right nowrap">
+            <a class="btn ghost small" href="/calendar?month={{ month }}&amp;edit={{ e.id }}#own-form">Edit</a>
+            <form method="post" action="/calendar/entries/delete" style="display:inline"
+                  data-confirm-title="Delete {{ e.name }}"
+                  data-confirm-body="The entry leaves the calendar, the price list and the exports. This cannot be undone."
+                  data-confirm-confirm-label="Delete">
+              <input type="hidden" name="_csrf" value="{{ csrf }}">
+              <input type="hidden" name="id" value="{{ e.id }}">
+              <input type="hidden" name="month" value="{{ month }}">
+              <button type="submit" class="btn ghost small danger">Delete</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+
+  <details class="cal-fold" id="own-form" {% if form.open %}open{% endif %}>
+    <summary>{% if form.id.is_empty() %}Add an entry{% else %}Edit entry{% endif %}</summary>
+    <form method="post" action="/calendar/entries/save" class="cal-form">
+      <input type="hidden" name="_csrf" value="{{ csrf }}">
+      <input type="hidden" name="id" value="{{ form.id }}">
+      <input type="hidden" name="month" value="{{ month }}">
+      <label class="cal-f wide">
+        <span>Name</span>
+        <input type="text" name="name" value="{{ form.name }}" maxlength="120" required placeholder="client.com — other provider">
+      </label>
+      <label class="cal-f">
+        <span>Kind</span>
+        <select name="kind">
+          <option value="hosting" {% if form.kind != "event" %}selected{% endif %}>External hosting</option>
+          <option value="event" {% if form.kind == "event" %}selected{% endif %}>Event</option>
+        </select>
+      </label>
+      <label class="cal-f">
+        <span>Date</span>
+        <input type="date" name="date" value="{{ form.date }}" required>
+      </label>
+      <label class="cal-f">
+        <span>Repeats</span>
+        <select name="repeat">
+          <option value="none" {% if form.repeat == "none" %}selected{% endif %}>Once</option>
+          <option value="monthly" {% if form.repeat == "monthly" %}selected{% endif %}>Monthly</option>
+          <option value="quarterly" {% if form.repeat == "quarterly" %}selected{% endif %}>Quarterly</option>
+          <option value="yearly" {% if form.repeat == "yearly" %}selected{% endif %}>Yearly</option>
+        </select>
+      </label>
+      <label class="cal-f">
+        <span>Amount <em class="text-soft">optional</em></span>
+        <input type="text" name="amount" value="{{ form.amount }}" inputmode="decimal" placeholder="1200.00">
+      </label>
+      <label class="cal-f narrow">
+        <span>Currency</span>
+        <input type="text" name="currency" value="{{ form.currency }}" maxlength="8" placeholder="CZK">
+      </label>
+      <label class="cal-f wide">
+        <span>Note <em class="text-soft">optional</em></span>
+        <input type="text" name="note" value="{{ form.note }}" maxlength="500">
+      </label>
+      <div class="cal-form-actions">
+        <button type="submit" class="btn primary">{% if form.id.is_empty() %}Add entry{% else %}Save entry{% endif %}</button>
+        {% if !form.id.is_empty() %}<a class="btn ghost" href="/calendar?month={{ month }}#own">Cancel</a>{% endif %}
+      </div>
+    </form>
+  </details>
+
+  <details class="cal-fold" id="own-import" {% if preview.is_some() %}open{% endif %}>
+    <summary>Import from CSV</summary>
+    <form method="post" action="/calendar/entries/import" class="cal-import">
+      <input type="hidden" name="_csrf" value="{{ csrf }}">
+      <input type="hidden" name="month" value="{{ month }}">
+      <p class="text-soft">
+        First line names the columns: <code>name, kind, date, repeat, amount, currency, note</code>.
+        Only <code>name</code> and <code>date</code> are required. Kind is <code>hosting</code> or <code>event</code>;
+        repeat is <code>none</code>, <code>monthly</code>, <code>quarterly</code> or <code>yearly</code>;
+        dates are <code>2027-03-15</code> or <code>15.3.2027</code>. Commas or semicolons. A file exported from this page imports as it is.
+      </p>
+      <input type="file" id="cal-import-file" accept=".csv,text/csv,text/plain">
+      <textarea name="csv" id="cal-import-text" rows="7" spellcheck="false" placeholder="name,kind,date,repeat,amount,currency,note&#10;client.com,hosting,2027-03-15,yearly,1200,CZK,other provider">{{ import_csv }}</textarea>
+      {% if let Some(pv) = preview %}
+        {% if !pv.errors.is_empty() %}
+          <div class="flash error">
+            <div class="flash-body">
+              <strong>Nothing was imported.</strong> Fix {% if pv.errors.len() == 1 %}this line{% else %}these {{ pv.errors.len() }} lines{% endif %} and check again:
+              <ul class="cal-errors">
+                {% for err in pv.errors %}<li>Line {{ err.0 }}: {{ err.1 }}</li>{% endfor %}
+              </ul>
+            </div>
+          </div>
+        {% endif %}
+        {% if !pv.rows.is_empty() %}
+        <div class="table-wrap">
+          <table class="cal-table">
+            <thead><tr><th>Name</th><th>Kind</th><th>Date</th><th>Repeats</th><th class="right">Amount</th><th class="hide-on-phone">Note</th></tr></thead>
+            <tbody>
+              {% for r in pv.rows %}
+              <tr>
+                <td>{{ r.name }}</td>
+                <td>{% if r.event %}Event{% else %}External hosting{% endif %}</td>
+                <td class="nowrap">{{ r.date }}</td>
+                <td>{{ r.repeat }}</td>
+                <td class="right nowrap num">{{ r.amount }}</td>
+                <td class="hide-on-phone text-soft">{{ r.note }}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% endif %}
+      {% endif %}
+      <div class="cal-form-actions">
+        <button type="submit" class="btn ghost">Check the file</button>
+        {% if let Some(pv) = preview %}{% if pv.errors.is_empty() && !pv.rows.is_empty() %}
+          <button type="submit" name="confirm" value="1" class="btn primary">Import {{ pv.rows.len() }} entr{% if pv.rows.len() == 1 %}y{% else %}ies{% endif %}</button>
+        {% endif %}{% endif %}
+      </div>
+    </form>
+  </details>
+</div>
+<script>
+  /* Picking a file only fills the box: the text is what gets checked and
+     imported, so what is on screen is exactly what is sent. */
+  (function () {
+    var file = document.getElementById('cal-import-file');
+    var text = document.getElementById('cal-import-text');
+    if (!file || !text) return;
+    file.addEventListener('change', function () {
+      var f = file.files && file.files[0];
+      if (!f) return;
+      f.text().then(function (t) { text.value = t; });
+    });
+  })();
+</script>
+
+<div class="group" id="prices">
+  <div class="ghead">
+    Websites and prices
+    <span class="grow"></span>
+    <span class="ghead-note">
+      {{ sites.len() }} website{% if sites.len() != 1 %}s{% endif %}{% if unpriced > 0 %} · {{ unpriced }} without a price{% endif %}{% if !yearly_total.is_empty() %} · <strong>{{ yearly_total }}</strong> per year{% endif %}
+    </span>
+    {% if !sites.is_empty() && unreachable.is_empty() %}
+      <a class="btn ghost small" href="/calendar/export?what=sites">Export CSV</a>
+    {% endif %}
+  </div>
+  {% if sites.is_empty() %}
+    <div class="cal-empty text-soft">No websites yet.</div>
+  {% else %}
+  <div class="table-wrap">
+    <table class="cal-table">
+      <thead>
+        <tr>
+          <th>Website</th>
+          {% if multi_node %}<th class="hide-on-phone">Server</th>{% endif %}
+          <th class="hide-on-phone">Profile</th>
+          <th>Hosting</th>
+          <th class="hide-on-phone">Care packages</th>
+          <th class="nowrap">Next payment</th>
+          <th class="right">Per year</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for s in sites %}
+        <tr>
+          <td>
+            {% if s.external %}{{ s.domain }} <span class="pill" title="Hosted elsewhere — one of your own entries">External</span>{% else %}<a href="/hostings/{{ s.hosting_id }}">{{ s.domain }}</a>{% endif %}
+            {% if s.suspended %}<span class="pill warn" title="Suspended websites are still billed">Suspended</span>{% endif %}
+          </td>
+          {% if multi_node %}<td class="hide-on-phone text-soft">{{ s.node }}</td>{% endif %}
+          <td class="hide-on-phone">{{ s.profile }}</td>
+          <td class="nowrap num">{{ s.price }}</td>
+          <td class="hide-on-phone">
+            {% if s.care.is_empty() %}<span class="text-soft">—</span>{% endif %}
+            {% for c in s.care %}<div>{{ c }}</div>{% endfor %}
+          </td>
+          <td class="nowrap">{{ s.next }}</td>
+          <td class="right nowrap num">{{ s.yearly }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

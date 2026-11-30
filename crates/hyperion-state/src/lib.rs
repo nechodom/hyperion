@@ -14,6 +14,7 @@ pub mod audit;
 pub mod backup_targets;
 pub mod backups;
 pub mod bans;
+pub mod calendar_entries;
 pub mod capabilities;
 pub mod certificates;
 pub mod custom_roles;

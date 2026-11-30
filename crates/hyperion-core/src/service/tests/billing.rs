@@ -133,3 +133,187 @@ async fn a_hosting_price_needs_all_three_parts_or_none() {
     assert_eq!(cleared.next_billing_at, None, "no price, no billing clock");
     assert!(cleared.price_pinned);
 }
+
+#[tokio::test]
+async fn billing_overview_lists_live_sites_with_snapshots() {
+    let pool = open_memory().await.expect("open");
+    let s = svc(pool.clone(), package_mocks_two_sites());
+    for d in ["placeny.cz", "zdarma.cz", "kos.cz"] {
+        s.create(req_no_db(d)).await.expect("create");
+    }
+    let sel = |d: &str| HostingSelector::Domain(Domain::parse(d).unwrap());
+    let paid = s.get(sel("placeny.cz")).await.expect("get");
+    for d in ["placeny.cz", "kos.cz"] {
+        s.hosting_price_set(
+            sel(d),
+            Some(19_900),
+            Some("CZK".into()),
+            Some("monthly".into()),
+            false,
+        )
+        .await
+        .expect("price");
+    }
+    let plan = s
+        .package_create(care_input("Péče", PackageFeatures::default()))
+        .await
+        .expect("plan");
+    s.package_activate(sel("placeny.cz"), plan.id, None, None)
+        .await
+        .expect("activate");
+    // Suspension is not cancellation; the bin is.
+    sqlx::query("UPDATE hostings SET state = 'suspended' WHERE domain = 'placeny.cz'")
+        .execute(&pool)
+        .await
+        .expect("suspend");
+    sqlx::query("UPDATE hostings SET state = 'trashed' WHERE domain = 'kos.cz'")
+        .execute(&pool)
+        .await
+        .expect("trash");
+
+    let rows = s.billing_overview().await.expect("overview");
+    let domains: Vec<&str> = rows.iter().map(|r| r.domain.as_str()).collect();
+    assert_eq!(domains, ["placeny.cz", "zdarma.cz"], "trashed left out");
+
+    let p = &rows[0];
+    assert_eq!(p.hosting_id, paid.id.as_str());
+    assert_eq!(p.state, "suspended");
+    let price = p.price.as_ref().expect("priced");
+    assert_eq!(
+        (
+            price.minor,
+            price.currency.as_str(),
+            price.interval.as_str()
+        ),
+        (19_900, "CZK", "monthly")
+    );
+    assert!(p.next_billing_at.is_some() && p.applied_at.is_some());
+    assert_eq!(p.charges.len(), 1);
+    assert_eq!(p.charges[0].name, "Péče");
+    assert_eq!(p.charges[0].price.as_ref().map(|c| c.minor), Some(49_000));
+    assert!(p.charges[0].next_billing_at.is_some() && p.charges[0].since.is_some());
+
+    // An unpriced site is listed, not dropped.
+    let free = &rows[1];
+    assert!(free.price.is_none() && free.next_billing_at.is_none() && free.charges.is_empty());
+}
+
+#[tokio::test]
+async fn calendar_entries_are_saved_validated_and_imported_whole() {
+    use hyperion_types::{CalendarEntriesOp as Op, CalendarEntryInput};
+    let pool = open_memory().await.expect("open");
+    let s = svc(pool.clone(), happy_mocks());
+    let input = |name: &str, date: &str| CalendarEntryInput {
+        name: name.into(),
+        kind: "hosting".into(),
+        date: date.into(),
+        repeat: "yearly".into(),
+        amount_minor: Some(120_000),
+        currency: Some("czk".into()),
+        note: String::new(),
+    };
+    assert!(s
+        .calendar_entries(Op::List, "kevin")
+        .await
+        .expect("list")
+        .is_empty());
+
+    let list = s
+        .calendar_entries(
+            Op::Save {
+                id: None,
+                input: input(" klient.cz ", "2027-03-05"),
+            },
+            "kevin",
+        )
+        .await
+        .expect("add");
+    assert_eq!(list.len(), 1);
+    assert_eq!(
+        (list[0].name.as_str(), list[0].currency.as_deref()),
+        ("klient.cz", Some("CZK"))
+    );
+    let id = list[0].id;
+
+    // A refused row changes nothing.
+    assert!(matches!(
+        s.calendar_entries(
+            Op::Save {
+                id: Some(id),
+                input: input("", "2027-03-05")
+            },
+            "kevin"
+        )
+        .await,
+        Err(RpcError::Validation { .. })
+    ));
+    assert!(matches!(
+        s.calendar_entries(
+            Op::Save {
+                id: Some(id + 99),
+                input: input("x", "2027-03-05")
+            },
+            "kevin"
+        )
+        .await,
+        Err(RpcError::NotFound { .. })
+    ));
+    let list = s
+        .calendar_entries(
+            Op::Save {
+                id: Some(id),
+                input: input("jiny.cz", "2027-04-01"),
+            },
+            "kevin",
+        )
+        .await
+        .expect("edit");
+    assert_eq!(
+        (list.len(), list[0].name.as_str(), list[0].date.as_str()),
+        (1, "jiny.cz", "2027-04-01")
+    );
+
+    // One bad row refuses the whole import.
+    let err = s
+        .calendar_entries(
+            Op::Import {
+                rows: vec![input("a.cz", "2027-01-01"), input("b.cz", "2027-02-30")],
+            },
+            "kevin",
+        )
+        .await
+        .expect_err("refused");
+    assert!(
+        matches!(&err, RpcError::Validation { message } if message.starts_with("row 2:")),
+        "{err:?}"
+    );
+    assert_eq!(
+        s.calendar_entries(Op::List, "kevin")
+            .await
+            .expect("list")
+            .len(),
+        1
+    );
+
+    let list = s
+        .calendar_entries(
+            Op::Import {
+                rows: vec![input("a.cz", "2027-01-01"), input("b.cz", "2026-12-01")],
+            },
+            "kevin",
+        )
+        .await
+        .expect("import");
+    let names: Vec<&str> = list.iter().map(|e| e.name.as_str()).collect();
+    assert_eq!(names, ["b.cz", "a.cz", "jiny.cz"], "ordered by date");
+
+    let list = s
+        .calendar_entries(Op::Delete { id }, "kevin")
+        .await
+        .expect("delete");
+    assert_eq!(list.len(), 2);
+    assert!(matches!(
+        s.calendar_entries(Op::Delete { id }, "kevin").await,
+        Err(RpcError::NotFound { .. })
+    ));
+}

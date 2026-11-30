@@ -1705,6 +1705,14 @@ pub trait AgentApi: Send + Sync + 'static {
         &self,
         period: String,
     ) -> Result<Vec<hyperion_types::care_check::CareOverviewRow>, RpcError>;
+    /// Price and billing clock of every live hosting on this node.
+    async fn billing_overview(&self) -> Result<Vec<hyperion_types::BillingOverviewRow>, RpcError>;
+    /// The operator's own calendar entries: list, save, delete, import.
+    async fn calendar_entries(
+        &self,
+        op: hyperion_types::CalendarEntriesOp,
+        actor: String,
+    ) -> Result<Vec<hyperion_types::CalendarEntry>, RpcError>;
     /// Activate a package on a hosting: snapshot the features it forces,
     /// then apply them through their existing setters. Idempotent.
     /// `package` is the definition resolved by the master (see

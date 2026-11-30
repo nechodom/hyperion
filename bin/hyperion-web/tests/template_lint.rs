@@ -408,6 +408,10 @@ fn every_page_is_reachable_from_the_nav() {
         // The Import page's source switcher (one tab per source), shared by
         // every Import tab and reached from the nav's Import entry.
         "_import_header.html",
+        // The Overview / Calendar tab strip, and the calendar page that
+        // links its own CSV exports.
+        "_overview_tabs.html",
+        "calendar.html",
     ];
     let mut all_templates = String::new();
     for entry in std::fs::read_dir(templates_dir()).expect("read templates dir") {

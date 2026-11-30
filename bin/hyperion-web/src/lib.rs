@@ -735,6 +735,20 @@ pub fn build_router(state: SharedState) -> Router {
             "/hostings/backups/offsite-drop",
             post(handlers::hostings::post_backup_offsite_drop),
         )
+        .route("/calendar", get(handlers::calendar::get_calendar))
+        .route("/calendar/export", get(handlers::calendar::get_export))
+        .route(
+            "/calendar/entries/save",
+            post(handlers::calendar::post_entry_save),
+        )
+        .route(
+            "/calendar/entries/delete",
+            post(handlers::calendar::post_entry_delete),
+        )
+        .route(
+            "/calendar/entries/import",
+            post(handlers::calendar::post_entries_import),
+        )
         .route("/profiles", get(handlers::profiles::get_profiles))
         .route("/profiles/new", get(handlers::profiles::get_new))
         .route("/profiles/create", post(handlers::profiles::post_create))
