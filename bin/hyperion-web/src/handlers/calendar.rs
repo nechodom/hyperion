@@ -74,6 +74,9 @@ pub(crate) struct Payment {
     pub price: Option<BillingPrice>,
     /// The operator's own entry, not one of Hyperion's clocks.
     pub own: bool,
+    /// How it recurs: `monthly` / `quarterly` / `yearly`, or `none`. Kept
+    /// beside the price because an entry with no amount still repeats.
+    pub interval: String,
 }
 
 // ── Pure helpers ────────────────────────────────────────────────────────
@@ -157,6 +160,7 @@ pub(crate) fn payments_between(sites: &[SiteBilling], from: i64, to: i64) -> Vec
                     care,
                     price: Some(price.clone()),
                     own: false,
+                    interval: price.interval.clone(),
                 });
             }
         }
@@ -567,9 +571,9 @@ fn amount_label(p: &Option<BillingPrice>) -> String {
 
 /// "per month" / "once" under a payment.
 fn cadence_label(p: &Payment) -> String {
-    match p.price.as_ref().map(|x| x.interval.as_str()) {
-        Some("none") | None => "once".into(),
-        Some(iv) => format!("per {}", interval_word(iv)),
+    match p.interval.as_str() {
+        "monthly" | "quarterly" | "yearly" => format!("per {}", interval_word(&p.interval)),
+        _ => "once".into(),
     }
 }
 
@@ -596,6 +600,7 @@ pub(crate) fn own_payments(
                 care: false,
                 price: entry_price(e),
                 own: true,
+                interval: e.repeat.clone(),
             });
         }
     }
@@ -1160,7 +1165,7 @@ pub(crate) fn month_csv(pays: &[Payment]) -> String {
                 .map(|x| decimal(x.minor, false))
                 .unwrap_or_default(),
             csv_cell(p.price.as_ref().map_or("", |x| x.currency.as_str())),
-            csv_cell(p.price.as_ref().map_or("none", |x| x.interval.as_str())),
+            csv_cell(&p.interval),
         ];
         out.push_str(&cells.join(","));
         out.push('\n');
@@ -1456,7 +1461,7 @@ mod tests {
                 "yearly",
                 Some(120_000),
             ),
-            own("Audit", KIND_EVENT, "2026-12-01", "none", None),
+            own("Audit", KIND_EVENT, "2026-12-01", "quarterly", None),
             own("Jindy", KIND_EVENT, "2027-01-01", "none", None),
         ];
         let pays = month_all(&sites, &entries, 2026, 12);
@@ -1483,11 +1488,12 @@ mod tests {
                 .map(|p| (p.currency.as_str(), p.minor)),
         );
         assert_eq!(total, vec![("CZK".to_string(), 139_900)]);
-        assert_eq!(cadence_label(&pays[0]), "once");
+        // No amount, but it still repeats — and says so.
+        assert_eq!(cadence_label(&pays[0]), "per quarter");
         assert_eq!(cadence_label(&pays[2]), "per year");
         let csv = month_csv(&pays);
         assert!(
-            csv.contains("2026-12-01,\"Audit\",\"\",\"Event\",,\"\",\"none\"\n"),
+            csv.contains("2026-12-01,\"Audit\",\"\",\"Event\",,\"\",\"quarterly\"\n"),
             "{csv}"
         );
     }
