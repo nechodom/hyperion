@@ -101,7 +101,13 @@ impl<A: AdapterPort + 'static> HostingService<A> {
         .await;
         if user.password_hash.starts_with("$2") {
             if let Ok(new_phc) = hyperion_auth::hash_password(&password) {
-                let _ = hyperion_state::web_users::set_password_hash(&self.pool, user.id, &new_phc, now_secs()).await;
+                let _ = hyperion_state::web_users::set_password_hash(
+                    &self.pool,
+                    user.id,
+                    &new_phc,
+                    now_secs(),
+                )
+                .await;
             }
         }
         Ok(hyperion_types::WebLoginResult::Ok {
