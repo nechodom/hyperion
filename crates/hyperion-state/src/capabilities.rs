@@ -173,41 +173,41 @@ impl Capability {
     /// Human label for the builder UI.
     pub fn label(self) -> &'static str {
         match self {
-            Capability::HostingView => "View hostings",
-            Capability::HostingCreate => "Create hostings",
-            Capability::HostingDelete => "Delete hostings",
+            Capability::HostingView => "View websites",
+            Capability::HostingCreate => "Create websites",
+            Capability::HostingDelete => "Delete websites",
             Capability::HostingSuspend => "Suspend / resume",
-            Capability::HostingEditConfig => "Edit hosting config (PHP, cache, redirects, …)",
+            Capability::HostingEditConfig => "Edit website settings (PHP, cache, redirects, …)",
             Capability::HostingEditNginxRaw => {
                 "Write raw nginx config (admin-level: nginx runs as root)"
             }
             Capability::HostingFiles => "File manager",
             Capability::HostingDatabases => "Manage databases",
             Capability::HostingCron => "Manage cron jobs",
-            Capability::HostingMigrateClone => "Migrate / clone hostings",
+            Capability::HostingMigrateClone => "Move or copy websites",
             Capability::WpManage => "Manage WordPress (plugins, staging, …)",
             Capability::WpVulnView => "View WordPress vulnerability scans",
             Capability::WpScanTrust => "Trust files the site scanner flagged",
             Capability::BackupRun => "Run backups",
             Capability::BackupRestore => "Restore backups",
             Capability::BackupTargets => "Manage off-site backup targets",
-            Capability::CertManage => "Manage TLS certificates",
+            Capability::CertManage => "Manage certificates",
             Capability::SecurityManage => "Manage security (WAF, fail2ban, firewall)",
             Capability::MonitoringView => "View monitoring & stats",
             Capability::MonitoringManage => "Manage monitors & alerts",
-            Capability::NodesView => "View cluster nodes",
-            Capability::NodesManage => "Manage nodes (enroll, update, install)",
-            Capability::ServicesView => "View service health",
+            Capability::NodesView => "View servers",
+            Capability::NodesManage => "Manage servers (add, update, install)",
+            Capability::ServicesView => "View services",
             Capability::ServicesManage => "Manage services (restart, ROFS fix)",
             Capability::UsersManage => "Manage web users",
             Capability::RolesManage => "Manage roles",
             Capability::SettingsManage => "Edit global settings",
-            Capability::ProfilesManage => "Manage hosting profiles",
+            Capability::ProfilesManage => "Manage plans",
             Capability::AuditView => "View audit log",
-            Capability::EmailLogView => "View email log",
+            Capability::EmailLogView => "View e-mail log",
             Capability::PanelImport => "Import from another panel",
             Capability::TrashManage => "Manage trash (restore / purge)",
-            Capability::ApiKeysManage => "Manage API keys (remote management API)",
+            Capability::ApiKeysManage => "Manage keys for scripts (API keys)",
             Capability::DockerView => "View Docker containers and images",
             Capability::DockerLogs => "Read Docker container logs",
         }
@@ -293,7 +293,7 @@ pub fn groups() -> Vec<(&'static str, Vec<Capability>)> {
     use Capability::*;
     vec![
         (
-            "Hosting",
+            "Websites",
             vec![
                 HostingView,
                 HostingCreate,
@@ -309,12 +309,12 @@ pub fn groups() -> Vec<(&'static str, Vec<Capability>)> {
         ),
         ("WordPress", vec![WpManage, WpVulnView, WpScanTrust]),
         ("Backups", vec![BackupRun, BackupRestore, BackupTargets]),
-        ("TLS", vec![CertManage]),
+        ("Certificates", vec![CertManage]),
         ("Security", vec![SecurityManage]),
         ("Monitoring", vec![MonitoringView, MonitoringManage]),
         ("Docker", vec![DockerView, DockerLogs]),
         (
-            "Cluster",
+            "Servers",
             vec![NodesView, NodesManage, ServicesView, ServicesManage],
         ),
         (

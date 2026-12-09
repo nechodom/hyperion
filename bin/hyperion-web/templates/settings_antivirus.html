@@ -1,22 +1,22 @@
 {% extends "settings_base.html" %}
 {% block section %}
 <p class="text-soft small" style="margin:0 0 1rem">
-  What the passes found, when each node last ran one and a button to run one
+  What the passes found, when each server last ran one and a button to run one
   now are on <a href="/antivirus">Antivirus</a>.
 </p>
 
-<fieldset class="group"{{ chrome.ro() }}>
-  <div class="ghead">ClamAV{% if chrome.has_nodes %}<span class="scope-tag" title="Set here, copied to every node by the settings sync">All nodes</span>{% endif %}</div>
+<fieldset class="group set-bare"{{ chrome.ro() }}>
   <div class="item" id="antivirus-schedule">
     {% if let Some(s) = settings %}
     <div class="row" style="align-items:center;gap:0.6rem;flex-wrap:wrap">
       <h3 style="margin:0">Scheduled pass</h3>
       {% if s.enabled %}<span class="pill ok">{{ s.every_text() }} · {{ s.window_text() }}</span>
-      {% else %}<span class="pill warn">off</span>{% endif %}
+      {% else %}<span class="pill warn">Off</span>{% endif %}
+      {% if chrome.has_nodes %}<span class="scope-tag" title="Set here, copied to every node by the settings sync">All servers</span>{% endif %}
     </div>
     <p class="text-soft small" style="margin:0.4rem 0 0">
-      One <code>clamscan</code> per node reads every file of every scanned site,
-      except media and files over 64 MiB. It runs only on nodes where ClamAV is
+      One <code>clamscan</code> per server reads every file of every scanned site,
+      except media and files over 64 MiB. It runs only on servers where ClamAV is
       installed, and takes minutes to hours depending on how many files there are.
     </p>
 
@@ -25,47 +25,58 @@
       <input type="hidden" name="section" value="antivirus">
       <input type="hidden" name="_return_tab" value="antivirus-schedule">
       <input type="hidden" name="_checkboxes" value="enabled">
-      <label class="field-checkbox" style="margin:0">
-        <input type="checkbox" name="enabled" value="true" {% if s.enabled %}checked{% endif %}>
-        <span><strong>Run the pass on a schedule</strong></span>
-      </label>
-      <p class="text-soft small" style="margin:0.3rem 0 1rem 1.6rem">
-        Off: nothing starts by itself. <em>Run now</em> on the Antivirus page still works.
-      </p>
-
-      <div class="field-row three">
-        <div class="field">
-          <label for="av_every">How often <span class="hint">days · 1 = every day</span></label>
-          <input id="av_every" name="every_days" type="number" min="1" max="30"
-                 value="{{ s.every_days }}">
+      <div class="prot-list">
+        <div class="prot-row">
+          <div class="prot-text">
+            <label for="av_enabled">Run on a schedule</label>
+            <span>Off: nothing starts by itself. <em>Scan now</em> on the Antivirus page still works.</span>
+          </div>
+          <div class="prot-ctl"><input id="av_enabled" type="checkbox" name="enabled" value="true" {% if s.enabled %}checked{% endif %}></div>
         </div>
-        <div class="field">
-          <label for="av_from">May start from <span class="hint">node's local time</span></label>
-          <select id="av_from" name="window_start_hour">
-            {% for h in hours.clone() %}<option value="{{ h }}"{% if h == s.window_start_hour %} selected{% endif %}>{{ "{:02}"|format(h) }}:00</option>
-            {% endfor %}
-          </select>
+        <div class="prot-row">
+          <div class="prot-text">
+            <label for="av_every">How often</label>
+            <span>In days; 1 is every day.</span>
+          </div>
+          <div class="prot-ctl">
+            <input id="av_every" name="every_days" type="number" min="1" max="30"
+                   value="{{ s.every_days }}" class="prot-num" style="width:96px !important">
+            <span class="text-soft">days</span>
+          </div>
         </div>
-        <div class="field">
-          <label for="av_to">Until <span class="hint">same as the start = any hour</span></label>
-          <select id="av_to" name="window_end_hour">
-            {% for h in hours.clone() %}<option value="{{ h }}"{% if h == s.window_end_hour %} selected{% endif %}>{{ "{:02}"|format(h) }}:00</option>
-            {% endfor %}
-          </select>
+        <div class="prot-row">
+          <div class="prot-text">
+            <label for="av_from">When it may start</label>
+            <span>Each server's local time. Pick hours with few visitors and no backups; the same hour twice means any hour.</span>
+          </div>
+          <div class="prot-ctl">
+            <select id="av_from" name="window_start_hour" aria-label="From" style="min-width:0">
+              {% for h in hours.clone() %}<option value="{{ h }}"{% if h == s.window_start_hour %} selected{% endif %}>{{ "{:02}"|format(h) }}:00</option>
+              {% endfor %}
+            </select>
+            <span class="text-soft">to</span>
+            <select id="av_to" name="window_end_hour" aria-label="Until" style="min-width:0">
+              {% for h in hours.clone() %}<option value="{{ h }}"{% if h == s.window_end_hour %} selected{% endif %}>{{ "{:02}"|format(h) }}:00</option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+        <div class="prot-row">
+          <div class="prot-text">
+            <label for="av_mem">Free memory needed to start</label>
+            <span>ClamAV loads over a gigabyte of signatures and is capped at 3 GiB. A server with less than this free skips the scan and tries again every ten minutes while the window is open.</span>
+          </div>
+          <div class="prot-ctl">
+            <input id="av_mem" name="min_free_memory_mb" type="number" min="1024" max="65536" step="256"
+                   value="{{ s.min_free_memory_mb }}" class="prot-num" style="width:110px !important">
+            <span class="text-soft">MiB</span>
+          </div>
         </div>
       </div>
-      <div class="field">
-        <label for="av_mem">Free memory needed to start <span class="hint">MiB · 1024–65536</span></label>
-        <input id="av_mem" name="min_free_memory_mb" type="number" min="1024" max="65536" step="256"
-               value="{{ s.min_free_memory_mb }}" style="max-width:12rem">
-        <span class="help">
-          ClamAV loads over a gigabyte of signatures and is capped at 3 GiB.
-          A node with less than this available skips the pass and tries again
-          every ten minutes while the window is open.
-        </span>
+      <div class="prot-save" style="margin:16px 0 0">
+        <span>Each server reads this when it checks whether a scan is due, so a change needs no restart.</span>
+        <button type="submit" class="btn primary">Save</button>
       </div>
-
-      <div class="item-actions"><button type="submit" class="btn primary">Save</button></div>
     </form>
 
     <details class="howto">
@@ -83,14 +94,14 @@
         stopped for lack of memory rests for a week, unless someone runs it by hand.
       </p>
       <p>
-        Each node reads this when it checks whether a pass is due, so a change
+        Each server reads this when it checks whether a pass is due, so a change
         applies without a restart, as soon as the settings sync has delivered it.
       </p>
     </details>
     {% else %}
     <h3 style="margin:0">Scheduled pass</h3>
     <div class="alert alert-warn" role="status" style="margin:0.9rem 0 0">
-      <code>agent.toml</code> can't be shown: {{ error }}. Nodes are running
+      <code>agent.toml</code> can't be shown: {{ error }}. Servers are running
       the built-in schedule (every 7 days, 02:00–06:00).
     </div>
     {% endif %}

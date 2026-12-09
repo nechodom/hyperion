@@ -1,8 +1,8 @@
 {% extends "base.html" %}
-{% block title %}{{ label }} settings · Nodes · Hyperion{% endblock %}
+{% block title %}{{ label }} settings · Servers · Hyperion{% endblock %}
 {% block main %}
 <div class="breadcrumbs">
-  <a href="/install">Nodes</a>
+  <a href="/install">Servers</a>
   <span class="sep">›</span>
   <a href="/install#node-{{ node_id }}">{{ label }}</a>
   <span class="sep">›</span>
@@ -15,9 +15,9 @@
       {% if is_master %}
         What this server does with its own <code>agent.toml</code>. Panel-wide settings are on <a href="/settings">Settings</a>.
       {% else if managed %}
-        What this node runs with: its scanner, its backups, its updates, its certificates. These follow the master — change them on <a href="/settings">Settings</a> and every node gets the new value within minutes. The PHP card is this node’s own setting and stays editable.
+        What this server runs with: its scanner, its backups, its updates, its certificates. These follow the master — change them on <a href="/settings">Settings</a> and every server gets the new value within minutes. The PHP card is this server’s own setting and stays editable.
       {% else %}
-        What this node does on its own: its scanner, its backups, its updates, its certificates. Saved in the node’s <code>/etc/hyperion/agent.toml</code>; the node’s agent restarts to apply each save.
+        What this server does on its own: its scanner, its backups, its updates, its certificates. Saved in the server’s <code>/etc/hyperion/agent.toml</code>; the server’s agent restarts to apply each save.
       {% endif %}
     </div>
   </div>
@@ -32,7 +32,7 @@
       <strong>Settings from the master: {{ sync_verdict }}.</strong> {{ label }} {{ sync_detail }}.
     {% endif %}
     {% if managed && config.is_some() %}
-      The cards below show this node’s current values, read-only, except the PHP card: that one is this node’s own setting.
+      The cards below show this server’s current values, read-only, except the PHP card: that one is this server’s own setting.
     {% endif %}
   </div>
 </div>
@@ -50,10 +50,10 @@
       Automatic updates
     </h3>
     <p class="text-soft small" style="margin:0 0 0.8rem;line-height:1.55">
-      When on, this node checks hourly for a new Hyperion release and installs it
+      When on, this server checks hourly for a new Hyperion release and installs it
       <strong>in safe mode</strong>: binaries are snapshotted first and restored
-      if the node does not come back healthy. System packages are never touched;
-      install those from <a href="/install#node-{{ node_id }}">Nodes</a> when you are watching.
+      if the server does not come back healthy. System packages are never touched;
+      install those from <a href="/install#node-{{ node_id }}">Servers</a> when you are watching.
     </p>
     <form method="post" action="/install/node-settings" class="row" style="gap:0.6rem;align-items:center">
       <input type="hidden" name="_csrf" value="{{ csrf_token }}">
@@ -79,13 +79,13 @@
         <svg class="h-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
         Brute-force scanner
       </h3>
-      {% if f.cfg.enabled %}<span class="pill ok">scanning</span>
-      {% else %}<span class="pill warn">off</span>{% endif %}
+      {% if f.cfg.enabled %}<span class="pill ok">Scanning</span>
+      {% else %}<span class="pill warn">Off</span>{% endif %}
     </div>
     {% if !f.in_toml %}
     <div class="flash info" style="margin-bottom:0.85rem">
       <div class="flash-body">
-        This node’s <code>agent.toml</code> has no <code>[fail2ban]</code> section, so it runs the
+        This server’s <code>agent.toml</code> has no <code>[fail2ban]</code> section, so it runs the
         built-in defaults — that is what’s filled in below. Saving writes the section for the first time.
       </div>
     </div>
@@ -149,7 +149,7 @@
         </div>
       </div>
       <p class="text-soft small" style="margin:0 0 0.8rem;line-height:1.55">
-        What each number means is explained on <a href="/settings/bans#bruteforce-scanner">Settings → Brute-force &amp; GeoIP</a>.
+        What each number means is explained on <a href="/settings/bans#bruteforce-scanner">Settings → Wrong passwords and countries</a>.
         Bans in force are on <a href="/protection#bans">Protection</a>.
       </p>
       <div class="item-actions"><button type="submit" class="btn primary">Save brute-force settings</button></div>
@@ -157,9 +157,9 @@
   </div>
   {% else %}
   <div class="item" id="bruteforce">
-    <h3 style="font-size:0.95rem;margin:0 0 0.6rem">Brute-force scanner — thresholds unknown</h3>
+    <h3 style="font-size:14px;margin:0 0 0.6rem">Brute-force scanner — thresholds unknown</h3>
     <p class="text-soft small" style="margin:0;line-height:1.55">
-      {% if raw_error.is_empty() %}This node’s <code>agent.toml</code> did not parse{% else %}{{ raw_error }}{% endif %},
+      {% if raw_error.is_empty() %}This server’s <code>agent.toml</code> did not parse{% else %}{{ raw_error }}{% endif %},
       so the current thresholds can’t be shown and a form here would be guessing.
     </p>
   </div>
@@ -174,7 +174,7 @@
     <p class="text-soft small" style="margin:0;line-height:1.55">
       <strong>What is kept</strong>, <strong>Local copies</strong> and both retention cards are also on
       <a href="/settings/backups#protection-mode">Settings → Backups</a>, which saves them to
-      <em>every</em> node.{% if is_master %} The values here are the ones every node follows.{% else %} This node runs an older agent that does not take the master’s settings yet, so set its value here until it is updated.{% endif %}
+      <em>every</em> server.{% if is_master %} The values here are the ones every server follows.{% else %} This server runs an older agent that does not take the master’s settings yet, so set its value here until it is updated.{% endif %}
     </p>
   </div>
   {% endif %}
@@ -206,11 +206,11 @@
         <svg class="h-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
         FTP / SFTP target
       </h3>
-      {% if config.backup_remote.enabled %}<span class="pill ok">pushing</span>
-      {% else %}<span class="pill warn">local only</span>{% endif %}
+      {% if config.backup_remote.enabled %}<span class="pill ok">Pushing</span>
+      {% else %}<span class="pill warn">Local only</span>{% endif %}
     </div>
     <p class="text-soft small" style="margin:0 0 0.8rem">
-      Where <strong>this node</strong> pushes the backups of the sites it holds. S3 targets are shared by every node and live on
+      Where <strong>this server</strong> pushes the backups of the sites it holds. S3 targets are shared by every server and live on
       <a href="/settings/backups#offsite-targets">Settings → Backups → Off-site targets</a>.
     </p>
     <form method="post" action="/install/node-settings" autocomplete="off">
@@ -322,7 +322,7 @@
                value="{{ config.backup.keep_local_latest }}" style="max-width:8rem">
       </div>
       <p class="text-soft small" style="margin:0.5rem 0 0.8rem;line-height:1.55">
-        A copy is deleted only after its off-site copy has been re-checked and confirmed present. A node with no off-site destination never deletes anything.
+        A copy is deleted only after its off-site copy has been re-checked and confirmed present. A server with no off-site destination never deletes anything.
       </p>
       <div class="item-actions"><button type="submit" class="btn primary">Save</button></div>
     </form>
@@ -343,7 +343,7 @@
           <input id="max_age" name="max_age_days" type="number" min="1" max="3650" value="{{ config.backup_retention.max_age_days }}">
         </div>
         <div class="field" style="flex:1">
-          <label for="keep_latest">Keep latest N per hosting</label>
+          <label for="keep_latest">Keep latest N per website</label>
           <input id="keep_latest" name="keep_latest_n" type="number" min="1" max="1000" value="{{ config.backup_retention.keep_latest_n }}">
         </div>
       </div>
@@ -391,16 +391,16 @@
       <input type="hidden" name="node_id" value="{{ node_id }}">
       <input type="hidden" name="section" value="acme">
       <div class="field">
-        <label for="acme_email">Contact email <span class="hint">Let's Encrypt sends this node's expiry warnings here</span></label>
+        <label for="acme_email">Contact email <span class="hint">Let's Encrypt sends this server's expiry warnings here</span></label>
         <input id="acme_email" name="contact_email" type="email" required value="{{ acme_contact|e }}" style="width:100%">
       </div>
       <div class="item-actions"><button type="submit" class="btn primary">Save contact</button></div>
     </form>
   </div>
   <div class="item muted" id="mail">
-    <h3 style="font-size:0.95rem;margin:0 0 0.6rem">Outgoing mail</h3>
+    <h3 style="font-size:14px;margin:0 0 0.6rem">Outgoing mail</h3>
     <p class="text-soft small" style="margin:0;line-height:1.55">
-      This node’s SMTP relay and local mail server are on
+      This server’s SMTP relay and local mail server are on
       <a href="/settings/mail?node={{ node_id }}">Settings → Mail</a>, already switched to {{ label }}.
     </p>
   </div>
@@ -434,7 +434,7 @@
     </form>
     {% else %}
     <p class="text-soft small" style="margin:0;line-height:1.55">
-      {% if raw_error.is_empty() %}This node’s <code>agent.toml</code> did not parse{% else %}{{ raw_error }}{% endif %},
+      {% if raw_error.is_empty() %}This server’s <code>agent.toml</code> did not parse{% else %}{{ raw_error }}{% endif %},
       so the current setting can’t be shown and a form here would be guessing.
     </p>
     {% endif %}
@@ -446,8 +446,8 @@
   <svg class="flash-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
   <div class="flash-body">
     <strong>{{ label }} did not answer, so its settings can’t be shown.</strong>
-    {{ config_error }}. Nothing is pre-filled from defaults: saving those would overwrite the node’s real values.
-    <a href="/install#node-{{ node_id }}">Test the connection</a> on the Nodes page.
+    {{ config_error }}. Nothing is pre-filled from defaults: saving those would overwrite the server’s real values.
+    <a href="/install#node-{{ node_id }}">Test the connection</a> on the Servers page.
   </div>
 </div>
 {% endif %}
@@ -462,9 +462,9 @@
     </h3>
     {% if let Some(raw) = raw_toml %}
     <p class="text-soft small" style="margin:0 0 0.8rem">
-      {{ label }}’s file as it is on disk right now, read-only. Passwords and keys are masked on the node itself and never sent here.
+      {{ label }}’s file as it is on disk right now, read-only. Passwords and keys are masked on the server itself and never sent here.
     </p>
-    <pre style="background:var(--surface-1);border-radius:6px;padding:0.9rem 1rem;font-size:0.78rem;line-height:1.55;overflow:auto;max-height:36rem">{{ raw }}</pre>
+    <pre style="background:var(--surface-1);border-radius:6px;padding:0.9rem 1rem;font-size:13px;line-height:1.55;overflow:auto;max-height:36rem">{{ raw }}</pre>
     {% else %}
     <p class="text-soft small" style="margin:0">Not available: {{ raw_error }}.</p>
     {% endif %}

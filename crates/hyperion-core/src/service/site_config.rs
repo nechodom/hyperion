@@ -516,6 +516,14 @@ impl<A: AdapterPort + 'static> HostingService<A> {
         let detail = self.get(sel).await?;
 
         let mut options = self.normalize_vhost_options(&detail, options).await?;
+        // A redirect is a static website with an address to send visitors
+        // to (`hyperion_state::hostings::logical_kind`). Taking the address
+        // away would quietly turn it into an empty static website.
+        if detail.kind == "redirect" && options.redirect_url.trim().is_empty() {
+            return Err(RpcError::Validation {
+                message: "a redirect needs an address to send visitors to".into(),
+            });
+        }
         let stored_crs = detail.vhost_options.crs_settings();
         // Whether the node's need for the http-level rule set may change.
         let crs_toggled = (options.crs_settings().mode == hyperion_types::crs::CrsMode::Off)
@@ -592,6 +600,12 @@ impl<A: AdapterPort + 'static> HostingService<A> {
         // ─── Re-render vhost (nginx -t inside write_vhost) ─────────
         let mut new_detail = detail.clone();
         new_detail.vhost_options = options.clone();
+        // The address may have just made a static website a redirect; the
+        // vhost written now has to be the one the next read will describe.
+        new_detail.kind = hyperion_state::hostings::logical_kind(
+            hyperion_state::hostings::stored_kind(&detail.kind),
+            &options.redirect_url,
+        );
         if let Err(e) = self.write_vhost_for_state(&new_detail).await {
             // nginx -t rejected the new vhost. Roll the DB back to
             // the old options so the persisted state matches what

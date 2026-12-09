@@ -32,6 +32,130 @@ pub(crate) const MASTER_LIMITATION: &str = "Checks run from the master. An app o
      master's own box has no outside vantage point: when the master itself is down, so is the \
      check, and nothing says so.";
 
+/// One bar of a check's 24-hour strip.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct HourBar {
+    /// `up`, `slow`, `down` or `none`: the bar's class.
+    pub(crate) state: &'static str,
+    /// What the pointer shows: the hour and what happened in it.
+    pub(crate) tip: String,
+}
+
+/// A check's last 24 hours as the page draws them: one bar per hour, oldest
+/// first, and the same thing as a sentence for a screen reader.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct HourStrip {
+    pub(crate) bars: Vec<HourBar>,
+    pub(crate) label: String,
+}
+
+/// "0.38 s" for a speed; whole seconds lose the fraction above ten.
+fn fmt_speed(ms: i64) -> String {
+    if ms >= 10_000 {
+        format!("{} s", ms / 1000)
+    } else {
+        format!("{}.{:02} s", ms / 1000, (ms % 1000) / 10)
+    }
+}
+
+/// Build the strip from what a node reported. A node that reported nothing
+/// (an older version, or a check that has not run) gets 24 "no check" bars.
+pub(crate) fn hour_strip(hours: &[hyperion_types::MonitorHour], now: i64) -> HourStrip {
+    use hyperion_types::MonitorHourState as S;
+    let strip = hyperion_types::monitor_hour_strip(hours, now);
+    let (mut down, mut slow, mut none) = (0usize, 0usize, 0usize);
+    let bars: Vec<HourBar> = strip
+        .iter()
+        .map(|h| {
+            let span = format!(
+                "{} to {}",
+                crate::handlers::jobs::fmt_local(h.hour_start, "%H:%M"),
+                crate::handlers::jobs::fmt_local(h.hour_start + 3600, "%H:%M")
+            );
+            let (state, what) = match h.state() {
+                S::Up => (
+                    "up",
+                    format!("answered, {} on average", fmt_speed(h.avg_ms)),
+                ),
+                S::Slow => {
+                    slow += 1;
+                    (
+                        "slow",
+                        format!("answered slowly, {} on average", fmt_speed(h.avg_ms)),
+                    )
+                }
+                S::Down => {
+                    down += 1;
+                    let missed = h.samples - h.ok;
+                    (
+                        "down",
+                        if h.ok == 0 {
+                            "did not answer".to_string()
+                        } else {
+                            format!("did not answer {missed} of {} times", h.samples)
+                        },
+                    )
+                }
+                S::NoData => {
+                    none += 1;
+                    ("none", "no check recorded".to_string())
+                }
+            };
+            HourBar {
+                state,
+                tip: format!("{span}: {what}"),
+            }
+        })
+        .collect();
+    let n_hours = |n: usize| {
+        if n == 1 {
+            "1 hour".to_string()
+        } else {
+            format!("{n} hours")
+        }
+    };
+    let label = if none == bars.len() {
+        "No checks recorded in the last 24 hours".to_string()
+    } else {
+        let mut parts = vec![if down == 0 {
+            "Answered in every hour that was checked".to_string()
+        } else {
+            format!("Did not answer in {} of the last 24", n_hours(down))
+        }];
+        if slow > 0 {
+            parts.push(format!("slow in {}", n_hours(slow)));
+        }
+        if none > 0 {
+            parts.push(format!("no check recorded in {}", n_hours(none)));
+        }
+        parts.join(", ")
+    };
+    HourStrip { bars, label }
+}
+
+/// A website's check as the page draws it: the node's row and its strip.
+struct SiteRow {
+    it: MonitorOverviewItem,
+    strip: HourStrip,
+    /// "0.38 s", or "1.9 s, slow".
+    speed: String,
+}
+
+fn site_row(it: MonitorOverviewItem, now: i64) -> SiteRow {
+    let speed = if it.avg_response_ms_24h == 0 {
+        String::new()
+    } else if it.avg_response_ms_24h >= hyperion_types::MONITOR_SLOW_MS {
+        format!("{}, slow", fmt_speed(it.avg_response_ms_24h))
+    } else {
+        fmt_speed(it.avg_response_ms_24h)
+    };
+    SiteRow {
+        strip: hour_strip(&it.hours, now),
+        speed,
+        it,
+    }
+}
+
 /// One URL check as the page draws it.
 struct UrlRow {
     url: String,
@@ -48,6 +172,7 @@ struct UrlRow {
     cert: Option<(String, &'static str)>,
     edit_href: String,
     delete_action: String,
+    strip: HourStrip,
 }
 
 /// A node the form can pin a check to.
@@ -87,7 +212,7 @@ struct MonitoringTpl<'a> {
     css_version: &'static str,
     htmx_version: &'static str,
     csrf_token: String,
-    items: Vec<MonitorOverviewItem>,
+    items: Vec<SiteRow>,
     alerting_count: usize,
     healthy_count: usize,
     unknown_count: usize,
@@ -191,7 +316,8 @@ async fn render_page(
         }
     }
     let nodes = node_choices(state).await;
-    let mut urls: Vec<UrlRow> = monitors.iter().map(|m| url_row(m, &nodes)).collect();
+    let now = hyperion_types::now_secs();
+    let mut urls: Vec<UrlRow> = monitors.iter().map(|m| url_row(m, &nodes, now)).collect();
     // The ones that need a person first.
     urls.sort_by_key(|u| match u.state {
         "alerting" => 0,
@@ -220,7 +346,7 @@ async fn render_page(
         css_version: super::css_version(),
         htmx_version: super::htmx_version(),
         csrf_token: super::session_csrf_token(state, ctx),
-        items,
+        items: items.into_iter().map(|it| site_row(it, now)).collect(),
         alerting_count,
         healthy_count,
         unknown_count,
@@ -269,7 +395,7 @@ async fn node_choices(state: &SharedState) -> Vec<NodeChoice> {
 
 fn node_label(nodes: &[NodeChoice], stored: &Option<String>) -> String {
     match stored.as_deref() {
-        None => "no hosting".to_string(),
+        None => "no website".to_string(),
         Some(id) => nodes
             .iter()
             .find(|n| n.value == id)
@@ -279,7 +405,7 @@ fn node_label(nodes: &[NodeChoice], stored: &Option<String>) -> String {
     }
 }
 
-fn url_row(m: &UrlMonitorView, nodes: &[NodeChoice]) -> UrlRow {
+fn url_row(m: &UrlMonitorView, nodes: &[NodeChoice], now: i64) -> UrlRow {
     let state = match m.alert_state.as_str() {
         "alerting" => "alerting",
         "unknown" => "unknown",
@@ -333,6 +459,7 @@ fn url_row(m: &UrlMonitorView, nodes: &[NodeChoice]) -> UrlRow {
         cert,
         edit_href: format!("/monitoring?edit={}#url-form", m.id),
         delete_action: format!("/monitoring/urls/{}/delete", m.id),
+        strip: hour_strip(&m.hours, now),
     }
 }
 
@@ -520,7 +647,7 @@ pub async fn post_url_save(
         "none" => (None, true),
         chosen => {
             if !nodes.iter().any(|n| n.value == chosen) {
-                return rerender(refuse("That node is not enrolled.", nodes)).await;
+                return rerender(refuse("That server is not enrolled.", nodes)).await;
             }
             (Some(chosen.to_string()), true)
         }
@@ -647,4 +774,187 @@ pub(crate) async fn collect_overview(
         }
     }
     (items, failed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use hyperion_types::MonitorHour;
+
+    /// 2026-12-09 10:20:30 UTC.
+    const NOW: i64 = 1_796_811_630;
+    const THIS_HOUR: i64 = NOW - NOW % 3600;
+
+    fn hour(back: i64, samples: i64, ok: i64, avg_ms: i64) -> MonitorHour {
+        MonitorHour {
+            hour_start: THIS_HOUR - back * 3600,
+            samples,
+            ok,
+            avg_ms,
+        }
+    }
+
+    fn item(domain: &str, state: &str, hours: Vec<MonitorHour>) -> MonitorOverviewItem {
+        MonitorOverviewItem {
+            hosting_id: format!("id-{domain}"),
+            domain: domain.into(),
+            url_path: "/".into(),
+            interval_secs: 60,
+            alert_state: state.into(),
+            consecutive_fails: if state == "alerting" { 4 } else { 0 },
+            last_alert_at: None,
+            samples_24h: if hours.is_empty() { 0 } else { 288 },
+            success_pct_24h: 99,
+            avg_response_ms_24h: 380,
+            last_sampled_at: NOW - 30,
+            node_id: "local".into(),
+            hours,
+        }
+    }
+
+    fn page(items: Vec<MonitorOverviewItem>, urls: Vec<UrlMonitorView>) -> String {
+        let alerting = items.iter().filter(|i| i.alert_state == "alerting").count();
+        let healthy = items.len() - alerting;
+        MonitoringTpl {
+            username: "kevin",
+            user_initial: 'K',
+            active: "monitoring",
+            css_version: "1",
+            htmx_version: "1",
+            csrf_token: "tok".into(),
+            items: items.into_iter().map(|it| site_row(it, NOW)).collect(),
+            alerting_count: alerting,
+            healthy_count: healthy,
+            unknown_count: 0,
+            node_auth_warning: None,
+            show_urls: !urls.is_empty(),
+            can_manage_urls: false,
+            urls: urls.iter().map(|m| url_row(m, &[], NOW)).collect(),
+            url_form: None,
+            limitation: MASTER_LIMITATION,
+            flash: None,
+            flash_error: None,
+        }
+        .render()
+        .expect("render")
+    }
+
+    #[test]
+    fn a_strip_is_24_bars_coloured_by_what_the_hour_was() {
+        let strip = hour_strip(
+            &[
+                hour(0, 10, 10, 380),
+                hour(1, 60, 57, 400),
+                hour(2, 60, 60, 1900),
+                hour(3, 60, 0, 0),
+            ],
+            NOW,
+        );
+        assert_eq!(strip.bars.len(), 24);
+        let states: Vec<&str> = strip.bars.iter().map(|b| b.state).collect();
+        assert_eq!(&states[20..], ["down", "slow", "down", "up"]);
+        assert!(states[..20].iter().all(|s| *s == "none"));
+        // Each bar says its hour and what happened in it.
+        assert!(strip.bars[23]
+            .tip
+            .ends_with(": answered, 0.38 s on average"));
+        assert!(strip.bars[22]
+            .tip
+            .ends_with(": did not answer 3 of 60 times"));
+        assert!(strip.bars[21]
+            .tip
+            .ends_with(": answered slowly, 1.90 s on average"));
+        assert!(strip.bars[20].tip.ends_with(": did not answer"));
+        assert!(strip.bars[0].tip.ends_with(": no check recorded"));
+        assert!(
+            strip.bars[23].tip.contains(" to "),
+            "{}",
+            strip.bars[23].tip
+        );
+        assert_eq!(
+            strip.label,
+            "Did not answer in 2 hours of the last 24, slow in 1 hour, \
+             no check recorded in 20 hours"
+        );
+    }
+
+    #[test]
+    fn the_strip_sentence_covers_the_plain_cases() {
+        let all: Vec<MonitorHour> = (0..24).map(|b| hour(b, 60, 60, 200)).collect();
+        assert_eq!(
+            hour_strip(&all, NOW).label,
+            "Answered in every hour that was checked"
+        );
+        // An older server reports no hours: 24 empty bars and an honest line,
+        // never 24 grey "answered" ones.
+        let none = hour_strip(&[], NOW);
+        assert!(none.bars.iter().all(|b| b.state == "none"));
+        assert_eq!(none.label, "No checks recorded in the last 24 hours");
+        let mut one_down = all.clone();
+        one_down[0].ok = 0;
+        assert_eq!(
+            hour_strip(&one_down, NOW).label,
+            "Did not answer in 1 hour of the last 24"
+        );
+    }
+
+    #[test]
+    fn the_page_draws_a_strip_per_check_with_data_and_without() {
+        let html = page(
+            vec![
+                item(
+                    "shop.example.com",
+                    "ok",
+                    (0..24).map(|b| hour(b, 60, 60, 380)).collect(),
+                ),
+                item("down.example.com", "alerting", vec![hour(0, 6, 0, 0)]),
+                // A worker on an older version: no hours in its answer.
+                item("old.example.com", "ok", vec![]),
+            ],
+            vec![UrlMonitorView {
+                id: 7,
+                url: "https://status.example.com/health".into(),
+                interval_secs: 60,
+                alert_state: "ok".into(),
+                samples_24h: 10,
+                success_pct_24h: 100,
+                avg_ms_24h: 120,
+                last_sampled_at: NOW - 20,
+                hours: vec![hour(0, 10, 10, 120)],
+                ..UrlMonitorView::default()
+            }],
+        );
+        assert!(html.contains("Last 24 hours, one bar per hour"));
+        assert_eq!(
+            html.matches(r#"class="hr-strip"#).count(),
+            4,
+            "three sites, one address"
+        );
+        // 24 bars per strip, plus the four in the legend.
+        assert_eq!(html.matches(r#"class="hr-bar "#).count(), 4 * 24 + 4);
+        assert_eq!(
+            html.matches(r#"class="hr-bar up" data-tip="#).count(),
+            24 + 1
+        );
+        assert_eq!(html.matches(r#"class="hr-bar down" data-tip="#).count(), 1);
+        assert_eq!(
+            html.matches(r#"class="hr-bar none" data-tip="#).count(),
+            23 + 24 + 23
+        );
+        assert!(html.contains(r#"aria-label="Answered in every hour that was checked""#));
+        assert!(html.contains(r#"aria-label="No checks recorded in the last 24 hours""#));
+        // The legend names all four.
+        for word in ["answered", "slow", "did not answer", "no check"] {
+            assert!(html.contains(&format!("</i>{word}</span>")), "{word}");
+        }
+        assert!(html.contains("0.38 s"));
+        assert!(html.contains("Down, 4 checks failed"));
+    }
+
+    #[test]
+    fn nothing_watched_draws_no_strip() {
+        let html = page(vec![], vec![]);
+        assert!(html.contains("Nothing is watched yet"));
+        assert!(!html.contains("hr-strip"));
+    }
 }

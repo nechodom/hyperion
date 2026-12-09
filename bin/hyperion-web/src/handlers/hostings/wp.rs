@@ -678,7 +678,7 @@ pub async fn post_wp_reinstall(
                 Ok(RpcResponse::Error(e)) => reporter.finish(false, Some(e.to_string())).await,
                 Ok(_) => {
                     reporter
-                        .finish(false, Some("unexpected response from the node".into()))
+                        .finish(false, Some("unexpected response from the server".into()))
                         .await
                 }
                 Err(e) => reporter.finish(false, Some(e.to_string())).await,

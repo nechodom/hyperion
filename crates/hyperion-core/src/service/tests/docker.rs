@@ -710,7 +710,7 @@ async fn no_alert_inside_the_grace_and_one_down_after_it() {
     assert_eq!(sent.len(), 1, "{sent:?}");
     assert_eq!(sent[0].0, "docker.project:shop");
     assert_eq!(sent[0].1, "error");
-    assert_eq!(sent[0].2, "Docker project has a problem");
+    assert_eq!(sent[0].2, "An app in Docker has a problem");
     assert!(sent[0].3.contains("shop") && sent[0].3.contains("web: unhealthy"));
 
     tick_through(&s, T0 + 210, T0 + 600).await;
@@ -722,7 +722,7 @@ async fn no_alert_inside_the_grace_and_one_down_after_it() {
     assert_eq!(sent.len(), 2);
     assert_eq!(sent[1].0, "docker.project:shop", "same card as the problem");
     assert_eq!(sent[1].1, "info");
-    assert_eq!(sent[1].2, "Docker project recovered");
+    assert_eq!(sent[1].2, "The app in Docker works again");
 }
 
 #[tokio::test]
@@ -859,7 +859,7 @@ async fn project_gone_alerts_once_and_forget_clears_it() {
     let sent = alerts(&s).await;
     assert_eq!(sent.len(), 1, "{sent:?}");
     assert_eq!(sent[0].0, "docker.project:shop");
-    assert_eq!(sent[0].2, "Docker project is gone");
+    assert_eq!(sent[0].2, "An app in Docker is no longer there");
     let st = s.docker_overview().await.expect("overview");
     assert_eq!(st.projects[0].verdict, "gone");
     assert_eq!(st.projects[0].gone_since, Some(T0 + 30));
@@ -930,7 +930,7 @@ async fn a_gone_project_that_returns_says_so_on_the_same_card() {
         1,
         "problem and recovery fold into one card"
     );
-    assert_eq!(feed.items[0].title, "Docker project recovered");
+    assert_eq!(feed.items[0].title, "The app in Docker works again");
     assert_eq!(feed.items[0].href, "/docker");
     assert_eq!(feed.unread_total, 1, "and it is unread again");
 }
@@ -953,7 +953,7 @@ async fn daemon_down_is_one_alert_and_keeps_projects() {
     assert_eq!(sent.len(), 1, "one card for the node: {sent:?}");
     assert_eq!(sent[0].0, "docker.daemon");
     assert_eq!(sent[0].1, "error");
-    assert_eq!(sent[0].2, "Docker is not responding");
+    assert_eq!(sent[0].2, "Docker stopped answering");
 
     let st = s.docker_overview().await.expect("overview");
     assert!(!st.daemon_ok && st.daemon_error.is_some());
@@ -973,7 +973,7 @@ async fn daemon_down_is_one_alert_and_keeps_projects() {
     assert_eq!(sent.len(), 2, "{sent:?}");
     assert_eq!(sent[1].0, "docker.daemon");
     assert_eq!(sent[1].1, "info");
-    assert_eq!(sent[1].2, "Docker responds again");
+    assert_eq!(sent[1].2, "Docker is answering again");
     assert!(s.docker_overview().await.expect("overview").daemon_ok);
 }
 
@@ -1956,7 +1956,7 @@ fn outbox_item(id: i64, kind: &str) -> NotificationOutboxItem {
     NotificationOutboxItem {
         id,
         severity: "error".into(),
-        title: "Docker project has a problem".into(),
+        title: "An app in Docker has a problem".into(),
         body: "x: web: exited (1)".into(),
         href: "/docker".into(),
         kind: kind.into(),
@@ -1975,7 +1975,7 @@ async fn ingest_sends_docker_alert_outbound() {
     assert_eq!(slack_sends(&s).await, 1, "one Slack post");
     let mail = mail_sends(&s).await;
     assert_eq!(mail.len(), 1, "one mail to the one address: {mail:?}");
-    assert_eq!(mail[0].0, "Docker project has a problem (node_a)");
+    assert_eq!(mail[0].0, "An app in Docker has a problem (node_a)");
     assert!(mail[0].1.contains("x: web: exited (1)"), "{mail:?}");
     assert!(mail[0].1.contains("node_a"), "the body names the node too");
 }
@@ -2012,7 +2012,7 @@ async fn outbound_text_names_the_node_and_links_the_panel() {
         .expect("ingest");
     let mail = mail_sends(&s).await;
     assert_eq!(mail.len(), 1, "{mail:?}");
-    assert_eq!(mail[0].0, "Docker project has a problem (Tes One)");
+    assert_eq!(mail[0].0, "An app in Docker has a problem (Tes One)");
     assert!(mail[0].1.contains("Server: Tes One"), "{mail:?}");
     assert!(
         mail[0].1.ends_with("\nhttps://panel.example/docker"),
@@ -2024,7 +2024,7 @@ async fn outbound_text_names_the_node_and_links_the_panel() {
     let text = docker_outbound_text(&subject, &body);
     assert_eq!(
         text,
-        "*Docker project has a problem (Tes One)*\nServer: Tes One\nx: web: exited (1)\nhttps://panel.example/docker"
+        "*An app in Docker has a problem (Tes One)*\nServer: Tes One\nx: web: exited (1)\nhttps://panel.example/docker"
     );
 }
 
@@ -2033,7 +2033,7 @@ async fn the_masters_own_alert_says_master_and_a_node_alert_is_not_relabelled() 
     let (s, _dir) = panel_master(&["boss"]).await;
     s.notify_admins(
         "error",
-        "Docker project has a problem",
+        "An app in Docker has a problem",
         "x: web: exited (1)",
         "/docker",
         "docker.project:x",
@@ -2041,7 +2041,7 @@ async fn the_masters_own_alert_says_master_and_a_node_alert_is_not_relabelled() 
     .await;
     s.notify_admins(
         "error",
-        "Docker node has gone silent",
+        "A server with Docker stopped answering",
         "Tes One has not answered",
         "/docker",
         "docker.node:node_a",
@@ -2049,10 +2049,10 @@ async fn the_masters_own_alert_says_master_and_a_node_alert_is_not_relabelled() 
     .await;
     let mail = mail_sends(&s).await;
     assert_eq!(mail.len(), 2, "{mail:?}");
-    assert_eq!(mail[0].0, "Docker project has a problem (master)");
+    assert_eq!(mail[0].0, "An app in Docker has a problem (master)");
     assert!(mail[0].1.contains("Server: master"), "{mail:?}");
     assert_eq!(
-        mail[1].0, "Docker node has gone silent",
+        mail[1].0, "A server with Docker stopped answering",
         "it is about another node and names it already"
     );
     assert!(!mail[1].1.contains("Server:"), "{mail:?}");
@@ -2176,7 +2176,7 @@ async fn master_own_alert_goes_outbound_once() {
     let s = outbound_master(&["a", "b"]).await;
     s.notify_admins(
         "error",
-        "Docker project has a problem",
+        "An app in Docker has a problem",
         "x: web: exited (1)",
         "/docker",
         "docker.project:x",
@@ -2272,7 +2272,7 @@ async fn a_flood_is_capped_then_summarised_and_the_graver_news_goes_first() {
     assert_eq!(mail[1].0, "docker.node:node_b");
     assert!(mail[2].0.starts_with("docker.project:p"), "{mail:?}");
     let (subject, body) = &mail[OUTBOUND_PER_INGEST];
-    assert_eq!(subject, "More Docker alerts");
+    assert_eq!(subject, "More problems with apps in Docker");
     assert!(body.contains("20 more"), "30 - 10 = 20 unsent: {body}");
     assert!(body.contains("node_a"), "from which server: {body}");
     assert!(
@@ -2406,7 +2406,7 @@ async fn node_silent_alerts_once_and_recovers() {
     );
     let mail = mail_sends(&s).await;
     assert_eq!(mail.len(), 1, "one Down: {mail:?}");
-    assert_eq!(mail[0].0, "Docker node has gone silent");
+    assert_eq!(mail[0].0, "A server with Docker stopped answering");
     assert!(
         mail[0].1.contains("Frankfurt"),
         "the label, not the id: {mail:?}"
@@ -2420,7 +2420,7 @@ async fn node_silent_alerts_once_and_recovers() {
     );
     let mail = mail_sends(&s).await;
     assert_eq!(mail.len(), 2, "one Up: {mail:?}");
-    assert_eq!(mail[1].0, "Docker node answers again");
+    assert_eq!(mail[1].0, "The server with Docker is answering again");
     assert_eq!(slack_sends(&s).await, 2);
 
     // Both land on the bell under the node's kind, on one card.

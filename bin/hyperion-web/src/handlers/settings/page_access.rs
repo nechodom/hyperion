@@ -111,8 +111,8 @@ mod tests {
         let mut c = AgentConfigView::default();
         c.cluster.enforce_admin_2fa = false;
         let html = page(c);
-        assert!(html.contains(r#"<span class="pill warn">optional</span>"#));
+        assert!(html.contains(r#"<span class="pill warn">Optional</span>"#));
         let html = page(AgentConfigView::default());
-        assert!(html.contains(r#"<span class="pill ok">required</span>"#));
+        assert!(html.contains(r#"<span class="pill ok">Required</span>"#));
     }
 }

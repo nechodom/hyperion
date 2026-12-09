@@ -233,16 +233,17 @@ fn build_verdict(rows: &[NodeRow]) -> NodesVerdict {
         return match workers {
             0 => NodesVerdict {
                 tone: "",
-                text: "Only this server so far — add a node below to spread sites across machines"
-                    .to_string(),
+                text:
+                    "Only this server so far — add a server below to spread sites across machines"
+                        .to_string(),
             },
             1 => NodesVerdict {
                 tone: "ok",
-                text: "The worker node is checking in, nothing needs a look".to_string(),
+                text: "The other server is checking in, nothing needs a look".to_string(),
             },
             n => NodesVerdict {
                 tone: "ok",
-                text: format!("All {n} worker nodes checking in, nothing needs a look"),
+                text: format!("All {n} other servers checking in, nothing needs a look"),
             },
         };
     }
@@ -527,11 +528,11 @@ pub async fn post_drain_node(
         RpcResponse::NodeDrainUpdated => {
             if drain {
                 format!(
-                    "Node {} drained — auto-placer will skip it. Existing hostings keep serving.",
+                    "Server {} drained — auto-placer will skip it. Existing websites keep serving.",
                     node_id
                 )
             } else {
-                format!("Node {} returned to active service.", node_id)
+                format!("Server {} returned to active service.", node_id)
             }
         }
         RpcResponse::Error(e) => format!("Drain toggle failed: {e}"),
@@ -575,7 +576,7 @@ pub async fn post_rename_node(
     )
     .await?;
     let flash = match resp {
-        RpcResponse::NodeLabelUpdated => format!("Node renamed to '{label}'."),
+        RpcResponse::NodeLabelUpdated => format!("Server renamed to '{label}'."),
         RpcResponse::Error(e) => format!("Rename failed: {e}"),
         _ => "Rename: unexpected response".into(),
     };
@@ -632,22 +633,22 @@ pub async fn post_remove_node(
         RpcResponse::NodeRemoved { removed: true, hostings_blocking } => {
             let msg = if hostings_blocking > 0 {
                 format!(
-                    "Node {} removed. {} hosting(s) were orphaned — they keep their nginx/FPM running on the now-detached box, but cannot be managed from the master. Re-enrolling the box gives it a NEW node id, so to bring them back run on the master: hctl node reassign --from {} --to <the box's new node id>.",
+                    "Server {} removed. {} website(s) were orphaned — they keep their nginx/FPM running on the now-detached box, but cannot be managed from the master. Re-enrolling the box gives it a NEW server id, so to bring them back run on the master: hctl node reassign --from {} --to <the box's new node id>.",
                     node_id, hostings_blocking, node_id
                 )
             } else {
-                format!("Node {} removed from the cluster.", node_id)
+                format!("Server {} removed from the cluster.", node_id)
             };
             (true, msg)
         }
         RpcResponse::NodeRemoved { removed: false, hostings_blocking } if hostings_blocking > 0 => {
             (false, format!(
-                "Refused — {} hosting(s) still live on {}. Move them to another node first (Move / copy on each hosting), OR re-submit with the Force option ticked to orphan them and delete the node anyway.",
+                "Refused — {} website(s) still live on {}. Move them to another server first (Move / copy on each website), OR re-submit with the Force option ticked to orphan them and delete the server anyway.",
                 hostings_blocking, node_id
             ))
         }
         RpcResponse::NodeRemoved { removed: false, .. } => {
-            (false, format!("Node {} not found (already removed?)", node_id))
+            (false, format!("Server {} not found (already removed?)", node_id))
         }
         RpcResponse::Error(e) => (false, format!("Remove failed: {e}")),
         _ => (false, "Remove: unexpected response".into()),
@@ -707,13 +708,13 @@ pub async fn post_reset_node_crypto(
         RpcResponse::NodeCryptoReset { cleared: true } => (
             true,
             format!(
-                "Pinned crypto cleared for {}. The TLS pin and response-signing key chips stay off until the node's next heartbeat (~30 s), which re-pins whatever it presents then.",
+                "Pinned crypto cleared for {}. The TLS pin and response-signing key chips stay off until the server's next heartbeat (~30 s), which re-pins whatever it presents then.",
                 node_id
             ),
         ),
         RpcResponse::NodeCryptoReset { cleared: false } => (
             false,
-            format!("Node {} not found (already removed?)", node_id),
+            format!("Server {} not found (already removed?)", node_id),
         ),
         RpcResponse::Error(e) => (false, format!("Reset failed: {e}")),
         _ => (false, "Reset: unexpected response".into()),
@@ -790,7 +791,8 @@ pub async fn get_update_node_status(
 /// /install per-row poll target.
 fn render_update_status(s: &hyperion_types::NodeUpdateStatus) -> String {
     if s.started_at == 0 {
-        return "<span class=\"text-soft small\">no update has run on this node</span>".to_string();
+        return "<span class=\"text-soft small\">no update has run on this server</span>"
+            .to_string();
     }
     let pill = match s.state.as_str() {
         "running" => "<span class=\"pill warn pulse\">running</span>",
@@ -884,7 +886,7 @@ pub async fn get_node_facts(
     {
         return html(
             axum::http::StatusCode::BAD_REQUEST,
-            "<span class=\"pill err\">invalid node id</span>".into(),
+            "<span class=\"pill err\">invalid server id</span>".into(),
         );
     }
     let target = (node_id != "local").then_some(node_id);
@@ -922,22 +924,22 @@ fn render_node_facts(reach: &Reach, os: Option<&hyperion_types::OsUpdateStatus>)
     let (hostings, ms) = match reach {
         Reach::Failed(e) => {
             return format!(
-                "<span class=\"pill err\" title=\"{}\">not answering</span>",
+                "<span class=\"pill err\" title=\"{}\">Not answering</span>",
                 html_escape(e)
             );
         }
         Reach::Answered { hostings, ms } => (*hostings, *ms),
     };
     let mut out = format!(
-        "<span class=\"node-fact\">{hostings} site{}</span>\
-         <span class=\"node-fact\" title=\"Round trip of a signed call to the agent\">{ms} ms</span>",
+        "<span class=\"node-fact\">{hostings} website{}</span>\
+         <span class=\"node-fact node-fact-quiet\" title=\"How long a signed question to this server took\">answers in {ms} ms</span>",
         if hostings == 1 { "" } else { "s" }
     );
     if let Some(s) = os {
         if !s.was_checked() {
-            out.push_str("<span class=\"node-fact\">updates not checked</span>");
+            out.push_str("<span class=\"node-fact node-fact-quiet\">updates not checked</span>");
         } else if s.pending.is_empty() {
-            out.push_str("<span class=\"node-fact\">up to date</span>");
+            out.push_str("<span class=\"node-fact node-fact-quiet\">up to date</span>");
         } else {
             let n = s.pending.len();
             out.push_str(&format!(
@@ -952,7 +954,7 @@ fn render_node_facts(reach: &Reach, os: Option<&hyperion_types::OsUpdateStatus>)
             }
         }
         if s.reboot_required {
-            out.push_str("<span class=\"pill warn\">reboot required</span>");
+            out.push_str("<span class=\"pill warn\">Restart needed</span>");
         }
     }
     out
@@ -971,11 +973,11 @@ fn php_masters_from(res: Result<RpcResponse, crate::dispatcher::DispatchError>) 
     match res {
         Ok(RpcResponse::NodeFpmPreflight(p)) => PhpMasters::Report(p),
         Ok(RpcResponse::Error(e)) => PhpMasters::NotReported(e.to_string()),
-        Ok(_) => PhpMasters::NotReported("the node answered with something unexpected".into()),
+        Ok(_) => PhpMasters::NotReported("the server answered with something unexpected".into()),
         // An agent from before NodeFpmPreflight can't decode it and answers
         // 400; same fallback as the stats page's HostingUsageRange.
         Err(DispatchError::Remote(_)) => PhpMasters::NotReported(
-            "this node runs an older Hyperion that does not report it yet; update it".into(),
+            "this server runs an older Hyperion that does not report it yet; update it".into(),
         ),
         Err(e) => PhpMasters::NotReported(e.to_string()),
     }
@@ -985,7 +987,7 @@ fn php_masters_from(res: Result<RpcResponse, crate::dispatcher::DispatchError>) 
 fn preflight_block_text(b: &hyperion_types::fpm_own::PreflightBlock) -> String {
     use hyperion_types::fpm_own::PreflightBlock::*;
     match b {
-        NoCgroup2 => "the node does not use cgroup v2".to_string(),
+        NoCgroup2 => "the server does not use cgroup v2".to_string(),
         MissingController(c) => format!("the {c} cgroup controller is not available"),
         OldSystemd(v) => format!("systemd {v} is older than 252"),
         UnknownSystemd => "the systemd version could not be read".to_string(),
@@ -995,7 +997,7 @@ fn preflight_block_text(b: &hyperion_types::fpm_own::PreflightBlock) -> String {
             floor_mb,
         } => format!(
             "not enough free memory: {need_mb} MB more would leave {free_after_mb} MB, \
-             and the node keeps {floor_mb} MB free"
+             and the server keeps {floor_mb} MB free"
         ),
     }
 }
@@ -1063,7 +1065,7 @@ pub async fn get_node_php_masters(
     {
         return html(
             axum::http::StatusCode::BAD_REQUEST,
-            "<span class=\"pill err\">invalid node id</span>".into(),
+            "<span class=\"pill err\">invalid server id</span>".into(),
         );
     }
     let target = (node_id != "local").then_some(node_id);
@@ -1119,7 +1121,7 @@ async fn os_updates_fragment(
     {
         return html(
             axum::http::StatusCode::BAD_REQUEST,
-            "<span class=\"pill err\">invalid node id</span>".into(),
+            "<span class=\"pill err\">invalid server id</span>".into(),
         );
     }
     let target = (node_id != "local").then_some(node_id);
@@ -1186,7 +1188,7 @@ fn render_os_updates(node_id: &str, s: &hyperion_types::OsUpdateStatus, csrf: &s
             format!("Requested by: {}", s.reboot_packages.join(", "))
         };
         pills.push_str(&format!(
-            " <span class=\"pill warn\" title=\"{}\">reboot required</span>",
+            " <span class=\"pill warn\" title=\"{}\">Restart needed</span>",
             html_escape(&title)
         ));
     }
@@ -1210,7 +1212,7 @@ fn render_os_updates(node_id: &str, s: &hyperion_types::OsUpdateStatus, csrf: &s
               <input type=\"hidden\" name=\"_csrf\" value=\"{csrf}\">\
               <input type=\"hidden\" name=\"node_id\" value=\"{id}\">\
               <button type=\"submit\" class=\"btn small ghost\" \
-                      title=\"Runs apt-get update on the node and re-reads the list. Installs nothing.\">Check now</button>\
+                      title=\"Runs apt-get update on the server and re-reads the list. Installs nothing.\">Check now</button>\
             </form>\
             <span id=\"os-upd-spin-{id}\" class=\"htmx-indicator text-soft small\">refreshing the package index…</span>\
          </div>",
@@ -1257,7 +1259,7 @@ fn render_os_updates(node_id: &str, s: &hyperion_types::OsUpdateStatus, csrf: &s
         } else {
             "<p class=\"text-soft small\" style=\"margin:0.4rem 0 0\">\
              To install them, use <strong>Update</strong> below with <strong>System packages</strong> ticked. \
-             Services on the node may restart briefly while it runs.</p>"
+             Services on the server may restart briefly while it runs.</p>"
         });
     }
     out
@@ -1379,7 +1381,7 @@ pub async fn post_toggle_test_node(
                 master_hostname.as_str()
             };
             let msg = format!(
-                "{who} {action} as test node. Restart hyperion-agent on this master \
+                "{who} {action} as test server. Restart hyperion-agent on this master \
                  (Service health → Restart) for the wizard's domain-validation to fully pick up \
                  the change."
             );
@@ -1422,7 +1424,7 @@ pub async fn post_test_node(
     let elapsed_ms = started.elapsed().as_millis();
     match result {
         Ok(RpcResponse::AgentInfo(info)) => html_pill_ok(&format!(
-            "reachable · {} · {} hostings · {} ms",
+            "reachable · {} · {} websites · {} ms",
             info.version, info.hostings_count, elapsed_ms
         )),
         Ok(RpcResponse::Error(e)) => html_pill_err(&format!("agent error: {e}")),
@@ -1634,7 +1636,7 @@ mod tests {
         );
         assert!(
             v.text.ends_with(", no TLS pin on file"),
-            "a node is named once, its problems joined: {}",
+            "a server is named once, its problems joined: {}",
             v.text
         );
     }
@@ -1741,7 +1743,10 @@ mod tests {
             ms: 42,
         };
         let html = render_node_facts(&ok, None);
-        assert!(html.contains("1 site<") && html.contains("42 ms"), "{html}");
+        assert!(
+            html.contains("1 website<") && html.contains("42 ms"),
+            "{html}"
+        );
         assert!(
             !html.contains("update"),
             "no OS facts from an old agent: {html}"
@@ -1769,14 +1774,14 @@ mod tests {
             html.contains("2 updates") && html.contains("1 security"),
             "{html}"
         );
-        assert!(html.contains("reboot required"), "{html}");
+        assert!(html.contains("Restart needed"), "{html}");
 
         let html = render_node_facts(&Reach::Failed("<curl> 7".into()), Some(&pending));
-        assert!(html.contains("not answering"), "{html}");
+        assert!(html.contains("Not answering"), "{html}");
         assert!(html.contains("&lt;curl&gt;"), "error is escaped: {html}");
         assert!(
             !html.contains("updates"),
-            "a dead node shows nothing else: {html}"
+            "a dead server shows nothing else: {html}"
         );
     }
 
@@ -1806,7 +1811,7 @@ mod tests {
         let html = render_os_updates("worker-1.example", &status, "tok\"x");
         assert!(html.contains("3 updates pending"), "{html}");
         assert!(html.contains("1 security"), "{html}");
-        assert!(html.contains("reboot required"), "{html}");
+        assert!(html.contains("Restart needed"), "{html}");
         assert!(
             !html.contains("<script>x"),
             "package names are escaped: {html}"
@@ -1821,7 +1826,7 @@ mod tests {
         assert!(openssl < zlib, "security updates are listed first");
         assert!(
             html.contains("use <strong>Update</strong>"),
-            "a node points at its Update pane"
+            "a server points at its Update pane"
         );
 
         let master = render_os_updates("local", &status, "tok");

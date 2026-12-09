@@ -11,13 +11,20 @@
   </div>
 </div>
 {% endif %}
-<div class="page-header">
+<div class="page-header me-header">
+  <div class="me-avatar">
+    {% if let Some(u) = user %}{{ crate::handlers::user_initial(u.username) }}{% else %}?{% endif %}
+    {# Cache-bust per deploy; the request itself is no-store. #}
+    <img src="/avatar/me" alt="" onerror="this.remove()">
+  </div>
   <div>
-    <h1>Profile</h1>
+    <h1>{% if let Some(u) = user %}{{ u.username }}{% else %}Your account{% endif %}</h1>
     <div class="subtitle">
-      {% if let Some(u) = user %}Signed in as <strong>{{ u.username }}</strong> · {{ crate::handlers::role_label(u.role.as_str()) }}{% else %}Your account{% endif %}
+      {% if let Some(u) = user %}{{ crate::handlers::role_label(u.role.as_str()) }} · {{ u.email }}{% endif %}
     </div>
   </div>
+  <span class="grow"></span>
+  <div class="actions"><a class="btn" href="#picture">Change picture</a></div>
 </div>
 
 {% if let Some(e) = error %}
@@ -78,105 +85,52 @@
   <span>{{ verdict.text }}</span>
 </div>
 
-{# Two columns on wide screens (who you are + how you sign in | email +
-   devices), one below — every other page fills the content width, so a
-   single capped column left most of the screen empty. #}
-<div class="me-cols">
-<div class="me-col">
-{# ───── Account ───── #}
-<div class="group">
-  <div class="ghead">Account</div>
-  <div class="item" id="account">
-    <div class="me-id">
-      <div class="me-avatar">
-        {% if let Some(u) = user %}{{ crate::handlers::user_initial(u.username) }}{% else %}?{% endif %}
-        {# Cache-bust per deploy; the request itself is no-store. #}
-        <img src="/avatar/me" alt="" onerror="this.remove()">
-      </div>
-      {% if let Some(u) = user %}
-      <dl class="facts me-facts">
-        <div class="fact"><dt>Email</dt><dd>{{ u.email }}</dd></div>
-        <div class="fact"><dt>Role</dt><dd>{{ crate::handlers::role_label(u.role.as_str()) }}</dd></div>
-        <div class="fact"><dt>Member since</dt><dd>{{ u.created_at|datetime }}</dd></div>
-        <div class="fact"><dt>Last sign-in</dt><dd>{% if let Some(t) = u.last_login_at %}{{ t|datetime }}{% else %}—{% endif %}</dd></div>
-      </dl>
-      {% endif %}
-    </div>
-  </div>
-  <div class="item" id="picture">
-    <h3>Profile picture</h3>
-    <p class="text-soft small" style="margin:0 0 0.75rem">PNG, JPG or WEBP up to 1 MB. Square, at least 256 px, looks best. Without one, your initial is shown.</p>
-    <div class="me-inline">
-      {# Multipart: _csrf rides in the query string — the middleware does
-         not parse multipart bodies. #}
-      <form method="post" action="/profile/avatar/upload?_csrf={{ csrf_token }}"
-            enctype="multipart/form-data" class="me-inline">
-        <input type="file" name="file" accept="image/png,image/jpeg,image/webp" required class="me-file">
-        <button class="btn small primary" type="submit">Upload</button>
-      </form>
-      <form method="post" action="/profile/avatar/clear" style="margin:0"
-            data-confirm-title="Remove profile picture"
-            data-confirm-body="Your profile picture will be removed and your initial shown instead. You can upload a new one at any time."
-            data-confirm-confirm-label="Remove picture"
-            data-confirm-variant="danger">
-        <input type="hidden" name="_csrf" value="{{ csrf_token }}">
-        <button class="btn small ghost" type="submit">Remove picture</button>
-      </form>
-    </div>
-  </div>
-</div>
-
-{# ───── Sign-in ───── #}
-<div class="group">
-  <div class="ghead">Sign-in</div>
-  {% if let Some(u) = user %}
-  <div class="item" id="twofa">
-    <div class="me-head">
-      <h3>Two-factor authentication</h3>
-      {% if u.totp_enrolled %}<span class="pill ok">on</span>{% else if u.totp_required || require_2fa %}<span class="pill err">required</span>{% else %}<span class="pill warn">off</span>{% endif %}
-    </div>
-    {% if u.totp_enrolled %}
-      <p class="text-soft small" style="margin:0 0 0.75rem">Every sign-in asks for a code from your authenticator app, or one of your backup codes.</p>
-      {% if codes_left >= 0 %}
+{% if let Some(u) = user %}
+<h2 class="site-h sec-h">Signing in</h2>
+<div class="me-rows">
+<details class="card set-fold" id="email">
+  <summary>
+    <h2>E-mail</h2>
+    <span class="set-what">For signing in and for alerts. A change is confirmed from the new address.</span>
+    <span class="acc-meta">{% if u.pending_email.is_some() %}<span class="tone-warn">Change waiting for its code</span>{% else %}{{ u.email }}{% endif %}</span>
+  </summary>
+  <div class="set-body">
+    {% if let Some(p) = u.pending_email %}
       <p class="small" style="margin:0 0 0.75rem">
-        {% if codes_left == 0 %}
-          <strong class="me-warn">No backup codes left.</strong>
-          If you lose your authenticator you cannot sign in. To get a fresh set, turn 2FA off and set it up again.
-        {% else if codes_left <= 2 %}
-          <strong class="me-warn">{{ codes_left }} backup code{% if codes_left != 1 %}s{% endif %} left.</strong>
-          To get a fresh set, turn 2FA off and set it up again.
-        {% else %}
-          <span class="text-soft">{{ codes_left }} unused backup codes.</span>
-        {% endif %}
+        <strong>A change is waiting.</strong>
+        A code went to <code>{{ p.new_email }}</code>; it stops working {{ pending_expires_in }}.
+        Your current address stays until you enter the code.
       </p>
-      {% endif %}
-      <form method="post" action="/profile/2fa/disable"
-            data-confirm-title="Turn off two-factor authentication"
-            data-confirm-body="Sign-in will need only your password, which is less secure. Your remaining backup codes stop working. You can turn it back on at any time."
-            data-confirm-confirm-label="Turn off 2FA"
-            data-confirm-variant="danger">
-        <input type="hidden" name="_csrf" value="{{ csrf_token }}">
-        <label class="field" style="margin:0 0 0.5rem">
-          <span>Confirm your password</span>
-          <input type="password" name="current_password" autocomplete="current-password" required>
-        </label>
-        <button class="btn small" type="submit">Turn off 2FA</button>
-      </form>
+      <div class="me-inline">
+        <form method="post" action="/profile/email/confirm" autocomplete="off" class="me-inline">
+          <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+          <input id="email_code" aria-label="Code from the e-mail" type="text" name="code" placeholder="123456"
+                 inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="one-time-code" class="me-otp">
+          <button type="submit" class="btn primary">Confirm the new address</button>
+        </form>
+        <form method="post" action="/profile/email/cancel" style="margin:0">
+          <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+          <button type="submit" class="btn">Cancel the change</button>
+        </form>
+      </div>
+      <details class="me-fold">
+        <summary>Wrong address, or no e-mail came? Send a new code</summary>
+        {% include "_profile_email_request.html" %}
+      </details>
     {% else %}
-      <p class="text-soft small" style="margin:0 0 0.75rem">
-        {% if u.totp_required || require_2fa %}Your role requires it.{% endif %}
-        Protect the account with a 6-digit code from an authenticator app, asked at every sign-in. Takes about a minute.
-      </p>
-      <form method="post" action="/profile/2fa/start">
-        <input type="hidden" name="_csrf" value="{{ csrf_token }}">
-        <button class="btn small primary" type="submit">Set up 2FA</button>
-      </form>
+      <p class="text-soft small" style="margin:0 0 0.75rem">A 6-digit code goes to the new address. The change happens once you enter that code here.</p>
+      {% include "_profile_email_request.html" %}
     {% endif %}
   </div>
-  {% endif %}
+</details>
 
-  <div class="item" id="password">
-    <h3>Password</h3>
+<details class="card set-fold" id="password">
+  <summary>
+    <h2>Password</h2>
+    <span class="set-what">At least 8 characters</span>
+    <span class="acc-meta">Set</span>
+  </summary>
+  <div class="set-body">
     <form method="post" action="/profile/password" autocomplete="off" class="me-form">
       <input type="hidden" name="_csrf" value="{{ csrf_token }}">
       <div class="field-row three">
@@ -189,108 +143,160 @@
           <input id="pw_new" type="password" name="new_password" minlength="8" autocomplete="new-password" required>
         </div>
         <div class="field">
-          <label for="pw_repeat">Repeat new password</label>
+          <label for="pw_repeat">New password again</label>
           <input id="pw_repeat" type="password" name="new_password_confirm" minlength="8" autocomplete="new-password" required>
         </div>
       </div>
       <p class="text-soft small" style="margin:0 0 0.75rem">Your other devices are signed out when the password changes. This one stays signed in.</p>
-      <button type="submit" class="btn small primary">Change password</button>
+      <button type="submit" class="btn primary">Change the password</button>
     </form>
   </div>
-</div>
+</details>
 
-</div>
-<div class="me-col">
-{# ───── Email ───── #}
-<div class="group">
-  <div class="ghead">Email</div>
-  <div class="item" id="email">
-    {% if let Some(u) = user %}
-    <h3>{{ u.email }}</h3>
-    {% if let Some(p) = u.pending_email %}
+<details class="card set-fold" id="twofa"{% if require_2fa %} open{% endif %}>
+  <summary>
+    <h2>Two-step login</h2>
+    <span class="set-what">A code from an app on your phone, asked on every sign-in</span>
+    <span class="acc-meta">{% if u.totp_enrolled %}<span class="svc-cell ok"><span class="dot"></span>On, authenticator app</span>{% else if u.totp_required || require_2fa %}<span class="svc-cell err"><span class="dot"></span>Required, not set up</span>{% else %}<span class="svc-cell warn"><span class="dot"></span>Off</span>{% endif %}</span>
+  </summary>
+  <div class="set-body">
+    {% if u.totp_enrolled %}
+      <p class="text-soft small" style="margin:0 0 0.75rem">Every sign-in asks for a code from your authenticator app, or one of your backup codes.</p>
+      {% if codes_left >= 0 %}
       <p class="small" style="margin:0 0 0.75rem">
-        <strong>Change pending.</strong>
-        A code went to <code>{{ p.new_email }}</code>; it expires {{ pending_expires_in }}.
-        Your current address stays until you enter it.
+        {% if codes_left == 0 %}
+          <strong class="me-warn">No backup codes left.</strong>
+          If you lose your phone you cannot sign in. For a fresh set, turn two-step login off and set it up again.
+        {% else if codes_left <= 2 %}
+          <strong class="me-warn">{{ codes_left }} backup code{% if codes_left != 1 %}s{% endif %} left.</strong>
+          For a fresh set, turn two-step login off and set it up again.
+        {% else %}
+          <span class="text-soft">{{ codes_left }} unused backup codes.</span>
+        {% endif %}
       </p>
-      <div class="me-inline">
-        <form method="post" action="/profile/email/confirm" autocomplete="off" class="me-inline">
-          <input type="hidden" name="_csrf" value="{{ csrf_token }}">
-          <input id="email_code" aria-label="Code from the email" type="text" name="code" placeholder="123456"
-                 inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="one-time-code" class="me-otp">
-          <button type="submit" class="btn small primary">Confirm new email</button>
-        </form>
-        <form method="post" action="/profile/email/cancel" style="margin:0">
-          <input type="hidden" name="_csrf" value="{{ csrf_token }}">
-          <button type="submit" class="btn small ghost">Cancel change</button>
-        </form>
-      </div>
-      <details class="me-fold">
-        <summary>Wrong address, or no email arrived? Send a new code</summary>
-        {% include "_profile_email_request.html" %}
-      </details>
+      {% endif %}
+      <form method="post" action="/profile/2fa/disable"
+            data-confirm-title="Turn off two-step login"
+            data-confirm-body="Signing in will need only your password, which is less safe. Your remaining backup codes stop working. You can turn it back on at any time."
+            data-confirm-confirm-label="Turn it off"
+            data-confirm-variant="danger">
+        <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+        <label class="field" style="margin:0 0 0.5rem;max-width:320px">
+          <span>Your password, to confirm</span>
+          <input type="password" name="current_password" autocomplete="current-password" required>
+        </label>
+        <button class="btn danger-text" type="submit">Turn off</button>
+      </form>
     {% else %}
-      <p class="text-soft small" style="margin:0 0 0.75rem">To change it, we send a 6-digit code to the new address. The change happens once you enter that code here.</p>
-      {% include "_profile_email_request.html" %}
-    {% endif %}
+      <p class="text-soft small" style="margin:0 0 0.75rem">
+        {% if u.totp_required || require_2fa %}Your role requires it.{% endif %}
+        It protects the account with a 6-digit code from an authenticator app. Setting it up takes about a minute.
+      </p>
+      <form method="post" action="/profile/2fa/start">
+        <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+        <button class="btn primary" type="submit">Set it up</button>
+      </form>
     {% endif %}
   </div>
+</details>
+
+<details class="card set-fold" id="picture">
+  <summary>
+    <h2>Picture</h2>
+    <span class="set-what">Shown next to your name. Without one, your initial is shown.</span>
+    <span class="acc-meta">PNG, JPG or WEBP</span>
+  </summary>
+  <div class="set-body">
+    <p class="text-soft small" style="margin:0 0 0.75rem">Up to 1 MB. A square of at least 256 pixels looks best.</p>
+    <div class="me-inline">
+      {# Multipart: _csrf rides in the query string — the middleware does
+         not parse multipart bodies. #}
+      <form method="post" action="/profile/avatar/upload?_csrf={{ csrf_token }}"
+            enctype="multipart/form-data" class="me-inline">
+        <input type="file" name="file" accept="image/png,image/jpeg,image/webp" required class="me-file">
+        <button class="btn primary" type="submit">Upload</button>
+      </form>
+      <form method="post" action="/profile/avatar/clear" style="margin:0"
+            data-confirm-title="Remove your picture"
+            data-confirm-body="Your picture is removed and your initial is shown instead. You can upload a new one at any time."
+            data-confirm-confirm-label="Remove the picture"
+            data-confirm-variant="danger">
+        <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+        <button class="btn" type="submit">Remove the picture</button>
+      </form>
+    </div>
+  </div>
+</details>
 </div>
+
+<p class="list-foot">Member since {{ u.created_at|datetime }}. Last sign-in {% if let Some(t) = u.last_login_at %}{{ t|datetime }}{% else %}not recorded{% endif %}.</p>
+{% endif %}
 
 {# ───── Devices ───── #}
-<div class="group" id="devices">
-  <div class="ghead">Signed-in devices <span class="grow"></span><span class="ghead-note">{{ devices.len() }} active</span></div>
-  <div class="item muted">
-    <p class="text-soft small" style="margin:0">Every browser that can use this account right now. If one is not you, sign it out, then change your password.</p>
+<div class="me-devices-head" id="devices">
+  <div>
+    <h2 class="site-h sec-h">Where you are signed in</h2>
+    <p class="site-note sec-note">If you do not recognise a device, sign it out and change your password.</p>
   </div>
+  <form method="post" action="/profile/sessions/revoke-all"
+        data-confirm-title="Sign out everywhere"
+        data-confirm-body="Every device including this one is signed out and you are asked to sign in again. Do this if you think someone else can use your account."
+        data-confirm-confirm-label="Sign out everywhere"
+        data-confirm-variant="danger">
+    <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+    <button class="btn" type="submit" title="Includes this device">Sign out everywhere</button>
+  </form>
+</div>
+<div class="group">
   {% for d in devices %}
-  <div class="svc-row">
-    <div class="svc-main">
-      <div class="svc-title">
-        <strong title="{{ d.user_agent }}">{{ d.label }}</strong>
-        {% if d.is_current %}<span class="pill ok small">this device</span>{% endif %}
-      </div>
-      <div class="text-soft small">
-        <code>{{ d.ip }}</code> · signed in {{ d.created_at|datetime }} · last active {{ d.last_seen_ago }}
-      </div>
-    </div>
-    <div class="svc-actions">
+  <div class="item list-row">
+    <span class="list-row-main">
+      <strong title="{{ d.user_agent }}">{{ d.label }}</strong>
+      <span class="list-row-sub"><code>{{ d.ip }}</code> · signed in {{ d.created_at|datetime }}</span>
+    </span>
+    <span class="list-row-mid">
+      {% if d.is_current %}<span class="svc-cell ok"><span class="dot"></span>This device</span>{% else %}Last used {{ d.last_seen_ago }}{% endif %}
+    </span>
+    <span class="list-row-end">
       {% if !d.is_current %}
-      <form method="post" action="/profile/sessions/revoke">
+      <form method="post" action="/profile/sessions/revoke" class="inline-form">
         <input type="hidden" name="_csrf" value="{{ csrf_token }}">
         <input type="hidden" name="sid" value="{{ d.sid }}">
-        <button class="btn small" type="submit">Sign out</button>
+        <button class="btn" type="submit">Sign out</button>
       </form>
       {% endif %}
-    </div>
+    </span>
   </div>
   {% endfor %}
   {% if !ended.is_empty() %}
   <details class="item me-ended">
-    <summary class="text-soft small">Ended sessions ({{ ended.len() }})</summary>
+    <summary class="text-soft small">Signed out before ({{ ended.len() }})</summary>
     <ul class="me-ended-list">
       {% for d in ended %}
       <li>
         <span title="{{ d.user_agent }}">{{ d.label }}</span>
-        <span class="text-soft small"><code>{{ d.ip }}</code> · signed in {{ d.created_at|datetime }} · last active {{ d.last_seen_ago }}{% if let Some(why) = d.ended %} · {{ why }}{% endif %}</span>
+        <span class="text-soft small"><code>{{ d.ip }}</code> · signed in {{ d.created_at|datetime }} · last used {{ d.last_seen_ago }}{% if let Some(why) = d.ended %} · {{ why }}{% endif %}</span>
       </li>
       {% endfor %}
     </ul>
   </details>
   {% endif %}
-  <div class="item">
-    <form method="post" action="/profile/sessions/revoke-all"
-          data-confirm-title="Sign out everywhere"
-          data-confirm-body="Every session including this one is ended and you will be asked to sign in again. Do this if you think someone else has access to your account — sparing the browser you are holding would be exactly wrong if that browser is theirs."
-          data-confirm-confirm-label="Sign out everywhere"
-          data-confirm-variant="danger">
-      <input type="hidden" name="_csrf" value="{{ csrf_token }}">
-      <button class="btn small danger" type="submit">Sign out everywhere</button>
-      <span class="text-soft small" style="margin-left:0.5rem">Includes this device.</span>
-    </form>
+</div>
+
+<h2 class="site-h sec-h">How the panel looks for you</h2>
+<div class="group">
+  <div class="item list-row">
+    <span class="list-row-main"><strong>Light or dark</strong><span class="list-row-sub">The colours of the panel, kept in this browser</span></span>
+    <span class="list-row-end">
+      <button type="button" class="btn" data-theme-set="light">Light</button>
+      <button type="button" class="btn" data-theme-set="dark">Dark</button>
+      <button type="button" class="btn" data-theme-set="auto">Same as my computer</button>
+    </span>
   </div>
-</div>
-</div>
+  <a class="item list-row" href="/notifications">
+    <span class="list-row-main"><strong>What you are told about</strong><span class="list-row-sub">The alerts the panel has for you</span></span>
+    <span class="list-row-end"><span class="row-link">Open notifications</span></span>
+  </a>
 </div>
 {% endif %}
 </div>

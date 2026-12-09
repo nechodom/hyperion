@@ -12,7 +12,7 @@
     {% else if report.worst() == "error" %}<span class="chk-dot err"></span>
     {% else if report.worst() == "warn" %}<span class="chk-dot warn"></span>
     {% else %}<span class="chk-dot ok"></span>{% endif %}
-    <h3 class="chk-name">File permissions</h3>
+    <h3 class="chk-name">File permissions<small class="chk-what">Who may write where</small></h3>
     <span class="chk-sum">
       {% if let Some(e) = error %}Could not check — {{ e }}
       {% else if report.issue_count() == 0 %}All {{ report.items.len() }} checks pass

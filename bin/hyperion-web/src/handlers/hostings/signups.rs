@@ -88,7 +88,7 @@ pub(super) async fn render_signups(
             Default::default(),
             true,
             detail.domain.clone(),
-            Some("You do not have access to this hosting.".into()),
+            Some("You do not have access to this website.".into()),
         ));
     }
     match crate::dispatcher::dispatch_to_node(
@@ -113,7 +113,7 @@ pub(super) async fn render_signups(
             Default::default(),
             true,
             detail.domain,
-            error.or_else(|| Some("unexpected response from the owning node".into())),
+            error.or_else(|| Some("unexpected response from the server it lives on".into())),
         )),
         Err(e) => Ok(card(
             Default::default(),
@@ -161,7 +161,7 @@ pub async fn post_signups(
     {
         Ok(RpcResponse::WpRegistration(_)) => None,
         Ok(RpcResponse::Error(e)) => Some(e.to_string()),
-        Ok(_) => Some("unexpected response from the owning node".into()),
+        Ok(_) => Some("unexpected response from the server it lives on".into()),
         Err(e) => Some(e.to_string()),
     };
     // Re-read from the node either way, so a refused write shows the site as
@@ -264,7 +264,7 @@ pub async fn get_regguard_panel(
             selector,
             Default::default(),
             can_manage,
-            Some("You do not have access to this hosting.".into()),
+            Some("You do not have access to this website.".into()),
         ));
     }
     match crate::dispatcher::dispatch_to_node(
@@ -291,7 +291,7 @@ pub async fn get_regguard_panel(
             selector,
             Default::default(),
             can_manage,
-            Some("unexpected response from the node".into()),
+            Some("unexpected response from the server".into()),
         )),
     }
 }
@@ -340,7 +340,7 @@ pub async fn post_regguard(
             form.selector,
             Default::default(),
             true,
-            Some("unexpected response from the node".into()),
+            Some("unexpected response from the server".into()),
         )),
     }
 }
@@ -497,7 +497,7 @@ pub async fn get_formguard_panel(
             selector,
             Default::default(),
             can_manage,
-            Some("You do not have access to this hosting.".into()),
+            Some("You do not have access to this website.".into()),
         ));
     }
     match crate::dispatcher::dispatch_to_node(
@@ -524,7 +524,7 @@ pub async fn get_formguard_panel(
             selector,
             Default::default(),
             can_manage,
-            Some("unexpected response from the node".into()),
+            Some("unexpected response from the server".into()),
         )),
     }
 }
@@ -575,7 +575,7 @@ pub async fn post_formguard(
             form.selector,
             Default::default(),
             true,
-            Some("unexpected response from the node".into()),
+            Some("unexpected response from the server".into()),
         )),
     }
 }

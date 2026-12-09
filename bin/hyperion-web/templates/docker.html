@@ -4,7 +4,9 @@
 <div class="page-header">
   <div>
     <h1>Docker</h1>
-    <div class="subtitle">Compose stacks on the nodes that run the module, as of each node's last look. Hyperion only reads: it never starts, stops or changes a container.</div>
+    <div class="subtitle">
+      Apps that run in containers next to your websites, as each server last saw them. Hyperion watches them and can put a domain in front of one. It does not start or change them; that stays with docker compose on the server.
+    </div>
   </div>
 </div>
 
@@ -32,7 +34,7 @@
 {% if !silent.is_empty() %}
   <div class="flash error">
     <svg class="flash-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-    <div class="flash-body">{{ silent.join(", ") }} did not answer. This list is incomplete: the stacks on {% if silent.len() == 1 %}that node{% else %}those nodes{% endif %} are not shown, and their absence says nothing about whether they are running.</div>
+    <div class="flash-body">{{ silent.join(", ") }} did not answer. This list is incomplete: the stacks on {% if silent.len() == 1 %}that server{% else %}those servers{% endif %} are not shown, and their absence says nothing about whether they are running.</div>
   </div>
 {% endif %}
 
@@ -54,7 +56,7 @@
             data-confirm-confirm-label="Remove"
             data-confirm-variant="danger">
         <input type="hidden" name="_csrf" value="{{ csrf_token }}">
-        <button class="btn small ghost" type="submit">Remove from this node</button>
+        <button class="btn small ghost" type="submit">Remove from this server</button>
       </form>
     </div>
     {% endif %}
@@ -64,20 +66,20 @@
   <div class="item">
     <div class="row" style="align-items:center;gap:0.6rem;flex-wrap:wrap">
       <h3 style="margin:0">Older agent</h3>
-      <span class="pill warn">update needed</span>
+      <span class="pill warn">Update needed</span>
     </div>
     <p class="text-soft small" style="margin:0.4rem 0 0">
-      Update the node first. It runs an agent that does not know the Docker module, so it cannot say what is running. <a href="/install">Nodes</a>
+      Update the server first. It runs an agent that does not know the Docker module, so it cannot say what is running. <a href="/install">Servers</a>
     </p>
   </div>
   {% else if n.kind == "down" %}
   <div class="item">
     <div class="row" style="align-items:center;gap:0.6rem;flex-wrap:wrap">
       <h3 style="margin:0">Not reachable</h3>
-      <span class="pill err">did not answer</span>
+      <span class="pill err">Did not answer</span>
     </div>
     <p class="text-soft small" style="margin:0.4rem 0 0">
-      The master could not read this node's Docker. Its stacks are not listed, which does not mean they are running. The module stays registered here, so it can be removed once the node is back.
+      The master could not read this server's Docker. Its stacks are not listed, which does not mean they are running. The module stays registered here, so it can be removed once the server is back.
     </p>
   </div>
   {% else %}
@@ -85,13 +87,13 @@
     <div class="item">
       <div class="row" style="align-items:center;gap:0.6rem;flex-wrap:wrap">
         <h3 style="margin:0">Docker is not answering</h3>
-        <span class="pill err">daemon down</span>
+        <span class="pill err">Daemon down</span>
       </div>
       <p class="text-soft small" style="margin:0.4rem 0 0">{{ err }}{% if n.stale_stacks %} The stacks below are what it said last, {{ n.read }}.{% endif %}</p>
     </div>
     {% endif %}
     {% if n.stacks.is_empty() && n.daemon_error.is_none() %}
-    <div class="item"><p class="text-soft small" style="margin:0">No containers on this node.</p></div>
+    <div class="item"><p class="text-soft small" style="margin:0">No containers on this server.</p></div>
     {% endif %}
     {% for s in n.stacks %}
     <div class="item svc-row">
@@ -151,7 +153,7 @@
   <div class="item svc-row">
     <div class="svc-main">
       <div class="svc-title"><strong>{{ o.label }}</strong></div>
-      <div class="text-soft small">The module is off here. Turning it on checks that Docker answers on the node; Hyperion does not install Docker.</div>
+      <div class="text-soft small">The module is off here. Turning it on checks that Docker answers on the server; Hyperion does not install Docker.</div>
     </div>
     <div class="svc-actions">
       <form method="post" action="{{ o.install_action }}">

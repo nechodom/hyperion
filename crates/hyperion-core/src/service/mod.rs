@@ -104,6 +104,7 @@ mod wp;
 mod wp_assets;
 mod wp_cron;
 mod wp_integrity;
+mod wp_login;
 mod wp_mail;
 mod wp_updates;
 
@@ -652,6 +653,23 @@ pub trait AdapterPort: Send + Sync {
         system_user: &str,
         htdocs: &str,
         open: bool,
+    ) -> Result<(), AdapterError>;
+
+    /// The site's WordPress administrators, lowest id first (wp-cli, as the
+    /// site user).
+    async fn wp_admin_users(
+        &self,
+        system_user: &str,
+        htdocs: &str,
+    ) -> Result<Vec<hyperion_types::wplogin::WpAdmin>, AdapterError>;
+
+    /// Put a one-time login ticket where the site's plugin reads it: mode
+    /// 0600, owned by the site user. The ticket holds a hash, not the token.
+    async fn wp_login_store(
+        &self,
+        root_dir: &str,
+        system_user: &str,
+        ticket: hyperion_adapters::wplogin::Ticket,
     ) -> Result<(), AdapterError>;
 
     /// `wp theme list --format=json` — parallel to wp_plugin_list.

@@ -1,34 +1,36 @@
 {# Polled every 2 s while the install runs; the handler answers 286 once it
    has finished, which stops htmx polling. Rendered from StackProgress. #}
-<div class="group"{% if progress.running %} hx-get="/setup/stack/status" hx-trigger="every 2s" hx-target="#stack-progress" hx-swap="innerHTML"{% endif %}>
-  <div class="ghead">
+<div class="wz"{% if progress.running %} hx-get="/setup/stack/status" hx-trigger="every 2s" hx-target="#stack-progress" hx-swap="innerHTML"{% endif %}>
+  <p class="setup-prog-sum">
     {% if progress.running %}Installing…{% else if progress.failed %}Finished with problems{% else %}Installed{% endif %}
-    <span class="ghead-note">{{ progress.elapsed }}</span>
+    <span>{{ progress.elapsed }}</span>
+  </p>
+  <div class="wz-box">
+    {% for r in progress.rows %}
+    <div class="list-row setup-prog is-{{ r.state }}">
+      <span class="setup-mark" aria-hidden="true"></span>
+      <span class="list-row-main"><strong>{{ r.label }}</strong></span>
+      {% if r.state == "done" %}<span class="pill ok">Done</span>
+      {% else if r.state == "failed" %}<span class="pill err">Failed</span>
+      {% else if r.state == "running" %}<span class="pill info">Installing</span>
+      {% else %}<span class="pill muted">Waiting</span>{% endif %}
+    </div>
+    {% endfor %}
   </div>
-  {% for r in progress.rows %}
-  <div class="setup-prog is-{{ r.state }}">
-    <span class="setup-prog-name">{{ r.label }}</span>
-    {% if r.state == "done" %}<span class="pill ok">done</span>
-    {% else if r.state == "failed" %}<span class="pill err">failed</span>
-    {% else if r.state == "running" %}<span class="pill info">installing</span>
-    {% else %}<span class="pill muted">waiting</span>{% endif %}
-  </div>
-  {% endfor %}
   {% if !progress.log_tail.is_empty() %}
-  <details class="setup-log"{% if progress.failed %} open{% endif %}>
-    <summary>Installer output</summary>
+  <details class="wz-fold setup-log"{% if progress.failed %} open{% endif %}>
+    <summary>What the installer is printing</summary>
     <pre>{{ progress.log_tail }}</pre>
   </details>
   {% endif %}
+  <div class="wz-info">
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><line x1="12" y1="11" x2="12" y2="16"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+    <div>If something fails here, the rest is still installed. What failed can be tried again, or added later on the Services page.</div>
+  </div>
   {% if progress.finished %}
-  <div class="item setup-actions">
-    {% if progress.failed %}
-    <span class="text-soft small">What failed can be installed later on the Services page, or tried again now.</span>
-    <span class="setup-spacer"></span>
-    <a class="btn" href="/setup/stack?retry=1">Try again</a>
-    {% else %}
-    <span class="setup-spacer"></span>
-    {% endif %}
+  <div class="wz-actions">
+    {% if progress.failed %}<a class="btn" href="/setup/stack?retry=1">Try again</a>{% endif %}
+    <span class="grow"></span>
     <form method="post" action="/setup/stack/done">
       <input type="hidden" name="_csrf" value="{{ progress.csrf }}">
       <button class="btn primary" type="submit">Continue</button>

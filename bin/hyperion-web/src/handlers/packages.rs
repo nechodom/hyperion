@@ -944,7 +944,7 @@ pub async fn post_create(
     let input = form.into_input(None, None, None, None, None, None)?;
     match hyperion_rpc_client::call(&state.agent_socket, Request::PackageCreate(input)).await? {
         RpcResponse::PackageCreate(p) => Ok(redirect_flash(&format!(
-            "Package \"{}\" created. Activate it on a hosting from that site's detail page.",
+            "Package \"{}\" created. Activate it on a website from that site's detail page.",
             p.name
         ))),
         RpcResponse::Error(e) => Ok(redirect_error(&e.to_string())),
@@ -1435,8 +1435,8 @@ pub async fn post_activate(
         Ok(RpcResponse::PackageActivate(a)) if valid_from.is_some() && a.valid_from.is_none() => (
             None,
             Some(format!(
-                "\"{name}\" was activated, but the node that owns this site runs an older \
-                 Hyperion that ignores start dates, so it started today. Upgrade that node, \
+                "\"{name}\" was activated, but the server that owns this site runs an older \
+                 Hyperion that ignores start dates, so it started today. Upgrade that server, \
                  then set the date here."
             )),
         ),
@@ -1726,15 +1726,15 @@ pub async fn post_report_recipients(
         ),
         Ok(RpcResponse::Error(e)) => (
             None,
-            Some(format!("the owning node refused the change: {e}")),
+            Some(format!("the server it lives on refused the change: {e}")),
         ),
         Ok(_) => (
             None,
-            Some("unexpected response from the owning node".into()),
+            Some("unexpected response from the server it lives on".into()),
         ),
         Err(e) => (
             None,
-            Some(format!("the owning node could not be reached: {e}")),
+            Some(format!("the server it lives on could not be reached: {e}")),
         ),
     };
     render_card(&state, &ctx, form.selector, flash, error, None).await
@@ -2264,7 +2264,7 @@ async fn relist_on_every_node(
         // be told the edit landed everywhere when it may have landed
         // nowhere but here.
         Ok(RpcResponse::NodesList(v)) => v,
-        _ => return vec!["this server (could not list its nodes)".to_string()],
+        _ => return vec!["this server (could not list its servers)".to_string()],
     };
     if nodes.is_empty() {
         return Vec::new();
@@ -2319,7 +2319,7 @@ async fn reprice_on_every_node(state: &SharedState, pkg: &ServicePackage) -> (u6
     {
         Ok(RpcResponse::NodesList(v)) => v,
         _ => {
-            missed.push("the other nodes (could not list them)".to_string());
+            missed.push("the other servers (could not list them)".to_string());
             return (moved, missed);
         }
     };
@@ -3295,7 +3295,7 @@ mod tests {
         let lines = included_features(&f, None);
         assert!(
             lines.iter().all(|l| l.status == "unknown"),
-            "a node we couldn't read must not paint a paid feature green"
+            "a server we couldn't read must not paint a paid feature green"
         );
     }
 
@@ -3812,9 +3812,9 @@ pub async fn post_service_check(
             form.selector.clone(),
             None,
             Some(
-                "The owning node did not answer with this site's care plans, so the tick was not \
+                "The server it lives on did not answer with this site's care plans, so the tick was not \
                  saved — there is no way to tell which checklist it belongs to. Try again once \
-                 the node is reachable."
+                 the server is reachable."
                     .into(),
             ),
             None,
@@ -3834,8 +3834,8 @@ pub async fn post_service_check(
             form.selector.clone(),
             None,
             Some(
-                "The owning node did not answer, so this tick was not saved — writing now would \
-                 have overwritten the month's record with an empty one. Try again once the node \
+                "The server it lives on did not answer, so this tick was not saved — writing now would \
+                 have overwritten the month's record with an empty one. Try again once the server \
                  is reachable."
                     .into(),
             ),
@@ -3894,9 +3894,11 @@ pub async fn post_service_check(
     .await;
     let error = match saved {
         Ok(RpcResponse::HostingKvSet) => None,
-        Ok(RpcResponse::Error(e)) => Some(format!("the owning node refused the change: {e}")),
-        Ok(_) => Some("unexpected response from the owning node".into()),
-        Err(e) => Some(format!("the owning node could not be reached: {e}")),
+        Ok(RpcResponse::Error(e)) => {
+            Some(format!("the server it lives on refused the change: {e}"))
+        }
+        Ok(_) => Some("unexpected response from the server it lives on".into()),
+        Err(e) => Some(format!("the server it lives on could not be reached: {e}")),
     };
     // Re-render from the node either way, so a refused write shows the
     // checklist as the node actually holds it rather than as the click

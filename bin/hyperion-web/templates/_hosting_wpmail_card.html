@@ -12,7 +12,7 @@
     {% else if report.worst() == "error" %}<span class="chk-dot err"></span>
     {% else if report.worst() == "warn" %}<span class="chk-dot warn"></span>
     {% else %}<span class="chk-dot ok"></span>{% endif %}
-    <h3 class="chk-name">WordPress mail</h3>
+    <h3 class="chk-name">WordPress mail<small class="chk-what">E-mails the website sends</small></h3>
     <span class="chk-sum">
       {% if let Some(e) = error %}Could not check — {{ e }}
       {% else if report.issue_count() == 0 %}Sends from this domain, no failures recorded

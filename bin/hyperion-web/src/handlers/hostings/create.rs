@@ -38,7 +38,7 @@ pub(super) struct NewTpl<'a> {
     /// Echoes the [cluster] master_accepts_hostings setting from
     /// agent.toml. When false the template hides the master from
     /// the Target-node dropdown — operator turned the master into
-    /// a control-plane-only node via Settings → Cluster →
+    /// a control-plane-only node via Settings → Shared between servers →
     /// Placement.
     pub(super) master_accepts_hostings: bool,
     /// CSV of node ids flagged as test-only. JS uses this to know
@@ -334,7 +334,7 @@ pub async fn get_new(
         Err(e) => {
             tracing::warn!(
                 error=%e,
-                "fetch_remote_nodes failed — Target node dropdown will be empty"
+                "fetch_remote_nodes failed — Target server dropdown will be empty"
             );
             Vec::new()
         }
@@ -569,7 +569,7 @@ async fn plan_create(
     let target_is_test = is_test_target(&cluster_cfg, &master_hostname, &form.target_node);
     if form.test_mode == "1" {
         if !target_is_test {
-            return Err("That server no longer takes test sites. Pick another one, or mark it as a test server on the Nodes page.".into());
+            return Err("That server no longer takes test sites. Pick another one, or mark it as a test server on the Servers page.".into());
         }
         if form.test_site_name.trim().is_empty() {
             return Err("Type the subdomain name for the test site.".into());
@@ -745,7 +745,7 @@ async fn resolve_create_domain(
     let template = &cluster_cfg.test_domain_template;
     if target_is_test && !short_name.is_empty() {
         if template.is_empty() {
-            return Err("Target is a test node but no preview address template is set (Settings → HTTPS & previews → Preview address). Set one first.".into());
+            return Err("Target is a test server but no preview address template is set (Settings → HTTPS & previews → Preview address). Set one first.".into());
         }
         // Validate the short-name: lowercase alphanum + dash, no
         // leading / trailing dash, ≤ 32 chars. Keeps the derived
@@ -787,8 +787,8 @@ async fn resolve_create_domain(
         // Operator picked a test node but didn't fill the short-name
         // field → the typed domain must match the template shape.
         return Err(format!(
-            "Test-node hostings must end with `{suffix}` (per Settings → HTTPS & \
-             previews → Preview address). Either pick a production node, fill the \
+            "Test-node websites must end with `{suffix}` (per Settings → HTTPS & \
+             previews → Preview address). Either pick a production server, fill the \
              short Site name field, or change the typed domain."
         ));
     }
@@ -796,8 +796,8 @@ async fn resolve_create_domain(
         // Production target: refuse domains that match the test
         // template — operator probably mis-routed.
         return Err(format!(
-            "Domain ends with `{suffix}` which is reserved for test nodes. \
-             Either pick a test node or use a different domain."
+            "Domain ends with `{suffix}` which is reserved for test servers. \
+             Either pick a test server or use a different domain."
         ));
     }
     Ok(typed)
@@ -819,7 +819,7 @@ async fn resolve_create_target(
     if target_node == "auto" {
         match pick_auto_placement_target(state).await {
             Some(picked) => {
-                tracing::info!(picked = %picked, "auto-placement chose node");
+                tracing::info!(picked = %picked, "auto-placement chose server");
                 target_node = picked;
             }
             None if fetch_master_accepts_hostings(state).await => {
@@ -829,7 +829,7 @@ async fn resolve_create_target(
             None => {
                 return Err("Auto-placement found no online workers and master is \
                      in control-plane-only mode. Enrol a worker or enable \
-                     master hosting in Settings → Cluster → Placement."
+                     master website in Settings → Shared between servers → Placement."
                     .into());
             }
         }
@@ -845,7 +845,7 @@ async fn resolve_create_target(
     // but a hand-crafted POST with target_node=local would otherwise
     // bypass it.
     if target.is_none() && !fetch_master_accepts_hostings(state).await {
-        return Err("Master is in control-plane-only mode (Settings → Cluster → Placement). Pick a worker node from the dropdown.".into());
+        return Err("Master is in control-plane-only mode (Settings → Shared between servers → Placement). Pick another server from the dropdown.".into());
     }
     Ok((target_node, target))
 }
@@ -868,12 +868,12 @@ async fn refuse_duplicate_domain(state: &SharedState, domain: &Domain) -> Result
             Some(dup) => {
                 let where_ = match dup.node_id.as_deref() {
                     Some(crate::dispatcher::LOCAL_NODE_SENTINEL) | None => {
-                        "the master node".to_string()
+                        "the master server".to_string()
                     }
-                    Some(n) => format!("node {n}"),
+                    Some(n) => format!("server {n}"),
                 };
                 Err(format!(
-                    "A hosting for {} already exists on {}. Pick a different domain.",
+                    "A website for {} already exists on {}. Pick a different domain.",
                     dup.domain, where_
                 ))
             }
@@ -1113,7 +1113,7 @@ pub(super) fn plan_wp_install(
 ) -> Result<(WpInstallRequest, hyperion_rpc::wire::WpCreatedInfo), String> {
     if req.kind != "php" {
         return Err(format!(
-            "WordPress install was requested but the hosting kind is `{}` — WP needs a PHP hosting. Recreate with the PHP runtime selected.",
+            "WordPress install was requested but the website kind is `{}` — WP needs a PHP website. Recreate with the PHP runtime selected.",
             req.kind
         ));
     }
@@ -1127,7 +1127,7 @@ pub(super) fn plan_wp_install(
     };
     if !is_valid_wp_username(&admin_user) {
         return Err(format!(
-            "Admin username `{}` is not a valid WordPress username (letters, numbers, _, -, @, . only). Hosting was created — Re-run WP install from the WordPress tab once you've picked a valid name.",
+            "Admin username `{}` is not a valid WordPress username (letters, numbers, _, -, @, . only). Website was created — Re-run WP install from the WordPress tab once you've picked a valid name.",
             admin_user
         ));
     }
@@ -1270,7 +1270,7 @@ async fn apply_profile_now(
     .await;
     match apply {
         Ok(RpcResponse::Error(e)) => Err(format!(
-            "Profile applied with errors: {e}. Hosting is alive — re-run from the Profile tab."
+            "Profile applied with errors: {e}. Website is alive — re-run from the Profile tab."
         )),
         Ok(_) => Ok(()),
         Err(e) => Err(format!(
@@ -2129,7 +2129,7 @@ pub(super) async fn run_post_create_job(
             }
             Ok(RpcResponse::Error(e)) => {
                 deferred_failures.push(format!(
-                    "WordPress install failed: {e}. The hosting itself is alive — re-run from the WordPress tab."
+                    "WordPress install failed: {e}. The website itself is alive — re-run from the WordPress tab."
                 ));
                 reporter
                     .finish(false, Some(deferred_failures.join("\n")))
@@ -2254,7 +2254,7 @@ pub(super) async fn run_post_create_job(
         .step(
             "Done",
             100,
-            "Post-create setup finished — refresh the hosting detail page to see the result.\n",
+            "Post-create setup finished — refresh the website detail page to see the result.\n",
         )
         .await;
     reporter.finish(true, None).await;

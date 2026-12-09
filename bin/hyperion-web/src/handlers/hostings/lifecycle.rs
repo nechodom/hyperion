@@ -115,7 +115,7 @@ pub async fn post_delete(
                         .await;
                     }
                     reporter
-                        .step("Hosting deleted.", 100, "✓ hosting removed")
+                        .step("Website deleted.", 100, "✓ website removed")
                         .await;
                     reporter.finish(true, None).await;
                 }

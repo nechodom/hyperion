@@ -312,6 +312,25 @@ pub fn print_pretty(resp: &Response) {
             println!("  installed   = {}", v.installed);
             println!("  is_wordpress= {}", v.is_wordpress);
         }
+        Response::WpLoginView(v) => {
+            println!("✓ WordPress login");
+            println!("  is_wordpress = {}", v.is_wordpress);
+            println!("  active       = {}", v.active);
+            println!("  plugin       = {}", v.plugin);
+            for a in &v.admins {
+                println!("  admin        = {} ({})", a.login, a.id);
+            }
+            if let Some(e) = &v.error {
+                println!("  error        = {e}");
+            }
+        }
+        // The link is not printed: a terminal's scrollback is not a place for it.
+        Response::WpLoginLink(v) => {
+            println!(
+                "✓ one-time WordPress login made for {} (valid {} s); open it from the panel",
+                v.user.login, v.valid_secs
+            );
+        }
         Response::FormGuardView(v) | Response::FormGuardSet(v) => {
             println!("✓ contact form guard");
             println!("  enabled          = {}", v.enabled);
@@ -385,6 +404,20 @@ pub fn print_pretty(resp: &Response) {
         Response::HostingFileDelete => println!("✓ file deleted"),
         Response::HostingFileMkdir => println!("✓ directory created"),
         Response::HostingFileRename => println!("✓ renamed"),
+        Response::HostingFileCopy { copied, skipped } => {
+            println!("✓ copied {copied} item(s), {skipped} left out")
+        }
+        Response::HostingFileZip { bytes_b64 } => {
+            println!("✓ packed ({} bytes b64)", bytes_b64.len())
+        }
+        Response::HostingFileUnpack {
+            files,
+            dirs,
+            skipped,
+        } => println!("✓ unpacked {files} file(s), {dirs} folder(s); {skipped} already there"),
+        Response::HostingFileChmod { changed, skipped } => {
+            println!("✓ permissions set on {changed} item(s), {skipped} left alone")
+        }
         Response::HostingMigrationFetchBundleFile { bytes_b64, .. } => {
             println!("✓ fetched bundle file ({} bytes b64)", bytes_b64.len());
         }

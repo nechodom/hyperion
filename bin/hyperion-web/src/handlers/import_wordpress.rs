@@ -473,7 +473,7 @@ pub async fn post_begin(
         return Ok(text(
             StatusCode::BAD_REQUEST,
             format!(
-                "\"{}\" cannot be a hosting's domain here. Generate a new code in Hyperion and \
+                "\"{}\" cannot be a website's domain here. Generate a new code in Hyperion and \
                  fill in \"Import as\".\n",
                 target.domain
             ),

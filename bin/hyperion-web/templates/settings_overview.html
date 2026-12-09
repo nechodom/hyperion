@@ -1,41 +1,45 @@
 {% extends "settings_base.html" %}
+{% block lead_more %} <span class="set-verdict {{ verdict.tone }}" id="settings-verdict">{{ verdict.text }}</span>{% endblock %}
 {% block section %}
-<div class="svc-verdict {{ verdict.tone }}" id="settings-verdict"><span class="dot"></span>{{ verdict.text }}</div>
-
 {% if !attention.is_empty() %}
-<div class="group">
-  <div class="ghead">Worth a look</div>
+<h2 class="site-h sec-h set-first-h">Worth finishing</h2>
+<div class="group set-todo">
   {% for a in attention %}
-  <a class="set-row" href="{{ a.href }}">
-    <span class="chk-dot {{ a.tone }}"></span>
-    <span class="set-main"><span class="set-state" style="color:var(--text)"><span class="sr-only">{% if a.tone == "info" %}Info: {% else %}Needs attention: {% endif %}</span>{{ a.text }}</span></span>
-    <svg class="set-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
-  </a>
+  <div class="set-row is-todo">
+    <span class="set-main">
+      <span class="set-title">{{ a.name }}</span>
+      <span class="set-what">{{ a.text }}</span>
+    </span>
+    <span class="set-state set-now"><span class="set-val {{ a.tone }}"><span class="sr-only">{% if a.tone == "info" %}Info: {% else %}To finish: {% endif %}</span>{{ a.value }}</span></span>
+    <a class="btn" href="{{ a.href }}">{{ a.act }}</a>
+  </div>
   {% endfor %}
 </div>
 {% endif %}
 
 {% for g in groups %}
+<h2 class="site-h sec-h{% if loop.first && attention.is_empty() %} set-first-h{% endif %}">{{ g.label }}</h2>
+{% if !g.note.is_empty() %}<p class="site-note sec-note">{{ g.note }}</p>{% endif %}
 <div class="group">
-  <div class="ghead">{{ g.label }}</div>
   {% for r in g.rows %}
   <a class="set-row" href="/settings/{{ r.slug }}">
     <span class="set-main">
       <span class="set-title">{{ r.title }}</span>
-      <span class="set-state" style="display:block">{{ r.state }}</span>
+      <span class="set-what">{{ r.what }}</span>
     </span>
+    <span class="set-state set-now">{{ r.state }}</span>
     <svg class="set-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
   </a>
   {% endfor %}
 </div>
 {% endfor %}
 
-<p class="text-soft small" style="margin:var(--group-gap) 0 0;line-height:1.6">
-  Most settings live in <code>/etc/hyperion/agent.toml</code>; a save writes
-  the master's (keeping a <code>.bak</code>) and the settings sync carries the
-  shared ones to the other nodes. The file as it is on disk, secrets hidden, is on
-  <a href="/install/node-settings?node_id=local#raw-toml">this server's node settings</a>.
-  API keys are under <a href="/admin/api-keys">Administration → API keys</a>.
+<p class="list-foot">
+  Most settings are kept in <code>/etc/hyperion/agent.toml</code> on the main server; a save
+  keeps a copy of the old file, and the shared ones are carried to the other servers.
+  The file as it is on disk, with secrets hidden, is on
+  <a href="/install/node-settings?node_id=local#raw-toml">the main server's own settings</a>.
+  Keys for scripts are under <a href="/admin/api-keys">Administration</a>.
 </p>
 
 {#- Bookmarks from the one-page Settings (`/settings#geoip`) land here: the

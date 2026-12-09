@@ -184,6 +184,30 @@ impl hyperion_core::AdapterPort for StubAdapters {
     async fn wp_registration_set(&self, _: &str, _: &str, _: bool) -> Result<(), AdapterError> {
         Ok(())
     }
+    async fn wp_admin_users(
+        &self,
+        _: &str,
+        _: &str,
+    ) -> Result<Vec<hyperion_types::wplogin::WpAdmin>, AdapterError> {
+        Ok(vec![
+            hyperion_types::wplogin::WpAdmin {
+                id: 1,
+                login: "admin".into(),
+            },
+            hyperion_types::wplogin::WpAdmin {
+                id: 5,
+                login: "second-admin".into(),
+            },
+        ])
+    }
+    async fn wp_login_store(
+        &self,
+        root_dir: &str,
+        _: &str,
+        ticket: hyperion_adapters::wplogin::Ticket,
+    ) -> Result<(), AdapterError> {
+        hyperion_adapters::wplogin::store(root_dir, None, &ticket).await
+    }
     async fn wp_theme_list(
         &self,
         _: &str,

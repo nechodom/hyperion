@@ -39,15 +39,15 @@
       </div>
     </div>
     <div class="field">
-      <label for="u_node">Owning node</label>
+      <label for="u_node">Owning server</label>
       <select id="u_node" name="node">
         <option value="auto" {% if f.node == "auto" %}selected{% endif %}>Work it out from the address</option>
         {% for n in f.nodes %}
         <option value="{{ n.value }}" {% if f.node == n.value %}selected{% endif %}>{{ n.label }}</option>
         {% endfor %}
-        <option value="none" {% if f.node == "none" %}selected{% endif %}>No node (not a hosting of ours)</option>
+        <option value="none" {% if f.node == "none" %}selected{% endif %}>No server (not a website of ours)</option>
       </select>
-      <span class="help">The node whose hosting has this host name. It is asked what the stack looks like when the check fails, and whether it answers at all. An address that belongs to no hosting is fine.</span>
+      <span class="help">The server whose website has this host name. It is asked what the stack looks like when the check fails, and whether it answers at all. An address that belongs to no website is fine.</span>
     </div>
   </div>
 
@@ -61,14 +61,14 @@
     {% if f.channels_editable %}
     <div class="field">
       <label for="u_slack">Slack incoming webhook</label>
-      {% if f.slack_set %}<div class="cluster"><span class="pill ok">set</span>
+      {% if f.slack_set %}<div class="cluster"><span class="pill ok">Set</span>
         <label class="small"><input type="checkbox" name="clear_slack_webhook" value="on"> Remove it</label></div>{% endif %}
       <input id="u_slack" name="alert_slack_webhook" type="url" placeholder="{% if f.slack_set %}Paste a new address to replace it{% else %}https://hooks.slack.com/services/…{% endif %}" value="">
       <span class="help">An address is a credential: it is stored, used, and never shown again.</span>
     </div>
     <div class="field">
       <label for="u_hook">Generic JSON webhook</label>
-      {% if f.webhook_set %}<div class="cluster"><span class="pill ok">set</span>
+      {% if f.webhook_set %}<div class="cluster"><span class="pill ok">Set</span>
         <label class="small"><input type="checkbox" name="clear_webhook_url" value="on"> Remove it</label></div>{% endif %}
       <input id="u_hook" name="alert_webhook_url" type="url" placeholder="{% if f.webhook_set %}Paste a new address to replace it{% else %}https://your-pipeline.example.cz/hyperion{% endif %}" value="">
       <span class="help">POSTs <code>{"kind":"DOWN|RESOLVED|CERT","url":…,"error":…,"http_status":…}</code> on every alert and recovery.</span>

@@ -27,7 +27,7 @@ pub enum DispatchError {
     /// the worker's IP if surfaced verbatim. The `kind` field is
     /// already pre-scrubbed; the `node_id` is the operator-chosen
     /// label so it's safe to display.
-    #[error("node {node_id} unreachable: {kind}")]
+    #[error("server {node_id} unreachable: {kind}")]
     NodeUnreachable { node_id: String, kind: String },
     /// The worker answered, but the master could not AUTHENTICATE the
     /// answer: either the Ed25519 response signature didn't verify, or
@@ -38,7 +38,7 @@ pub enum DispatchError {
     /// substituted password, a faked provisioning success) and has to
     /// read as one. `reason` is a short fixed string from the verifier;
     /// it never carries response content.
-    #[error("node {node_id} response failed authentication: {reason}")]
+    #[error("server {node_id} response failed authentication: {reason}")]
     ResponseAuthFailed { node_id: String, reason: String },
     /// Worker TLS certificate pinning is ENFORCED and the master holds
     /// no pin for this node, so the connection would be made with no
@@ -46,11 +46,11 @@ pub enum DispatchError {
     /// and deliberately not `NodeUnreachable`: nothing is wrong with
     /// the node's reachability, the master simply refuses to open an
     /// unauthenticated channel while the operator has said not to.
-    #[error("node {node_id} has no TLS certificate pin on file while pinning is enforced")]
+    #[error("server {node_id} has no TLS certificate pin on file while pinning is enforced")]
     CertPinMissing { node_id: String },
-    #[error("target node {0} is not enrolled")]
+    #[error("target server {0} is not enrolled")]
     UnknownNode(String),
-    #[error("target node {0} has no public_ip on record — cannot reach")]
+    #[error("target server {0} has no public_ip on record — cannot reach")]
     NoEndpoint(String),
     #[error("master remote-RPC signing key not available — start hyperion-agent first")]
     NoSigner,
@@ -81,7 +81,7 @@ fn classify_curl_failure(code: Option<i32>) -> Option<&'static str> {
         Some(90) => Some(
             "TLS certificate pin mismatch — the worker's cert no longer matches the SPKI \
              pin it reported. Restart the worker's agent so it re-reports its pin, or turn \
-             off \"Pin each worker's TLS certificate\" in Settings → Cluster → \
+             off \"Pin each worker's TLS certificate\" in Settings → Shared between servers → \
              Channel hardening.",
         ),
         _ => None,
@@ -263,6 +263,15 @@ fn timeout_for_request(req: &Request) -> u64 {
         Request::HostingImportFromUrl { .. } => 6 * 3600,
         // No download, but the same restore — and a big tree outlasts an hour.
         Request::HostingImportLocalBundle { .. } => 6 * 3600,
+        // The file manager's tree actions take as long as the tree is big.
+        // Each runs inside a background job that reports this timeout as a
+        // failure while the node is still at work, so it is generous.
+        Request::HostingFileCopy { .. }
+        | Request::HostingFileUnpack { .. }
+        | Request::HostingFileChmod { .. } => 3600,
+        // Reads and packs up to 2 GiB, and answers with up to 64 MiB of
+        // base64 over the WAN, while a browser waits for the download.
+        Request::HostingFileZip { .. } => 600,
         // A self-service panel import is the longest single RPC in the system:
         // unpack one bundle, then per site inflate a docroot, create a user and
         // load a database, and only then reply. Thirty sites and tens of
@@ -561,12 +570,12 @@ pub async fn fan_out_reporting(
                         tracing::error!(
                             node = %nid,
                             error = %e,
-                            "SECURITY: fan_out excluded a node the master could not \
+                            "SECURITY: fan_out excluded a server the master could not \
                              authenticate — this page is rendering an INCOMPLETE \
                              aggregate, not an empty one"
                         );
                     } else {
-                        tracing::warn!(node = %nid, error = %e, "fan_out: node excluded");
+                        tracing::warn!(node = %nid, error = %e, "fan_out: server excluded");
                     }
                     Err((n, e))
                 }
@@ -759,11 +768,11 @@ fn check_cert_pinning(
         None => {
             tracing::error!(
                 node = node_id,
-                "SECURITY: worker TLS certificate pinning is enforced but this node has no \
+                "SECURITY: worker TLS certificate pinning is enforced but this server has no \
                  pin on file, so the RPC would run over an unverified connection with nothing \
-                 to check the cert against. Refused. Restart the node's agent and wait one \
-                 heartbeat for it to report its pin (the 🔒 chip on Nodes), or turn off \
-                 \"Pin each worker's TLS certificate\" in Settings → Cluster → \
+                 to check the cert against. Refused. Restart the server's agent and wait one \
+                 heartbeat for it to report its pin (the 🔒 chip on Servers), or turn off \
+                 \"Pin each worker's TLS certificate\" in Settings → Shared between servers → \
                  Channel hardening."
             );
             Err(DispatchError::CertPinMissing {
@@ -787,7 +796,7 @@ fn check_cert_pinning(
 /// arm that cannot actually verify has to refuse. Otherwise an attacker
 /// who suppresses `resp_pubkey` from a node's heartbeat (leaving the
 /// column NULL) walks straight through the feature that exists to stop
-/// exactly that. Settings → Cluster → Channel hardening is where
+/// exactly that. Settings → Shared between servers → Channel hardening is where
 /// the operator confirms every node shows its "🔑 Response auth on file"
 /// chip before flipping this;
 /// that chip, not `agent_version`, is the readiness signal.
@@ -802,7 +811,7 @@ fn check_response_auth(
     /// purpose: the operator's fix is "get this node to publish its key"
     /// (upgrade + one heartbeat, or `node reset crypto`), not "hunt for
     /// a forgery".
-    const NO_KEY: &str = "no response-signing key on file for this node — nothing to verify \
+    const NO_KEY: &str = "no response-signing key on file for this server — nothing to verify \
                           against while response auth is enforced";
 
     match (out.resp_sig.as_deref(), resp_pubkey) {
@@ -820,7 +829,7 @@ fn check_response_auth(
                     node = node_id,
                     "SECURITY: worker answered UNSIGNED and has no response-signing key \
                      on file. Response auth is enforced, so the response was discarded. \
-                     Upgrade the node (or run `node reset crypto`) and wait one heartbeat \
+                     Upgrade the server (or run `hctl node reset-crypto`) and wait one heartbeat \
                      so it publishes its key."
                 );
                 Err(DispatchError::ResponseAuthFailed {
@@ -853,7 +862,7 @@ fn check_response_auth(
                     node = node_id,
                     reason = reason,
                     "SECURITY: worker response failed signature verification — the body \
-                     was not produced by the key this node published. Discarding it."
+                     was not produced by the key this server published. Discarding it."
                 );
                 Err(DispatchError::ResponseAuthFailed {
                     node_id: node_id.to_string(),
@@ -876,7 +885,7 @@ fn check_response_auth(
                     "SECURITY: worker signed its response but has published no \
                      response-signing key, so the signature cannot be checked against \
                      anything. Response auth is enforced, so the response was discarded. \
-                     Wait one heartbeat for the node to publish its key."
+                     Wait one heartbeat for the server to publish its key."
                 );
                 Err(DispatchError::ResponseAuthFailed {
                     node_id: node_id.to_string(),
@@ -907,7 +916,7 @@ fn check_response_auth(
                 );
                 Err(DispatchError::ResponseAuthFailed {
                     node_id: node_id.to_string(),
-                    reason: "node publishes a response-signing key but the response \
+                    reason: "server publishes a response-signing key but the response \
                              arrived unsigned"
                         .to_string(),
                 })
@@ -917,8 +926,8 @@ fn check_response_auth(
                     "SECURITY (warn-only): worker publishes a response-signing key but \
                      answered UNSIGNED — a downgrade would look exactly like this. \
                      Response auth is NOT enforced yet, so this request was allowed. \
-                     Turn on \"Require signed replies\" in Settings → Cluster → \
-                     Channel hardening once every node signs."
+                     Turn on \"Require signed replies\" in Settings → Shared between servers → \
+                     Channel hardening once every server signs."
                 );
                 Ok(())
             }
@@ -973,9 +982,9 @@ impl From<DispatchError> for crate::error::AppError {
             // an attacker holds the path. The body text carries the real
             // story; `reason` is a fixed verifier string, never content.
             DispatchError::ResponseAuthFailed { node_id, reason } => AppError::Rpc(format!(
-                "the response from node {node_id} could not be authenticated ({reason}), \
+                "the response from server {node_id} could not be authenticated ({reason}), \
                  so the master discarded it. This is a signature failure, not a \
-                 connectivity problem: check `journalctl -u hyperion-agent` on the node \
+                 connectivity problem: check `journalctl -u hyperion-agent` on the server \
                  and whether anything is intercepting master→worker traffic."
             )),
             // Also NOT NodeUnreachable: the node is fine, the master
@@ -983,17 +992,17 @@ impl From<DispatchError> for crate::error::AppError {
             // in the order an operator should try them — re-reporting the
             // pin keeps the protection, switching the toggle off drops it.
             DispatchError::CertPinMissing { node_id } => AppError::Rpc(format!(
-                "node {node_id} has not reported a TLS certificate pin, and \"Pin each worker's \
-                 TLS certificate\" is on in Settings → Cluster → Channel hardening — \
+                "server {node_id} has not reported a TLS certificate pin, and \"Pin each worker's \
+                 TLS certificate\" is on in Settings → Shared between servers → Channel hardening — \
                  so the master refused to dispatch over a connection it cannot check. Restart \
-                 hyperion-agent on that node and wait one heartbeat (about 30 s) for the 🔒 chip \
-                 to appear on Nodes, or turn the setting off."
+                 hyperion-agent on that server and wait one heartbeat (about 30 s) for the 🔒 chip \
+                 to appear on Servers, or turn the setting off."
             )),
             DispatchError::UnknownNode(n) => AppError::BadRequest(format!(
-                "node {n} is not enrolled — pick a different target"
+                "server {n} is not enrolled — pick a different target"
             )),
             DispatchError::NoEndpoint(n) => AppError::BadRequest(format!(
-                "node {n} hasn't reported a public IP yet (heartbeat ack pending?)"
+                "server {n} hasn't reported a public IP yet (heartbeat ack pending?)"
             )),
             DispatchError::NoSigner => AppError::Internal(
                 "master remote-RPC key not loaded — restart hyperion-web after \
@@ -1085,7 +1094,7 @@ mod tests {
     fn unsigned_from_unknown_key_node_is_refused_when_enforced() {
         let out = outcome(None, 0, BODY);
         let err = check_response_auth(NODE, None, &out, true)
-            .expect_err("unverifiable node must be refused under enforcement");
+            .expect_err("unverifiable server must be refused under enforcement");
         assert!(is_auth_failure(&err), "wrong variant: {err}");
         assert!(
             err.to_string().contains("no response-signing key on file"),
@@ -1176,7 +1185,7 @@ mod tests {
     fn enforced_pinning_pins_exactly_the_pin_on_file() {
         assert_eq!(
             check_cert_pinning(NODE, Some(PIN), true)
-                .expect("a node with a pin is dispatched to")
+                .expect("a server with a pin is dispatched to")
                 .as_deref(),
             Some(PIN)
         );
@@ -1192,7 +1201,7 @@ mod tests {
     #[test]
     fn enforced_pinning_refuses_a_node_whose_pin_never_landed() {
         let err = check_cert_pinning(NODE, None, true)
-            .expect_err("a pinless node must not be dispatched to under enforcement");
+            .expect_err("a pinless server must not be dispatched to under enforcement");
         assert!(
             matches!(err, DispatchError::CertPinMissing { .. }),
             "wrong variant: {err}"

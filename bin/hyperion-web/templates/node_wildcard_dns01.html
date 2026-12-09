@@ -1,11 +1,11 @@
 {% extends "base.html" %}
-{% block title %}Node wildcard cert · {{ base }} · Hyperion{% endblock %}
+{% block title %}Server wildcard cert · {{ base }} · Hyperion{% endblock %}
 {% block main %}
 
 <div class="page-header">
   <div>
     <h1>Preview wildcard certificate — DNS-01</h1>
-    <div class="subtitle">{{ base }} + *.{{ base }} · node <code>{{ node_id }}</code></div>
+    <div class="subtitle">{{ base }} + *.{{ base }} · server <code>{{ node_id }}</code></div>
   </div>
 </div>
 
@@ -52,7 +52,7 @@
   <h2 style="margin-top:1.25rem">Step 2 — validate and issue</h2>
   <p class="muted">
     Once the records resolve, Let's Encrypt validates them and issues the
-    wildcard certificate. Every existing auto-subdomain on this node is then
+    wildcard certificate. Every existing auto-subdomain on this server is then
     re-pointed at the new certificate automatically.
   </p>
   <form method="post" action="/settings/node-wildcard/finish">

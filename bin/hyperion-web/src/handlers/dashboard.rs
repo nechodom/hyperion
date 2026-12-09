@@ -1,16 +1,12 @@
 use crate::auth::AuthCtx;
 use crate::error::AppError;
-use crate::handlers::stats::{build_sparkline, Sparkline};
 use crate::state::SharedState;
 use askama::Template;
 use axum::extract::State;
 use axum::response::{Html, IntoResponse, Response};
 use hyperion_rpc::codec::{Request, Response as RpcResponse};
 use hyperion_rpc::wire::AgentInfo;
-use hyperion_rpc::AuditEntryWire;
-use hyperion_types::{
-    ClusterStats, DashboardAlert, HostingSummary, NodeMetricsHistory, ServicesHealth, UpdateStatus,
-};
+use hyperion_types::{ClusterStats, DashboardAlert, HostingSummary, ServicesHealth, UpdateStatus};
 
 /// Truncate a git SHA to the first 12 chars (or fewer if the SHA is
 /// shorter). Pre-computed in the handler so the template doesn't need
@@ -30,28 +26,17 @@ struct DashboardTpl<'a> {
     agent_info: Option<AgentInfo>,
     recent: Vec<HostingSummary>,
     cluster: Option<ClusterStats>,
-    activity: Vec<AuditEntryWire>,
-    /// hosting_id → domain lookup so the activity feed can render
-    /// a friendly site name instead of the opaque ULID. Filled by
-    /// the handler from the `recent` + `cluster` lists.
-    hosting_domains: std::collections::HashMap<String, String>,
     /// Master + every node, each row labelled with the node that raised it.
     alerts: Vec<NodeAlert>,
     services_health: ServicesHealth,
-    spark_load: Sparkline,
-    spark_bw: Sparkline,
-    /// Realtime network in/out on one shared-scale chart.
-    spark_net: crate::handlers::stats::DualSparkline,
-    /// Live rx/tx headline rates (bytes/sec), summed across nodes.
-    net_in_now: i64,
-    net_out_now: i64,
+    /// How many rows of the work queue are a problem (not a notice). Zero is
+    /// the calm state: the page says so in one sentence and shows no queue.
+    attention: usize,
+    /// The sentence at the top of the page, built from `attention`.
+    verdict: String,
     /// Backup bytes still on node disk vs recorded off-site, cluster-wide.
     backup_on_disk: i64,
     backup_offsite: i64,
-    samples_in_window: usize,
-    /// Wall-clock span the load/bandwidth sparklines cover ("3h 55m"),
-    /// so the graph titles say a time instead of a sample count.
-    spark_window: String,
     /// Tenant-scoped roles get no cluster tiles, node graphs or audit feed —
     /// the template drops those blocks instead of rendering empty "—" tiles.
     is_tenant: bool,
@@ -82,21 +67,12 @@ pub async fn get_dashboard(
     };
     // Fetch all the dashboard inputs in parallel — they're independent
     // and the page renders against whatever survives.
-    let (cluster_res, activity_res, alerts_res, health_res, history_res, net_res, update_res) = tokio::join!(
+    let (cluster_res, alerts_res, health_res, update_res) = tokio::join!(
         hyperion_rpc_client::call(&state.agent_socket, Request::ClusterStats),
-        // Over-fetch: sign-ins are filtered out below and would otherwise
-        // crowd every real change off the feed.
-        hyperion_rpc_client::call(&state.agent_socket, Request::AuditList { limit: 60 }),
         // Every node, not only this one: a worker's failed site, expired
         // certificate or full disk is just as much "needs attention".
         fetch_alerts(&state, is_tenant),
         hyperion_rpc_client::call(&state.agent_socket, Request::ServicesHealth),
-        hyperion_rpc_client::call(
-            &state.agent_socket,
-            Request::NodeMetricsHistory { limit: 48 }
-        ),
-        // The realtime net ring (seconds-scale) for the live throughput graph.
-        hyperion_rpc_client::call(&state.agent_socket, Request::NetHistory { limit: 240 }),
         hyperion_rpc_client::call(
             &state.agent_socket,
             Request::UpdateCheck {
@@ -108,14 +84,6 @@ pub async fn get_dashboard(
         Ok(RpcResponse::ClusterStats(c)) => Some(c),
         _ => None,
     };
-    let activity: Vec<AuditEntryWire> = match activity_res {
-        Ok(RpcResponse::AuditList(v)) => v
-            .into_iter()
-            .filter(|a| !is_session_noise(&a.action))
-            .take(ACTIVITY_ROWS)
-            .collect(),
-        _ => vec![],
-    };
     let (alerts, alerts_failed) = alerts_res;
     // The recent-hostings fan-out may have answered where this one did not:
     // a node whose alerts were thrown away for a bad signature still says so.
@@ -125,70 +93,25 @@ pub async fn get_dashboard(
         Ok(RpcResponse::ServicesHealth(h)) => h,
         _ => ServicesHealth::default(),
     };
-    let history: NodeMetricsHistory = match history_res {
-        Ok(RpcResponse::NodeMetricsHistory(h)) => h,
-        _ => NodeMetricsHistory::default(),
-    };
     let update_status: UpdateStatus = match update_res {
         Ok(RpcResponse::UpdateCheck(u)) => u,
         _ => UpdateStatus::default(),
     };
     // Suppress cluster-wide blocks for tenant-scoped roles — these aggregate
     // across all tenants (cluster stats, the global audit feed, cluster alerts).
-    let (cluster, activity, alerts) = if is_tenant {
-        (None, Vec::new(), Vec::new())
+    let (cluster, alerts) = if is_tenant {
+        (None, Vec::new())
     } else {
-        (cluster, activity, alerts)
+        (cluster, alerts)
     };
     let update_current_short = short_sha(&update_status.current_sha);
     let update_latest_short = short_sha(&update_status.latest_sha);
-    let samples_in_window = history.samples.len();
-    let spark_window = match (history.samples.first(), history.samples.last()) {
-        (Some(a), Some(b)) => fmt_window((a.at - b.at).abs()),
-        _ => String::new(),
-    };
-    let spark_load = build_sparkline(
-        history
-            .samples
-            .iter()
-            .map(|s| (s.at, s.loadavg_1m_x100 as f64 / 100.0)),
-        "load",
-        |v| format!("{v:.2}"),
-    );
-    let spark_bw = build_sparkline(
-        history
-            .samples
-            .iter()
-            .map(|s| (s.at, s.total_bw_out_24h as f64)),
-        "bw",
-        |v| crate::handlers::stats::fmt_bytes(&(v as i64)),
-    );
-    // Realtime network in/out on one shared-scale chart.
-    let net_history = match net_res {
-        Ok(RpcResponse::NetHistory(h)) => h,
-        _ => hyperion_types::NetHistory::default(),
-    };
-    let net_in_pts: Vec<(i64, f64)> = net_history
-        .samples
-        .iter()
-        .map(|s| (s.at, s.rx_bps as f64))
-        .collect();
-    let net_out_pts: Vec<(i64, f64)> = net_history
-        .samples
-        .iter()
-        .map(|s| (s.at, s.tx_bps as f64))
-        .collect();
-    let spark_net = crate::handlers::stats::build_dual_sparkline(&net_in_pts, &net_out_pts, |v| {
-        crate::handlers::stats::fmt_rate(&(v as i64))
-    });
-    // Live headline rates + the backup on-disk/off-site split, summed across
-    // whatever nodes answered. Zero for tenant-scoped roles (no cluster view).
-    let (net_in_now, net_out_now, backup_on_disk, backup_offsite) = cluster
+    // The backup on-disk/off-site split, summed across whatever nodes
+    // answered. Zero for tenant-scoped roles (no cluster view).
+    let (backup_on_disk, backup_offsite) = cluster
         .as_ref()
         .map(|c| {
             (
-                c.nodes.iter().map(|n| n.net_rx_bps).sum(),
-                c.nodes.iter().map(|n| n.net_tx_bps).sum(),
                 c.nodes.iter().map(|n| n.backup_bytes).sum(),
                 c.nodes
                     .iter()
@@ -197,27 +120,9 @@ pub async fn get_dashboard(
                     .sum(),
             )
         })
-        .unwrap_or((0, 0, 0, 0));
-    // Build hosting_id → domain map from the full list so the
-    // activity feed renders friendly site names instead of raw
-    // ULIDs. Fetched once via HostingList (also feeds `recent`
-    // above), so this is a free pass through the same data.
-    let mut hosting_domains: std::collections::HashMap<String, String> =
-        std::collections::HashMap::new();
-    if is_tenant {
-        // Tenant-scoped: only map the domains they're allowed to see (from the
-        // already access-filtered `recent`), never the full cluster list.
-        for h in &recent {
-            hosting_domains.insert(h.id.as_str().to_string(), h.domain.clone());
-        }
-    } else if let Ok(RpcResponse::HostingList(all)) =
-        hyperion_rpc_client::call(&state.agent_socket, Request::HostingList).await
-    {
-        for h in all {
-            hosting_domains.insert(h.id.as_str().to_string(), h.domain);
-        }
-    }
-
+        .unwrap_or((0, 0));
+    let attention = attention_count(&services_health, &alerts);
+    let verdict = verdict(attention);
     let tpl = DashboardTpl {
         username: &ctx.username,
         user_initial: super::user_initial(&ctx.username),
@@ -227,46 +132,40 @@ pub async fn get_dashboard(
         agent_info: info,
         recent,
         cluster,
-        activity,
         alerts,
         services_health,
-        spark_load,
-        spark_bw,
-        spark_net,
-        net_in_now,
-        net_out_now,
+        attention,
+        verdict,
         backup_on_disk,
         backup_offsite,
-        samples_in_window,
-        spark_window,
         is_tenant,
         update_status,
         update_current_short,
         update_latest_short,
         error,
-        hosting_domains,
         node_auth_warning,
     };
     Ok(Html(tpl.render()?).into_response())
 }
 
-/// Rows the Recent activity feed shows after filtering.
-const ACTIVITY_ROWS: usize = 10;
-
-/// Successful sign-ins and session bookkeeping: on a panel one person uses
-/// all day they are most of the audit log, and they push every real change
-/// off the dashboard feed. Failed sign-ins stay — those are worth a look.
-/// The full trail is one click away in /audit.
-fn is_session_noise(action: &str) -> bool {
-    matches!(action, "web.login.ok" | "web.login.2fa_ok") || action.starts_with("web_session.")
+/// Rows of the work queue that are a problem. Services count once however
+/// many of them are down (they share one row and one fix page); a notice
+/// such as "update available" is not a problem and does not count.
+fn attention_count(health: &ServicesHealth, alerts: &[NodeAlert]) -> usize {
+    let services = usize::from(health.critical_down > 0 || health.warn_down > 0);
+    services
+        + alerts
+            .iter()
+            .filter(|a| matches!(a.severity.as_str(), "error" | "warn"))
+            .count()
 }
 
-/// Graph-title span, rounded the way a person says it: "4h", "45m", "2d".
-fn fmt_window(secs: i64) -> String {
-    match secs {
-        s if s >= 2 * 86400 => format!("{}d", (s + 43200) / 86400),
-        s if s >= 3600 => format!("{}h", (s + 1800) / 3600),
-        s => format!("{}m", (s + 30) / 60),
+/// The sentence the dashboard opens with.
+fn verdict(attention: usize) -> String {
+    match attention {
+        0 => "Everything is running.".to_string(),
+        1 => "1 thing needs you.".to_string(),
+        n => format!("{n} things need you."),
     }
 }
 
@@ -283,6 +182,9 @@ fn severity_rank(s: &str) -> u8 {
 pub(crate) struct NodeAlert {
     pub kind: String,
     pub severity: String,
+    /// One plain sentence; empty from a server too old to send one, and the
+    /// row then leads with `message`.
+    pub title: String,
     pub message: String,
     pub hosting: Option<String>,
     pub node: Option<String>,
@@ -297,6 +199,7 @@ impl NodeAlert {
         NodeAlert {
             kind: a.kind,
             severity: a.severity,
+            title: a.title,
             message: a.message,
             hosting: a.hosting,
             node,
@@ -420,6 +323,7 @@ fn merge_alerts(
         out.push(NodeAlert {
             kind: "node_unreachable".into(),
             severity: severity.into(),
+            title: "A server could not be checked".into(),
             message: format!(
                 "Could not check this node: {why}. Its sites' alerts are not shown here."
             ),
@@ -510,23 +414,38 @@ mod tests {
     use super::*;
 
     #[test]
-    fn session_noise_hides_successful_sign_ins_only() {
-        assert!(is_session_noise("web.login.ok"));
-        assert!(is_session_noise("web.login.2fa_ok"));
-        assert!(is_session_noise("web_session.revoke"));
-        assert!(is_session_noise("web_session.revoke_all"));
-        // Failures and account changes are signal, not noise.
-        assert!(!is_session_noise("web.login.failed"));
-        assert!(!is_session_noise("web.login.2fa_failed"));
-        assert!(!is_session_noise("web.user.create"));
-        assert!(!is_session_noise("backup.now"));
+    fn verdict_counts_problems_in_plain_words() {
+        assert_eq!(verdict(0), "Everything is running.");
+        assert_eq!(verdict(1), "1 thing needs you.");
+        assert_eq!(verdict(4), "4 things need you.");
     }
 
     #[test]
-    fn window_label_rounds() {
-        assert_eq!(fmt_window(3 * 3600 + 55 * 60), "4h");
-        assert_eq!(fmt_window(45 * 60), "45m");
-        assert_eq!(fmt_window(3 * 86400), "3d");
+    fn attention_counts_problems_and_not_notices() {
+        let row = |severity: &str| NodeAlert {
+            kind: "x".into(),
+            severity: severity.into(),
+            title: String::new(),
+            message: String::new(),
+            hosting: None,
+            node: None,
+            link: None,
+        };
+        let calm = ServicesHealth::default();
+        assert_eq!(attention_count(&calm, &[]), 0);
+        // A notice is not a problem.
+        assert_eq!(attention_count(&calm, &[row("info")]), 0);
+        assert_eq!(
+            attention_count(&calm, &[row("error"), row("warn"), row("info")]),
+            2
+        );
+        // Three services down are one row, fixed on one page.
+        let down = ServicesHealth {
+            critical_down: 2,
+            warn_down: 1,
+            ..ServicesHealth::default()
+        };
+        assert_eq!(attention_count(&down, &[row("warn")]), 2);
     }
 
     fn node(node_id: &str, label: &str) -> hyperion_types::NodeSummary {
@@ -549,6 +468,7 @@ mod tests {
 
     fn alert(kind: &str, severity: &str, hosting: Option<&str>) -> DashboardAlert {
         DashboardAlert {
+            title: String::new(),
             kind: kind.into(),
             severity: severity.into(),
             message: format!("{kind} happened"),
@@ -610,6 +530,26 @@ mod tests {
             },
         )];
         assert!(merge_alerts(vec![], vec![], &failed).is_empty());
+    }
+
+    /// A row keeps the plain title its server sent. A server from before
+    /// titles sends none: the row still parses and leads with its own text.
+    #[test]
+    fn a_rows_plain_title_travels_with_it_and_an_older_server_has_none() {
+        let mut titled = alert("cert_expiring", "warn", Some("a.cz"));
+        titled.title = "The certificate runs out in 5 days".into();
+        let old: DashboardAlert = serde_json::from_str(
+            r#"{"kind":"disk_warn","severity":"warn","message":"Disk / is 81% full","hosting":null}"#,
+        )
+        .expect("an older server's row");
+        assert_eq!(old.title, "");
+        let got = merge_alerts(vec![titled], vec![(node("n-5", "s5"), vec![old])], &[]);
+        let cert = got.iter().find(|a| a.kind == "cert_expiring").unwrap();
+        assert_eq!(cert.title, "The certificate runs out in 5 days");
+        assert_eq!(cert.message, "cert_expiring happened");
+        let disk = got.iter().find(|a| a.kind == "disk_warn").unwrap();
+        assert!(disk.title.is_empty());
+        assert_eq!(disk.message, "Disk / is 81% full");
     }
 
     #[test]

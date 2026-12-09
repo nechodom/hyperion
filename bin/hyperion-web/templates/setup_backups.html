@@ -1,27 +1,30 @@
 {% extends "_setup_layout.html" %}
-{% block title %}Backups{% endblock %}
+{% block title %}Backups elsewhere{% endblock %}
 {% block heading %}Keep a copy somewhere else{% endblock %}
-{% block lead %}Site backups are kept on this server. An off-site copy is what survives if the server itself is lost.{% endblock %}
+{% block lead %}Website backups are kept on this server. A copy elsewhere is what survives if the server itself is lost.{% endblock %}
 {% block pane %}
+<div class="wz">
 {% if !targets.is_empty() %}
-<div class="group">
-  <div class="ghead">Off-site destinations</div>
-  {% for t in targets %}
-  <div class="setup-prog">
-    <span class="setup-prog-name">{{ t.name }} · <code>{{ t.bucket }}</code> <span class="text-soft small">{{ t.endpoint }}</span></span>
-    {% if t.enabled %}<span class="pill ok">on</span>{% else %}<span class="pill muted">off</span>{% endif %}
+<section class="wz-q">
+  <h2>Where copies go</h2>
+  <div class="wz-box">
+    {% for t in targets %}
+    <div class="list-row">
+      <span class="list-row-main"><strong>{{ t.name }}</strong><span class="list-row-sub setup-wrap">{{ t.bucket }} · {{ t.endpoint }}</span></span>
+      {% if t.enabled %}<span class="pill ok">On</span>{% else %}<span class="pill muted">Off</span>{% endif %}
+    </div>
+    {% endfor %}
   </div>
-  {% endfor %}
-</div>
+</section>
 {% endif %}
-<form method="post" action="/setup/backups" class="group" autocomplete="off">
+<form method="post" action="/setup/backups" class="wz setup-form" autocomplete="off">
   <input type="hidden" name="_csrf" value="{{ f.csrf }}">
-  <div class="ghead">Add an S3-compatible bucket</div>
-  <div class="item">
-    <p class="text-soft small">Amazon S3, Backblaze B2, Wasabi, Cloudflare R2, MinIO…</p>
+  <fieldset class="wz-q">
+    <legend>Add a storage bucket</legend>
+    <p class="wz-lead">Any S3-compatible storage: Amazon S3, Backblaze B2, Wasabi, Cloudflare R2, MinIO and others.</p>
     <div class="field-row">
       <div class="field">
-        <label for="endpoint">Endpoint</label>
+        <label for="endpoint">Address of the storage</label>
         <input id="endpoint" name="endpoint" type="url" class="mono" value="{{ endpoint }}" placeholder="https://s3.eu-central-003.backblazeb2.com" spellcheck="false" required>
       </div>
       <div class="field">
@@ -43,24 +46,27 @@
         <input id="secret_key" name="secret_key" type="password" autocomplete="new-password" required>
       </div>
     </div>
-  </div>
-  <div class="item setup-actions">
+  </fieldset>
+  <div class="wz-actions">
+    <button class="btn{% if probe.is_none() %} primary{% endif %}" type="submit">Save and check the bucket</button>
     {% if let Some((ok, msg)) = probe %}
-      {% if ok %}<span class="pill ok">write + delete ok</span>{% else %}<span class="pill err">check failed</span>{% endif %}
-      <span class="small setup-wrap">{{ msg }}</span>
+      {% if ok %}<span class="pill ok">Writing and deleting work</span>{% else %}<span class="pill err">Check failed</span>{% endif %}
+      <span class="help setup-wrap">{{ msg }}</span>
     {% endif %}
-    <span class="setup-spacer"></span>
-    <button class="btn{% if probe.is_none() %} primary{% endif %}" type="submit">Save and check bucket</button>
   </div>
 </form>
-{% if !targets.is_empty() %}
-<form method="post" action="/setup/backups/done" class="setup-skip">
-  <input type="hidden" name="_csrf" value="{{ f.csrf }}">
-  <button class="btn primary" type="submit">Continue</button>
-</form>
-{% endif %}
-<form method="post" action="/setup/skip/backups" class="setup-skip">
-  <input type="hidden" name="_csrf" value="{{ f.csrf }}">
-  <button class="btn ghost" type="submit">Skip for now</button>
-</form>
+<div class="wz-actions">
+  <form method="post" action="/setup/skip/backups">
+    <input type="hidden" name="_csrf" value="{{ f.csrf }}">
+    <button class="btn" type="submit">Skip for now</button>
+  </form>
+  <span class="grow"></span>
+  {% if !targets.is_empty() %}
+  <form method="post" action="/setup/backups/done">
+    <input type="hidden" name="_csrf" value="{{ f.csrf }}">
+    <button class="btn primary" type="submit">Continue</button>
+  </form>
+  {% endif %}
+</div>
+</div>
 {% endblock %}

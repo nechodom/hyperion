@@ -135,7 +135,7 @@ pub fn spawn(state: SharedState) {
                 continue;
             }
             match sync_once(&state).await {
-                Ok(n) if n > 0 => tracing::info!(updated = n, "settings sync: nodes updated"),
+                Ok(n) if n > 0 => tracing::info!(updated = n, "settings sync: servers updated"),
                 Ok(_) => {}
                 Err(e) => {
                     tracing::warn!(error = %e, "settings sync: pass skipped");
@@ -173,7 +173,7 @@ pub async fn sync_once(state: &SharedState) -> Result<usize, String> {
     let revision = hyperion_core::cluster_sync::revision(&sections, &targets);
     let nodes = crate::handlers::hostings::fetch_remote_nodes(state)
         .await
-        .map_err(|e| format!("node list: {e}"))?;
+        .map_err(|e| format!("server list: {e}"))?;
     let wire: Vec<(String, hyperion_rpc::codec::RedactedFields)> = sections
         .into_iter()
         .map(|s| (s.section, s.fields.into()))
@@ -205,7 +205,7 @@ pub async fn sync_once(state: &SharedState) -> Result<usize, String> {
             applied += 1;
         }
         if st == SyncState::Failed {
-            tracing::warn!(node = %node_id, %detail, "settings sync: node not updated");
+            tracing::warn!(node = %node_id, %detail, "settings sync: server not updated");
         }
         fresh.insert(
             node_id,

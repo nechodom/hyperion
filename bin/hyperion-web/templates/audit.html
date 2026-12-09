@@ -3,24 +3,22 @@
 {% macro audit_row(r) %}
 <details class="audit-row{% if r.failed %} is-failed{% endif %}">
   <summary>
+    <span class="audit-when numeric" title="{{ r.when_abs }}, {{ r.when_ago }}">{{ r.when_hm }}</span>
+    <span class="audit-who">{{ r.actor }}</span>
     <span class="audit-main">
-      <span class="audit-title">
-        <strong>{{ r.title }}</strong>
-        {% if let Some(t) = r.target %}<span class="audit-target">{{ t }}</span>{% endif %}
-        {% if r.failed %}<span class="pill err">{{ r.result }}</span>{% endif %}
+      <span class="audit-title{% if r.failed %} tone-err{% endif %}">
+        {{ r.title }}{% if let Some(t) = r.target %} <span class="audit-target">{{ t }}</span>{% endif %}
+        {% if r.failed %}<span class="audit-result">{{ r.result }}</span>{% endif %}
       </span>
       {% if !r.summary.is_empty() %}<span class="audit-sub">{{ r.summary }}</span>{% endif %}
     </span>
-    <span class="audit-meta">
-      <span title="{{ r.when_abs }}">{{ r.when_ago }}</span>
-      <span>{{ r.actor }}{% if multi_node %} · {{ r.node }}{% endif %}</span>
-    </span>
+    {% if multi_node %}<span class="audit-where">{{ r.node }}</span>{% endif %}
   </summary>
   <div class="audit-detail">
     <dl class="audit-kv">
       <dt>When</dt><dd class="numeric">{{ r.when_abs }}</dd>
       <dt>Who</dt><dd>{{ r.actor }}{% if r.actor_uid > 0 %} <span class="text-soft">· user #{{ r.actor_uid }}</span>{% endif %}</dd>
-      {% if multi_node %}<dt>Node</dt><dd>{{ r.node }}</dd>{% endif %}
+      {% if multi_node %}<dt>Server</dt><dd>{{ r.node }}</dd>{% endif %}
       <dt>Action</dt><dd><code>{{ r.action }}</code></dd>
       {% if r.failed %}<dt>Result</dt><dd class="text-danger">{{ r.result }}</dd>{% endif %}
       <dt>Entry</dt><dd><code>#{{ r.id }}</code>{% if !r.hash.is_empty() %} <code class="text-soft" title="{{ r.hash }}">{{ r.hash_short }}…</code>{% endif %}</dd>
@@ -48,16 +46,13 @@
   <div>
     <h1>Audit log</h1>
     <div class="subtitle">
-      Every change made in the panel, by the scheduler, or on a node. Each node chains its entries by hash, so an edited or removed entry shows up when you verify.
-      <span data-require-caps="settings_manage">Retention is set in <a href="/settings/logs#log-retention">Settings → Log retention</a>.</span>
+      Who did what, and when. Every change made in the panel or by Hyperion itself is written here. Each server chains its entries, so an edited or removed entry shows up when you check the log.
+      <span data-require-caps="settings_manage">How long entries are kept is in <a href="/settings/logs#log-retention">Settings → Records</a>.</span>
     </div>
   </div>
   <span class="grow"></span>
   <div class="actions">
-    <a class="btn ghost" href="{{ export_href }}" download>
-      <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-      Export CSV
-    </a>
+    <a class="btn" href="{{ export_href }}" download>Download as a table</a>
     {# Read-only walk of every node's chain; lands a per-node list in
        #audit-chain-result. #}
     <button class="btn"
@@ -67,13 +62,12 @@
             hx-swap="innerHTML"
             hx-indicator="#audit-chain-spinner"
             hx-vals='{"_csrf": "{{ csrf_token }}"}'>
-      <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-      Verify chain
+      Check for tampering
     </button>
   </div>
 </div>
 
-<div id="audit-chain-spinner" class="htmx-indicator text-soft small audit-verify-wait">Checking every entry on every node…</div>
+<div id="audit-chain-spinner" class="htmx-indicator text-soft small audit-verify-wait">Checking every entry on every server…</div>
 <div id="audit-chain-result" aria-live="polite"></div>
 
 {% include "_node_auth_banner.html" %}
@@ -84,7 +78,7 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
     </div>
     <h3>No audit entries yet</h3>
-    <p class="text-soft">The log fills as people sign in and change sites, users, certificates and nodes.</p>
+    <p class="text-soft">The log fills as people sign in and change sites, users, certificates and servers.</p>
     {% include "_node_auth_empty_note.html" %}
   </div>
 {% else %}
@@ -94,7 +88,7 @@
     <div class="search-input">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
       <input type="search" name="q" value="{{ q }}"
-             placeholder="Search — domain, user, action, anything recorded…"
+             placeholder="A website, a person or an action"
              autocomplete="off" spellcheck="false">
       {% if !q.is_empty() %}
         <a href="{{ reset_href }}" class="search-clear" title="Clear search" aria-label="Clear search"
@@ -131,12 +125,12 @@
 
 {% if !partial_nodes.is_empty() %}
   <div class="alert alert-warn" style="margin-bottom:var(--group-gap)">
-    <strong>{{ partial_nodes }}</strong> runs an older agent, so only its newest {{ crate::handlers::audit::fallback_window() }} entries are searched here. Update the node to search all of its log.
+    <strong>{{ partial_nodes }}</strong> runs an older agent, so only its newest {{ crate::handlers::audit::fallback_window() }} entries are searched here. Update the server to search all of its log.
   </div>
 {% endif %}
 {% if !missing_nodes.is_empty() %}
   <div class="alert alert-warn" style="margin-bottom:var(--group-gap)">
-    <strong>{{ missing_nodes }}</strong> didn't answer — its entries are missing from this page.
+    <strong>{{ missing_nodes }}</strong> did not answer, so its entries are missing from this page.
   </div>
 {% endif %}
 
@@ -162,12 +156,12 @@
 <div class="audit-foot">
   <span class="text-soft small">
     {% if shown > 0 %}
-      {% if paged %}Older entries · {% endif %}{{ shown }} shown of {{ matching }} {% if filtered %}matching{% else %}in the log{% endif %}{% if filtered %} · {{ total }} in the log{% endif %}
+      {% if paged %}Older entries. {% endif %}Showing {{ shown }} of {{ matching }}{% if filtered %} that match, {{ total }} in the log{% else %} in the log{% endif %}. Sign-ins are included here.
     {% endif %}
   </span>
   <span class="grow"></span>
-  {% if paged %}<a class="btn small ghost" href="{{ newest_href }}">← Newest</a>{% endif %}
-  {% if !older_href.is_empty() %}<a class="btn small" href="{{ older_href }}">Older entries →</a>{% endif %}
+  {% if paged %}<a class="btn" href="{{ newest_href }}">Newest</a>{% endif %}
+  {% if !older_href.is_empty() %}<a class="btn" href="{{ older_href }}">Older</a>{% endif %}
 </div>
 {% endif %}
 {% endblock %}

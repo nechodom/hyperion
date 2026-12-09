@@ -254,7 +254,7 @@ pub async fn post_import_from_url(
                 Ok(RpcResponse::HostingImportFromUrl(r)) => {
                     reporter
                         .step(
-                            &format!("Imported {} — open it from Hostings", r.domain),
+                            &format!("Imported {} — open it from Websites", r.domain),
                             100,
                             &format!(
                                 "new_hosting_id={} restored_bytes={}\n{}",

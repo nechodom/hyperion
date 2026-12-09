@@ -369,7 +369,7 @@ mod tests {
         let c = WpListCache::default();
         let a = c.fetch_lock("h");
         let b = c.fetch_lock("h");
-        assert!(Arc::ptr_eq(&a, &b), "same hosting shares one lock");
+        assert!(Arc::ptr_eq(&a, &b), "same website shares one lock");
         assert!(!Arc::ptr_eq(&a, &c.fetch_lock("other")));
         let held = a.lock().await;
         assert!(b.try_lock().is_err(), "a second fetch waits");

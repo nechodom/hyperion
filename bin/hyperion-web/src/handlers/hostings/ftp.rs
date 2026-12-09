@@ -67,7 +67,7 @@ pub async fn get_ftp_panel(
         return Ok(card(
             Default::default(),
             String::new(),
-            Some("You do not have access to this hosting.".into()),
+            Some("You do not have access to this website.".into()),
         ));
     }
     let node_label = owner.clone().unwrap_or_else(|| "this server".to_string());
@@ -88,7 +88,7 @@ pub async fn get_ftp_panel(
         Ok(_) => Ok(card(
             Default::default(),
             node_label,
-            Some("unexpected response from the node".into()),
+            Some("unexpected response from the server".into()),
         )),
         Err(e) => Ok(card(Default::default(), node_label, Some(e.to_string()))),
     }
@@ -303,7 +303,7 @@ pub async fn post_ftp_ftps(
             axum::http::StatusCode::FORBIDDEN,
             [("content-type", "text/html; charset=utf-8")],
             "<h1>403 Forbidden</h1><p>FTPS is a node-wide setting — it restarts a \
-             service every site on this node shares. Admin only.</p>"
+             service every site on this server shares. Admin only.</p>"
                 .to_string(),
         )
             .into_response());
@@ -371,7 +371,7 @@ pub(super) async fn ftp_repair_action(
         return Ok((
             axum::http::StatusCode::FORBIDDEN,
             [("content-type", "text/html; charset=utf-8")],
-            "<h1>403 Forbidden</h1><p>Repairing the node's vsftpd configuration              restarts a service every site on this node shares — admin only.</p>"
+            "<h1>403 Forbidden</h1><p>Repairing the server's vsftpd configuration              restarts a service every site on this server shares — admin only.</p>"
                 .to_string(),
         )
             .into_response());
@@ -463,7 +463,7 @@ pub async fn get_sftp_panel(
             },
             selector: detail.id.as_str().to_string(),
             csrf_sftp,
-            error: "could not reach the owning node".into(),
+            error: "could not reach the server it lives on".into(),
         },
     };
     Ok(Html(tpl.render()?).into_response())

@@ -1,8 +1,8 @@
 {% extends "base.html" %}
-{% block title %}{{ profile.name }} · Profiles · Hyperion{% endblock %}
+{% block title %}{{ profile.name }} · Plans · Hyperion{% endblock %}
 {% block main %}
 <div class="breadcrumbs">
-  <a href="/profiles">Profiles &amp; limits</a>
+  <a href="/profiles">Plans</a>
   <span class="sep">›</span>
   <span>{{ profile.name }}</span>
 </div>
@@ -34,12 +34,12 @@
   {% if profile.in_use_count > 0 %}
   <div class="flash warn">
     <svg class="flash-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-    <div class="flash-body">Profile saved. The {{ profile.in_use_count }} website{% if profile.in_use_count != 1 %}s{% endif %} on it still run the previous values — <a href="#sites">re-apply</a> to update them.</div>
+    <div class="flash-body">Plan saved. The {{ profile.in_use_count }} website{% if profile.in_use_count != 1 %}s{% endif %} on it still run the previous values — <a href="#sites">re-apply</a> to update them.</div>
   </div>
   {% else %}
   <div class="flash success">
     <svg class="flash-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
-    <div class="flash-body">Profile saved.</div>
+    <div class="flash-body">Plan saved.</div>
   </div>
   {% endif %}
 {% endif %}
@@ -55,7 +55,7 @@
    thing an operator editing a profile must not miss, so it leads. #}
 <div class="group" id="sites">
   <div class="ghead">
-    Websites on this profile
+    Websites on this plan
     <span class="grow"></span>
     <span class="ghead-note">{{ profile.in_use_count }}</span>
   </div>
@@ -63,7 +63,7 @@
   {% if profile.in_use_count > 0 %}
     <div class="profile-sites-head">
       <p class="help">
-        Saving below changes the profile only. These websites keep the limits, disk quota, backups, expiry,
+        Saving below changes the plan only. These websites keep the limits, disk quota, backups, expiry,
         price and alerts they were applied with until you re-apply — which also re-runs the WordPress installs.
       </p>
       <form method="post" action="/profiles/reapply"
@@ -88,11 +88,11 @@
     {% if unlisted > 0 %}
     <p class="help">
       {% if sites.is_empty() %}None of them are{% else %}{{ unlisted }} more {% if unlisted == 1 %}is{% else %}are{% endif %} not{% endif %}
-      listed — on a node that did not answer, or not visible to your account.
+      listed — on a server that did not answer, or not visible to your account.
     </p>
     {% endif %}
   {% else %}
-    <p class="help">No websites use this profile yet. Pick it when you <a href="/hostings/new">add a website</a>, or apply it from a website's Profile tab.</p>
+    <p class="help">No websites use this plan yet. Pick it when you <a href="/hostings/new">add a website</a>, or apply it from a website's Plan tab.</p>
   {% endif %}
   </div>
 </div>
@@ -114,7 +114,7 @@
   <div class="item danger">
     <div class="profile-sites-head">
       <p class="help">
-        Removes the profile only.{% if profile.in_use_count > 0 %} Its {{ profile.in_use_count }} website{% if profile.in_use_count != 1 %}s{% endif %} keep the limits, expiry policy and price they were applied with.{% endif %}
+        Removes the plan only.{% if profile.in_use_count > 0 %} Its {{ profile.in_use_count }} website{% if profile.in_use_count != 1 %}s{% endif %} keep the limits, expiry policy and price they were applied with.{% endif %}
       </p>
       <form method="post" action="/profiles/delete"
             data-confirm-title="Delete profile {{ profile.name }}"
@@ -123,7 +123,7 @@
             data-confirm-variant="danger">
         <input type="hidden" name="_csrf" value="{{ csrf_delete }}">
         <input type="hidden" name="id" value="{{ profile.id }}">
-        <button class="btn danger" type="submit">Delete profile</button>
+        <button class="btn danger" type="submit">Delete plan</button>
       </form>
     </div>
   </div>

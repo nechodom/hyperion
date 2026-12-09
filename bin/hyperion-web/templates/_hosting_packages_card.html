@@ -21,10 +21,10 @@
     <svg class="h-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41 13.42 20.58a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
     Care packages
     {% if in_force_count > 0 %}
-      <span class="pill ok" style="margin-left:0.4rem;font-size:0.65rem">{{ in_force_count }} active</span>
+      <span class="pill ok" style="margin-left:0.4rem;font-size:12px">{{ in_force_count }} active</span>
     {% endif %}
     {% if held.len() > in_force_count %}
-      <span class="pill warn" style="margin-left:0.4rem;font-size:0.65rem">{{ held.len() - in_force_count }} starts later</span>
+      <span class="pill warn" style="margin-left:0.4rem;font-size:12px">{{ held.len() - in_force_count }} starts later</span>
     {% endif %}
   </h2>
 
@@ -36,7 +36,7 @@
   {% endif %}
 
   {% if held.is_empty() %}
-    <p class="muted" style="margin:0 0 0.8rem;font-size:0.85rem">
+    <p class="muted" style="margin:0 0 0.8rem;font-size:13px">
       This site isn't on a care package. Activating one switches on everything
       the package includes and keeps it on — a feature switched off by hand
       comes back on the next enforcement pass.
@@ -46,18 +46,18 @@
       {% for p in held %}
       <div style="border:1px solid var(--border);border-radius:var(--radius-sm);padding:0.8rem 0.9rem;background:var(--bg-2)">
         <div style="display:flex;align-items:baseline;gap:0.5rem;flex-wrap:wrap">
-          <strong style="font-size:0.98rem">{{ p.name }}</strong>
+          <strong style="font-size:14px">{{ p.name }}</strong>
           {% if p.pending %}
-            <span class="pill warn" style="font-size:0.6rem">starts {{ p.valid_from_label }}</span>
+            <span class="pill warn" style="font-size:12px">starts {{ p.valid_from_label }}</span>
           {% else %}
-            <span class="pill ok" style="font-size:0.6rem">active</span>
+            <span class="pill ok" style="font-size:12px">active</span>
           {% endif %}
           <span class="grow"></span>
           <span class="numeric" style="font-weight:600">{{ p.price }}</span>
         </div>
 
         {% if !p.description.is_empty() %}
-          <p class="muted" style="margin:0.35rem 0 0;font-size:0.85rem;line-height:1.55">{{ p.description }}</p>
+          <p class="muted" style="margin:0.35rem 0 0;font-size:13px;line-height:1.55">{{ p.description }}</p>
         {% endif %}
 
         {# The term. A plan dated for the future is RECORDED and billed from its
@@ -109,16 +109,16 @@
                  all-clear on a paid feature is the failure mode that costs
                  the operator the customer. #}
               {% if f.status == "pending" %}
-                <span class="pill" style="font-size:0.58rem;flex:none;margin-top:0.15rem;background:var(--surface-2);color:var(--text-soft)">waiting</span>
+                <span class="pill" style="font-size:12px;flex:none;margin-top:0.15rem;background:var(--surface-2);color:var(--text-soft)">waiting</span>
               {% else if f.status == "active" %}
-                <span class="pill ok" style="font-size:0.58rem;flex:none;margin-top:0.15rem">on</span>
+                <span class="pill ok" style="font-size:12px;flex:none;margin-top:0.15rem">on</span>
               {% else if f.status == "inactive" %}
-                <span class="pill warn" style="font-size:0.58rem;flex:none;margin-top:0.15rem">not on</span>
+                <span class="pill warn" style="font-size:12px;flex:none;margin-top:0.15rem">not on</span>
               {% else %}
-                <span class="pill" style="font-size:0.58rem;flex:none;margin-top:0.15rem;background:var(--surface-2);color:var(--text-soft)">?</span>
+                <span class="pill" style="font-size:12px;flex:none;margin-top:0.15rem;background:var(--surface-2);color:var(--text-soft)">?</span>
               {% endif %}
               <span style="min-width:0">
-                <strong style="font-size:0.88rem">{{ f.label }}</strong>
+                <strong style="font-size:14px">{{ f.label }}</strong>
                 {% if f.status == "pending" %}
                   <span class="text-soft small">— switched on from the start date</span>
                 {% else if f.needs_engine %}
@@ -137,7 +137,7 @@
                      five live settings leave this empty when they're on. #}
                   <span class="text-soft small">— {{ f.live_label }}</span>
                 {% endif %}
-                <div class="muted" style="font-size:0.8rem;line-height:1.5">{{ f.detail }}</div>
+                <div class="muted" style="font-size:13px;line-height:1.5">{{ f.detail }}</div>
               </span>
             </li>
             {% endfor %}
@@ -237,12 +237,12 @@
   {% if show_checks %}
   <div style="margin-top:0.9rem;padding-top:0.8rem;border-top:1px solid var(--border)">
     <div style="display:flex;gap:0.5rem;align-items:baseline;flex-wrap:wrap">
-      <strong style="font-size:0.9rem">Monthly check — {{ check_period_label }}</strong>
+      <strong style="font-size:14px">Monthly check — {{ check_period_label }}</strong>
       <span class="grow"></span>
       {% if checks_done == checks_total %}
-        <span class="pill ok" style="font-size:0.6rem">done</span>
+        <span class="pill ok" style="font-size:12px">done</span>
       {% else %}
-        <span class="pill warn" style="font-size:0.6rem">{{ checks_done }} of {{ checks_total }}</span>
+        <span class="pill warn" style="font-size:12px">{{ checks_done }} of {{ checks_total }}</span>
       {% endif %}
     </div>
 
@@ -274,7 +274,7 @@
                  {% if !can_manage %}disabled{% endif %}
                  onchange="this.form.requestSubmit()">
           <span>
-            <span style="font-weight:600;font-size:0.88rem">{{ c.label }}</span>
+            <span style="font-weight:600;font-size:14px">{{ c.label }}</span>
             {%- if !c.detail.is_empty() %}
             <span class="text-soft small" style="display:block;line-height:1.5">{{ c.detail }}</span>
             {%- endif %}
@@ -288,7 +288,7 @@
         {% if can_manage %}
         <div class="row" style="gap:0.4rem;margin-top:0.4rem">
           <input type="text" name="note" value="{{ c.note }}" placeholder="note (optional)"
-                 style="flex:1;font-size:0.8rem">
+                 style="flex:1;font-size:13px">
           <button class="btn small ghost" type="submit">Save note</button>
         </div>
         {% endif %}
@@ -325,7 +325,7 @@
   {% if sells_report && can_manage %}
   <div style="margin-top:0.9rem;padding-top:0.8rem;border-top:1px solid var(--border)" data-require-caps="profiles_manage">
     <div style="display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap">
-      <strong style="font-size:0.9rem">Care report</strong>
+      <strong style="font-size:14px">Care report</strong>
       <span class="grow"></span>
       <form hx-post="/hostings/packages/report-preview" hx-target="#packages-card" hx-swap="outerHTML">
         <input type="hidden" name="_csrf" value="{{ csrf_token }}">
@@ -399,7 +399,7 @@
          page. #}
       <div style="margin-top:0.7rem;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--bg-2);padding:0.7rem 0.8rem;min-width:0">
         <div style="display:flex;gap:0.5rem;align-items:baseline;flex-wrap:wrap">
-          <span class="pill" style="font-size:0.58rem;background:var(--surface-2);color:var(--text-soft)">{% if p.range_from.is_empty() %}preview — nothing was sent{% else %}custom range preview — nothing was sent{% endif %}</span>
+          <span class="pill" style="font-size:12px;background:var(--surface-2);color:var(--text-soft)">{% if p.range_from.is_empty() %}preview — nothing was sent{% else %}custom range preview — nothing was sent{% endif %}</span>
           <span class="text-soft small numeric">{{ p.period }}</span>
           <span class="grow"></span>
           {% if p.range_from.is_empty() %}
@@ -445,8 +445,8 @@
           </div>
         {% endif %}
 
-        <p style="margin:0.55rem 0 0;font-size:0.88rem"><strong>{{ p.subject }}</strong></p>
-        <pre style="margin:0.4rem 0 0;padding:0.6rem 0.7rem;background:var(--surface-2);border:1px solid var(--border);border-radius:var(--radius-sm);max-height:26rem;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:0.78rem;line-height:1.55">{{ p.body }}</pre>
+        <p style="margin:0.55rem 0 0;font-size:14px"><strong>{{ p.subject }}</strong></p>
+        <pre style="margin:0.4rem 0 0;padding:0.6rem 0.7rem;background:var(--surface-2);border:1px solid var(--border);border-radius:var(--radius-sm);max-height:26rem;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;line-height:1.55">{{ p.body }}</pre>
       </div>
     {% endif %}
   </div>

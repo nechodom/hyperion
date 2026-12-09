@@ -311,6 +311,23 @@ impl<A: AdapterPort + 'static> AgentApi for AgentImpl<A> {
         self.svc.formguard_set(sel, enabled, math).await
     }
 
+    async fn wp_login_view(
+        &self,
+        sel: HostingSelector,
+        admins: bool,
+    ) -> Result<hyperion_types::wplogin::WpLoginView, RpcError> {
+        self.svc.wp_login_view(sel, admins).await
+    }
+
+    async fn wp_login_link(
+        &self,
+        sel: HostingSelector,
+        user_id: Option<u64>,
+        actor: String,
+    ) -> Result<hyperion_types::wplogin::WpLoginLink, RpcError> {
+        self.svc.wp_login_link(sel, user_id, actor).await
+    }
+
     async fn hosting_rotate_redis_password(
         &self,
         sel: HostingSelector,
@@ -1776,6 +1793,41 @@ impl<A: AdapterPort + 'static> AgentApi for AgentImpl<A> {
         to: String,
     ) -> Result<(), RpcError> {
         self.svc.hosting_file_rename(sel, from, to).await
+    }
+    async fn hosting_file_copy(
+        &self,
+        sel: HostingSelector,
+        from: String,
+        to: String,
+    ) -> Result<(u64, u64), RpcError> {
+        self.svc.hosting_file_copy(sel, from, to).await
+    }
+    async fn hosting_file_zip(
+        &self,
+        sel: HostingSelector,
+        paths: Vec<String>,
+    ) -> Result<String, RpcError> {
+        self.svc.hosting_file_zip(sel, paths).await
+    }
+    async fn hosting_file_unpack(
+        &self,
+        sel: HostingSelector,
+        rel_path: String,
+        overwrite: bool,
+    ) -> Result<(u64, u64, u64), RpcError> {
+        self.svc.hosting_file_unpack(sel, rel_path, overwrite).await
+    }
+    async fn hosting_file_chmod(
+        &self,
+        sel: HostingSelector,
+        rel_path: String,
+        mode: u32,
+        dir_mode: Option<u32>,
+        recursive: bool,
+    ) -> Result<(u64, u64), RpcError> {
+        self.svc
+            .hosting_file_chmod(sel, rel_path, mode, dir_mode, recursive)
+            .await
     }
     async fn monitor_overview(&self) -> Result<Vec<hyperion_types::MonitorOverviewItem>, RpcError> {
         self.svc.monitor_overview().await

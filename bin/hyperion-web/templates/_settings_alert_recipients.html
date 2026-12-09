@@ -10,16 +10,16 @@
 {% for r in rows %}
 <div style="padding:0.85rem 0 0.2rem;{% if !loop.first %}border-top:1px solid var(--border);margin-top:0.65rem;{% endif %}">
   <div class="row" style="align-items:center;gap:0.5rem;margin:0 0 0.5rem">
-    <strong style="font-size:0.88rem">{{ r.label }}</strong>
-    {% if !r.known() %}<span class="pill muted">unknown</span>
-    {% else if r.count == 0 %}<span class="pill warn">no addresses</span>
+    <strong style="font-size:14px">{{ r.label }}</strong>
+    {% if !r.known() %}<span class="pill muted">Unknown</span>
+    {% else if r.count == 0 %}<span class="pill warn">No addresses</span>
     {% else if r.count == 1 %}<span class="pill ok">1 address</span>
     {% else %}<span class="pill ok">{{ r.count }} addresses</span>{% endif %}
-    {% if r.known() && !r.relay_on %}<span class="pill warn">relay off</span>{% endif %}
+    {% if r.known() && !r.relay_on %}<span class="pill warn">Relay off</span>{% endif %}
   </div>
   {% if let Some(e) = r.error %}
   <p class="text-soft small" style="margin:0">
-    {% if has_nodes %}This node{% else %}The agent{% endif %} did not answer ({{ e }}), so its addresses are not shown.
+    {% if has_nodes %}This server{% else %}The agent{% endif %} did not answer ({{ e }}), so its addresses are not shown.
     Reload the page to ask again.
   </p>
   {% else %}

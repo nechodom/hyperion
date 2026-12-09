@@ -1,20 +1,19 @@
 {% extends "base.html" %}
-{% block title %}Profiles &amp; limits · Hyperion{% endblock %}
+{% block title %}Plans · Hyperion{% endblock %}
 {% block main %}
 <div class="page-header">
   <div>
-    <h1>Profiles &amp; limits</h1>
-    <div class="subtitle">Plans you apply to websites — limits, disk, backups, expiry, price and WordPress add-ons in one place.</div>
+    <h1>Plans</h1>
+    <div class="subtitle">
+      A plan is what you sell: how much space a website gets, how fast it may run, how it is backed up, what it costs. Change a plan once and every website on it can follow.
+    </div>
   </div>
   <span class="grow"></span>
   <div class="actions">
-    <a href="/profiles/wp-assets" class="btn ghost">
-      <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
-      WordPress asset library
-    </a>
+    <a href="/profiles/wp-assets" class="btn">Your WordPress library</a>
     <a href="/profiles/new" class="btn primary">
       <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-      New profile
+      New plan
     </a>
   </div>
 </div>
@@ -31,92 +30,41 @@
     <div class="empty-illustration">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7h-9"/><path d="M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></svg>
     </div>
-    <h3>No profiles yet</h3>
+    <h3>No plans yet</h3>
     <p class="text-soft">
-      Make one per plan you sell — Basic, Pro, Enterprise — then pick it when
-      you add a website, or apply it from a website's Profile tab.
+      Make one for each plan you sell, for example Basic and Business. Then pick it
+      when you add a website, or put a website on it from its Settings tab.
     </p>
     <div class="empty-actions">
-      <a class="btn primary" href="/profiles/new">Create a profile</a>
+      <a class="btn primary" href="/profiles/new">Create a plan</a>
     </div>
   </div>
 {% else %}
-<div class="group">
-  <div class="ghead">
-    Profiles
-    <span class="grow"></span>
-    <span class="ghead-note">{{ rows.len() }} profile{% if rows.len() != 1 %}s{% endif %} · {{ total_sites }} site{% if total_sites != 1 %}s{% endif %} on them</span>
+<div class="group plan-list">
+  {% for r in rows %}
+  <div class="item list-row">
+    <a class="list-row-main" href="/profiles/{{ r.p.id }}/edit">
+      <strong>{{ r.p.name }}</strong>
+      <span class="list-row-sub">{{ r.disk }}{% if r.p.disk_hard_mb.is_some() %} of disk{% endif %}{% if !r.p.description.is_empty() %} · {{ r.p.description }}{% endif %}</span>
+      <span class="list-row-sub" title="{{ r.php_sub }}{% if !r.disk_sub.is_empty() %} · {{ r.disk_sub }}{% endif %}">Speed {{ r.php }}{% if r.backups == "Off" %} · no backups{% else %} · backups {{ r.backups|lower }}{% if !r.backups_sub.is_empty() %}, {{ r.backups_sub }}{% endif %}{% endif %}{% if r.p.quota_exceed_action == "suspend" %} · <span class="tone-warn">suspends a website that goes over</span>{% endif %}</span>
+      {% if !r.new_sites.is_empty() %}<span class="list-row-sub" title="{{ r.php_sub }}{% if !r.disk_sub.is_empty() %} · {{ r.disk_sub }}{% endif %}">A new website starts with: {{ r.new_sites }}</span>{% endif %}
+    </a>
+    <span class="list-row-mid">
+      {% if r.p.in_use_count > 0 %}<a href="/profiles/{{ r.p.id }}/edit#sites">{{ r.p.in_use_count }} website{% if r.p.in_use_count != 1 %}s{% endif %}</a>{% else %}No websites yet{% endif %}
+      · {% if r.p.price_minor.is_some() %}{{ r.p.pretty_price() }}{% else %}not billed{% endif %}
+    </span>
+    <span class="list-row-end">
+      {# Copies this plan into a new "(copy)" one and opens it. #}
+      <form method="post" action="/profiles/clone" class="inline-form">
+        <input type="hidden" name="_csrf" value="{{ csrf_clone }}">
+        <input type="hidden" name="id" value="{{ r.p.id }}">
+        <button class="row-link" type="submit" title="A new plan filled in with these settings, handy for a variant">Make a copy</button>
+      </form>
+      <a class="btn" href="/profiles/{{ r.p.id }}/edit">Open</a>
+    </span>
   </div>
-  <div class="table-wrap">
-    <table class="profiles-table">
-      <thead>
-        <tr>
-          <th>Profile</th>
-          <th>PHP</th>
-          <th class="hide-on-phone">Disk</th>
-          <th class="hide-on-phone">Backups</th>
-          <th class="hide-on-phone">Price</th>
-          <th class="right">Sites</th>
-          <th class="right hide-on-phone">Actions</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for r in rows %}
-        <tr>
-          <td>
-            <a href="/profiles/{{ r.p.id }}/edit" class="profile-name">{{ r.p.name }}</a>
-            {% if !r.p.description.is_empty() %}
-              <div class="cell-sub">{{ r.p.description }}</div>
-            {% endif %}
-            {% if !r.new_sites.is_empty() %}
-              <div class="cell-sub" title="What a new website on this profile starts with">New sites: {{ r.new_sites }}</div>
-            {% endif %}
-          </td>
-          <td class="nowrap">
-            {{ r.php }}
-            <div class="cell-sub">{{ r.php_sub }}</div>
-          </td>
-          <td class="hide-on-phone nowrap">
-            {% if r.p.disk_hard_mb.is_some() %}{{ r.disk }}{% else %}<span class="text-soft">{{ r.disk }}</span>{% endif %}
-            {% if !r.disk_sub.is_empty() %}<div class="cell-sub">{{ r.disk_sub }}</div>{% endif %}
-            {% if r.p.quota_exceed_action == "suspend" %}
-              <div class="cell-sub tone-warn" title="Sites on this profile are suspended when they go over the hard limit">suspends when over</div>
-            {% endif %}
-          </td>
-          <td class="hide-on-phone">
-            {% if r.backups == "Off" %}<span class="text-soft">Off</span>{% else %}{{ r.backups }}{% endif %}
-            {% if !r.backups_sub.is_empty() %}<div class="cell-sub">{{ r.backups_sub }}</div>{% endif %}
-          </td>
-          <td class="hide-on-phone nowrap">
-            {% if r.p.price_minor.is_some() %}{{ r.p.pretty_price() }}{% else %}<span class="text-soft">—</span>{% endif %}
-          </td>
-          <td class="right">
-            {% if r.p.in_use_count > 0 %}
-              <a href="/profiles/{{ r.p.id }}/edit#sites" title="Websites on this profile">{{ r.p.in_use_count }}</a>
-            {% else %}
-              <span class="text-soft">—</span>
-            {% endif %}
-          </td>
-          <td class="right hide-on-phone">
-            <div class="row-actions">
-              <a class="btn small" href="/profiles/{{ r.p.id }}/edit">Edit</a>
-              {# Duplicate — copies this profile into a new "(copy)" row and
-                 lands on its edit page. #}
-              <form method="post" action="/profiles/clone" class="inline-form">
-                <input type="hidden" name="_csrf" value="{{ csrf_clone }}">
-                <input type="hidden" name="id" value="{{ r.p.id }}">
-                <button class="btn small" type="submit"
-                        title="Create a new profile pre-filled with these settings — useful for a variant">
-                  Duplicate
-                </button>
-              </form>
-            </div>
-          </td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
+  {% endfor %}
 </div>
+<p class="list-foot">{{ rows.len() }} plan{% if rows.len() != 1 %}s{% endif %}, {{ total_sites }} website{% if total_sites != 1 %}s{% endif %} on them. Changing a plan does not touch the websites on it until you apply it to them.</p>
 {% endif %}
 {% endblock %}

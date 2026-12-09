@@ -21,7 +21,7 @@ pub const MAX_INLINE_BYTES: u64 = 1024 * 1024; // 1 MiB
 /// (an extra FTP login's `local_root=` line in its vsftpd user file), where
 /// a newline in a directory name the site user created would start a
 /// directive of their choosing.
-fn safe_component(c: &str) -> bool {
+pub(crate) fn safe_component(c: &str) -> bool {
     !c.is_empty()
         && c != "."
         && c != ".."

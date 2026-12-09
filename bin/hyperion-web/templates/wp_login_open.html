@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="color-scheme" content="light dark">
+  {# Not a redirect: the panel's own policy only lets a form end on the panel. #}
+  <meta http-equiv="refresh" content="0;url={{ url }}">
+  <title>Opening WordPress · Hyperion</title>
+  <style>
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; background: Canvas; color: CanvasText; }
+    main { max-width: 28rem; padding: 2rem; }
+    h1 { font-size: 20px; font-weight: 600; margin: 0 0 0.5rem; }
+    p { margin: 0 0 0.75rem; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Opening WordPress…</h1>
+    <p>Signing you in to {{ domain }} as {{ user }}. The link works once and for one minute.</p>
+    <p><a href="{{ url }}" rel="noreferrer noopener">Continue to WordPress</a></p>
+  </main>
+</body>
+</html>

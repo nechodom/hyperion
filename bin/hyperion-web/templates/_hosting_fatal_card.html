@@ -14,7 +14,7 @@
     {% else if report.verdict() == "fatal" %}<span class="chk-dot err"></span>
     {% else if report.verdict() == "ok" %}<span class="chk-dot ok"></span>
     {% else %}<span class="chk-dot warn"></span>{% endif %}
-    <h3 class="chk-name">Site health</h3>
+    <h3 class="chk-name">Site health<small class="chk-what">Pages load and links work</small></h3>
     <span class="chk-sum">
       {% if let Some(e) = error %}Could not check — {{ e }}
       {% else if report.verdict() == "fatal" %}<strong class="tone-err">HTTP {{ report.http_status }} — visitors see WordPress's “critical error” page</strong>

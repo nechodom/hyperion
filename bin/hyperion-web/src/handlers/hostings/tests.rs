@@ -449,7 +449,7 @@ fn without_the_trust_capability_the_content_block_offers_nothing_to_press() {
 fn a_content_layer_that_could_not_be_read_is_never_nothing_new() {
     use hyperion_types::content::ContentLayer;
     let mut c = content_read();
-    c.db = ContentLayer::Failed("wp-config.php names a database this hosting doesn't own".into());
+    c.db = ContentLayer::Failed("wp-config.php names a database this website doesn't own".into());
     c.crawler_note =
         Some("the page as served to a crawler couldn't be compared (status 403)".into());
     let html = render_content(Some(c), true);
@@ -513,7 +513,9 @@ fn installed_clamav_without_a_pass_is_not_called_missing() {
         clamav_installed: true,
         plugins_checked: 3,
         plugins_total: 3,
-        error: Some("ClamAV skipped its pass: the node has less than 2 GiB of memory free".into()),
+        error: Some(
+            "ClamAV skipped its pass: the server has less than 2 GiB of memory free".into(),
+        ),
         scanned_at: 1_700_000_000,
         ..Default::default()
     });
@@ -533,11 +535,13 @@ fn the_card_says_when_clamav_last_ran() {
         clamav_available: true,
         clamav_installed: true,
         clamav_at: 1_700_000_000,
-        error: Some("ClamAV skipped its pass: the node has less than 2 GiB of memory free".into()),
+        error: Some(
+            "ClamAV skipped its pass: the server has less than 2 GiB of memory free".into(),
+        ),
         ..native_scan()
     });
     assert!(html.contains("ClamAV scanned the site's files"));
-    assert!(html.contains("the node's scheduled pass"));
+    assert!(html.contains("the server's scheduled pass"));
     assert!(html.contains("less than 2 GiB of memory free"));
     assert!(
         html.contains(r#"data-verdict="clean""#),
@@ -548,7 +552,7 @@ fn the_card_says_when_clamav_last_ran() {
         clamav_at: 0,
         ..native_scan()
     });
-    assert!(never.contains("the node's scheduled pass"));
+    assert!(never.contains("the server's scheduled pass"));
     // Installed, never covered: the card says what to wait for and where to look.
     let waiting = render_integrity(hyperion_types::WpIntegrityScanResult {
         clamav_installed: true,
@@ -702,7 +706,7 @@ fn integrity_panel_get_dispatches_stored_not_scan() {
 fn an_old_node_renders_as_needs_updating() {
     let why = integrity_error_text("invalid request: unknown variant `wp_integrity_stored`");
     let html = render_integrity(integrity_not_checked(why));
-    assert!(html.contains("this node needs updating to show scan results"));
+    assert!(html.contains("this server needs updating to show scan results"));
     assert!(!html.contains("unknown variant"));
     assert!(html.contains(r#"data-verdict="never""#));
     assert!(!html.contains("Clean —"));
@@ -1640,8 +1644,8 @@ fn an_unlistable_quarantine_says_so() {
     .render()
     .expect("renders");
     assert!(
-        html.contains("Quarantined files can&#x27;t be listed: this node needs updating.")
-            || html.contains("Quarantined files can't be listed: this node needs updating."),
+        html.contains("Quarantined files can&#x27;t be listed: this server needs updating.")
+            || html.contains("Quarantined files can't be listed: this server needs updating."),
         "{html}"
     );
 }
@@ -1651,7 +1655,7 @@ fn an_unlistable_quarantine_says_so() {
 fn action_errors_read_as_words() {
     assert_eq!(
         action_error_text("unknown variant `scan_file_trust`, expected one of"),
-        "this node needs updating"
+        "this server needs updating"
     );
     assert_eq!(
         action_error_text("conflict: this changed since the last scan; scan again"),
@@ -1762,8 +1766,9 @@ fn non_wordpress_card_never_mentions_wordpress() {
     assert!(!clean.contains("tone-warn\">not scanned"));
 }
 
-/// Hostings other than WordPress ones get the card on the overview tab: PHP and
-/// static sites that have no WordPress, never a reverse proxy.
+/// Hostings other than WordPress ones get the card on the Activity tab: PHP
+/// and static sites that have no WordPress, never a reverse proxy. The
+/// overview holds only the sentence, the facts, the tasks and the details.
 #[test]
 fn card_on_overview_tab_for_php_kind_without_wordpress() {
     assert!(integrity_on_overview("php", false));
@@ -1776,9 +1781,15 @@ fn card_on_overview_tab_for_php_kind_without_wordpress() {
         .nth(1)
         .and_then(|r| r.split(r#"id="tab-ssl""#).next())
         .expect("overview tab");
-    assert!(overview.contains("self.integrity_on_overview()"));
-    assert!(overview.contains(r#"hx-get="/hostings/{{ detail.id.as_str() }}/integrity-panel""#));
-    assert_eq!(overview.matches("integrity-panel").count(), 1);
+    assert!(!overview.contains("integrity-panel"));
+    let activity = page
+        .split(r#"id="tab-monitor""#)
+        .nth(1)
+        .and_then(|r| r.split(r#"id="tab-docker""#).next())
+        .expect("activity tab");
+    assert!(activity.contains("self.integrity_on_overview()"));
+    assert!(activity.contains(r#"hx-get="/hostings/{{ detail.id.as_str() }}/integrity-panel""#));
+    assert_eq!(activity.matches("integrity-panel").count(), 1);
     // The WordPress tab still has its own row, under a WordPress site only.
     let wp = page
         .split(r#"id="tab-wordpress""#)

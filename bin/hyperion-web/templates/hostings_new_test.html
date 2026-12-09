@@ -1,23 +1,20 @@
 {% extends "base.html" %}
 {% block title %}Test website · Hyperion{% endblock %}
 {% block main %}
-<div class="breadcrumbs">
+<nav class="site-crumbs" aria-label="Breadcrumb">
   <a href="/hostings">Websites</a>
-  <span class="sep">›</span>
-  <a href="/hostings/new">Add</a>
-  <span class="sep">›</span>
+  <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 6 15 12 9 18"/></svg>
+  <a href="/hostings/new">Add a website</a>
+  <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 6 15 12 9 18"/></svg>
   <span>Test website</span>
-</div>
+</nav>
 <div class="page-header">
   <div>
-    <h1>Test website</h1>
+    <h1>Make a test website</h1>
     <div class="subtitle">
-      A throwaway site on a test server. Pick a subdomain — the address, HTTPS, database and logins are taken care of.
+      A website to try things on. It gets an address, a secure connection, a database and logins by itself, and stays out of search engines.
+      <a href="/hostings/new">Need a real domain? Use the full form.</a>
     </div>
-  </div>
-  <span class="grow"></span>
-  <div class="actions">
-    <a href="/hostings/new" class="btn ghost">Full wizard</a>
   </div>
 </div>
 
@@ -29,220 +26,172 @@
 {% endif %}
 
 {% if !setup.available() %}
-{# Say which of the two setup steps is missing instead of a dead form. #}
-<div class="group">
-  <div class="ghead">Before the first test website</div>
-  <div class="item">
-    <h3>
-      {% if setup.template.is_empty() %}<span class="tw-step">1</span>{% else %}<span class="tw-step is-done">✓</span>{% endif %}
-      Preview address template
-    </h3>
-    <p class="help" style="margin:0">
-      Where test addresses come from, e.g. <code>{name}.{node}.example.com</code>.
-      Set it in <a href="/settings/https#preview-address">Settings → HTTPS &amp; previews → Preview address</a>.
-    </p>
+{# Say which of the two things is missing instead of showing a dead form. #}
+<h2 class="wz-h">Two things first</h2>
+<div class="wz-box">
+  <div class="list-row">
+    <span class="list-row-main"><strong>An address for test websites</strong><span class="list-row-sub">Where test addresses come from, for example <code>{name}.{node}.example.com</code>.</span></span>
+    <span class="list-row-mid">{% if setup.template.is_empty() %}<span class="pill warn">Not set</span>{% else %}<span class="pill ok">Set</span>{% endif %}</span>
+    <span class="list-row-end"><a class="btn small" href="/settings/https#preview-address">Open the setting</a></span>
   </div>
-  <div class="item">
-    <h3>
-      {% if setup.targets.is_empty() %}<span class="tw-step">2</span>{% else %}<span class="tw-step is-done">✓</span>{% endif %}
-      A test server
-    </h3>
-    <p class="help" style="margin:0">
-      On the <a href="/install">Nodes page</a>, open a server and click <em>Mark as test</em>.
-      This server can be one too.
-    </p>
+  <div class="list-row">
+    <span class="list-row-main"><strong>A test server</strong><span class="list-row-sub">On the Servers page, open a server and choose Mark as test. This server can be one too.</span></span>
+    <span class="list-row-mid">{% if setup.targets.is_empty() %}<span class="pill warn">None yet</span>{% else %}<span class="pill ok">Ready</span>{% endif %}</span>
+    <span class="list-row-end"><a class="btn small" href="/install">Open Servers</a></span>
   </div>
 </div>
 {% else %}
-<form method="post" action="/hostings" id="test-form" class="tw">
+<div class="new-grid">
+<form method="post" action="/hostings" id="test-form" class="tw wz">
   <input type="hidden" name="_csrf" value="{{ csrf_token }}">
   <input type="hidden" name="test_mode" value="1">
   <input type="hidden" name="domain" value="">
 
-  <div class="tw-layout">
-    <div class="tw-main">
+  {# ─── Name ─────────────────────────────────────────────────── #}
+  <fieldset class="wz-q">
+    <legend>What should it be called?</legend>
+    <div class="field">
+      <label for="test_site_name">Name</label>
+      <div class="tw-name">
+        <div class="tw-addr">
+          {% for t in setup.targets %}{% if t.node_id == selected_node %}
+          <span class="tw-addr-part" id="addr-pre"{% if t.prefix().is_empty() %} hidden{% endif %}>{{ t.prefix() }}</span>
+          {% endif %}{% endfor %}
+          <input id="test_site_name" name="test_site_name" type="text" required autofocus
+                 value="{{ input.name }}" placeholder="blog" autocomplete="off" spellcheck="false"
+                 autocapitalize="none" inputmode="url"
+                 pattern="[a-z0-9]([a-z0-9\-]{0,30}[a-z0-9])?" maxlength="32"
+                 title="1–32 characters: a–z, 0–9 and dashes, not at the start or end"
+                 aria-describedby="test-check name-help">
+          {% for t in setup.targets %}{% if t.node_id == selected_node %}
+          <span class="tw-addr-part" id="addr-suf">{{ t.suffix() }}</span>
+          {% endif %}{% endfor %}
+        </div>
+        <button type="button" class="btn" id="name-random" hidden>Random name</button>
+      </div>
+      <p class="help" id="name-help">Lowercase letters, digits and dashes, up to 32 characters. <span id="test-check" class="tw-check" aria-live="polite"></span></p>
+    </div>
+  </fieldset>
 
-      {# ─── Address ─────────────────────────────────────────────── #}
-      <section class="group">
-        <div class="ghead">Address</div>
-        <div class="item">
-          <label class="tw-label" for="test_site_name">Subdomain</label>
-          <div class="tw-addr">
-            {% for t in setup.targets %}{% if t.node_id == selected_node %}
-            <span class="tw-addr-part" id="addr-pre"{% if t.prefix().is_empty() %} hidden{% endif %}>{{ t.prefix() }}</span>
-            {% endif %}{% endfor %}
-            <input id="test_site_name" name="test_site_name" type="text" required autofocus
-                   value="{{ input.name }}" placeholder="blog" autocomplete="off" spellcheck="false"
-                   autocapitalize="none" inputmode="url"
-                   pattern="[a-z0-9]([a-z0-9\-]{0,30}[a-z0-9])?" maxlength="32"
-                   title="1–32 characters: a–z, 0–9 and dashes, not at the start or end"
-                   aria-describedby="test-check name-help">
-            {% for t in setup.targets %}{% if t.node_id == selected_node %}
-            <span class="tw-addr-part" id="addr-suf">{{ t.suffix() }}</span>
-            {% endif %}{% endfor %}
-          </div>
-          <div class="tw-addr-meta">
-            <span id="test-check" class="tw-check" aria-live="polite"></span>
-            <span class="grow"></span>
-            <button type="button" class="btn small ghost" id="name-random" hidden>Random name</button>
-          </div>
-          <p class="help" id="name-help">Lowercase letters, digits and dashes, up to 32 characters.</p>
-        </div>
-      </section>
+  {# ─── What runs on it ──────────────────────────────────────── #}
+  <fieldset class="wz-q">
+    <legend>What runs on it?</legend>
+    <div class="pick-grid" role="radiogroup" aria-label="What runs on it">
+      <label class="pick">
+        <input type="radio" name="site_type" value="wordpress" data-label="WordPress" {% if input.is_type("wordpress") %}checked{% endif %}>
+        <span class="pick-body"><strong>WordPress</strong><span>Installed with a database; the login is on the next page</span></span>
+      </label>
+      <label class="pick">
+        <input type="radio" name="site_type" value="php" data-label="PHP 8.3 and a database" {% if input.is_type("php") %}checked{% endif %}>
+        <span class="pick-body"><strong>PHP or plain HTML</strong><span>An empty folder, PHP 8.3 and a database</span></span>
+      </label>
+      <label class="pick">
+        <input type="radio" name="site_type" value="static" data-label="Just files" {% if input.is_type("static") %}checked{% endif %}>
+        <span class="pick-body"><strong>Just files</strong><span>HTML, CSS and images, sent as they are</span></span>
+      </label>
+      <label class="pick">
+        <input type="radio" name="site_type" value="reverse_proxy" data-label="An app running elsewhere" {% if input.is_type("reverse_proxy") %}checked{% endif %}>
+        <span class="pick-body"><strong>An app running elsewhere</strong><span>Passes the address on to your app</span></span>
+      </label>
+    </div>
+    <div class="field tw-when-proxy">
+      <label for="proxy_upstream_url">Address of the app</label>
+      <input id="proxy_upstream_url" name="proxy_upstream_url" type="url" autocomplete="off" spellcheck="false"
+             placeholder="http://127.0.0.1:3000" value="{{ input.proxy_upstream_url }}">
+      <p class="help">Usually a port on the server. Hyperion puts https and the test address in front of it.</p>
+    </div>
+  </fieldset>
 
-      {# ─── Server ──────────────────────────────────────────────── #}
-      <section class="group">
-        <div class="ghead">
-          Server
-          <span class="ghead-note">{{ setup.targets.len() }} test server{% if setup.targets.len() != 1 %}s{% endif %}</span>
-        </div>
-        <div class="item">
-          <div class="choice-grid srv-grid" role="radiogroup" aria-label="Server">
-            {% for t in setup.targets %}
-            <label class="choice srv-card">
-              <input type="radio" name="target_node" value="{{ t.node_id }}"
-                     data-label="{{ t.label }}" data-prefix="{{ t.prefix() }}" data-suffix="{{ t.suffix() }}"
-                     {% if t.node_id == selected_node %}checked{% endif %}>
-              <span class="choice-body">
-                <span class="choice-title">
-                  <svg class="choice-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="7" rx="2"/><rect x="2" y="14" width="20" height="7" rx="2"/><line x1="6" y1="6.5" x2="6.01" y2="6.5"/><line x1="6" y1="17.5" x2="6.01" y2="17.5"/></svg>
-                  <span class="choice-name" title="{{ t.label }}">{{ t.label }}</span>
-                  {% if t.node_id == "local" %}<span class="pill small muted">this server</span>{% endif %}
-                </span>
-                <span class="choice-meta mono">{{ t.prefix() }}…{{ t.suffix() }}</span>
-                <span class="srv-facts" hx-get="/hostings/new/server-facts?node={{ t.node_id }}" hx-trigger="load" hx-swap="innerHTML">
-                  <span class="srv-fact">checking…</span>
-                </span>
-              </span>
-            </label>
-            {% endfor %}
-          </div>
-          {% if !setup.others.is_empty() %}
-          <details class="srv-others">
-            <summary>
-              {{ setup.others.len() }} other server{% if setup.others.len() != 1 %}s{% endif %} can't take test sites
-            </summary>
-            <ul>
-              {% for o in setup.others %}
-              <li>
-                <span>{{ o.label }}</span>
-                {% if is_super_admin %}<a href="/install#node-{{ o.node_id }}">Make it a test server</a>{% endif %}
-              </li>
-              {% endfor %}
-            </ul>
-            <p class="help">
-              A test address is a subdomain of the server's own preview domain, and only test servers are set up for it.
-              {% if is_super_admin %}Marking one as a test server is a click on the Nodes page.{% else %}An owner can mark more servers as test servers.{% endif %}
-            </p>
-          </details>
-          {% endif %}
-        </div>
-      </section>
+  {# ─── Server ───────────────────────────────────────────────── #}
+  <fieldset class="wz-q">
+    <legend>Which test server?</legend>
+    <p class="wz-lead">A test address is a part of the server's own domain, so only servers set up for it are offered.</p>
+    <div class="wz-box" role="radiogroup" aria-label="Test server">
+      {% for t in setup.targets %}
+      <label class="list-row">
+        <input type="radio" name="target_node" value="{{ t.node_id }}"
+               data-label="{{ t.label }}" data-prefix="{{ t.prefix() }}" data-suffix="{{ t.suffix() }}"
+               {% if t.node_id == selected_node %}checked{% endif %}>
+        <span class="list-row-main">
+          <strong>{{ t.label }}{% if t.node_id == "local" %} <span class="tw-this">this server</span>{% endif %}</strong>
+          <span class="list-row-sub">Addresses look like {{ t.prefix() }}…{{ t.suffix() }}</span>
+        </span>
+        <span class="list-row-mid srv-facts" hx-get="/hostings/new/server-facts?node={{ t.node_id }}" hx-trigger="load" hx-swap="innerHTML">
+          <span class="srv-fact">Checking…</span>
+        </span>
+      </label>
+      {% endfor %}
+    </div>
+    {% if !setup.others.is_empty() %}
+    <p class="wz-lead tw-others">
+      {% for o in setup.others %}{{ o.label }}{% if !loop.last %}, {% endif %}{% endfor %}
+      cannot take test websites.
+      {% if is_super_admin %}{% for o in setup.others %}<a href="/install#node-{{ o.node_id }}">Make {% if setup.others.len() == 1 %}it{% else %}{{ o.label }}{% endif %} a test server</a>{% if !loop.last %} · {% endif %}{% endfor %}{% else %}An owner can mark more servers as test servers.{% endif %}
+    </p>
+    {% endif %}
+  </fieldset>
 
-      {# ─── What runs on it ─────────────────────────────────────── #}
-      <section class="group">
-        <div class="ghead">What runs on it</div>
-        <div class="item">
-          <div class="choice-grid type-grid" role="radiogroup" aria-label="Site type">
-            <label class="choice">
-              <input type="radio" name="site_type" value="wordpress" data-label="WordPress" {% if input.is_type("wordpress") %}checked{% endif %}>
-              <span class="choice-body">
-                <span class="choice-title">
-                  <svg class="choice-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M4.5 8.5 9 20l3-8 3 8 4.5-11.5"/><line x1="3" y1="8.5" x2="7" y2="8.5"/><line x1="11" y1="8.5" x2="15" y2="8.5"/></svg>
-                  WordPress
-                </span>
-                <span class="choice-meta">Installed with a database. The admin login is shown on the next page.</span>
-              </span>
-            </label>
-            <label class="choice">
-              <input type="radio" name="site_type" value="static" data-label="Static website" {% if input.is_type("static") %}checked{% endif %}>
-              <span class="choice-body">
-                <span class="choice-title">
-                  <svg class="choice-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
-                  Static website
-                </span>
-                <span class="choice-meta">HTML, CSS and images, served as-is.</span>
-              </span>
-            </label>
-            <label class="choice">
-              <input type="radio" name="site_type" value="php" data-label="PHP application" {% if input.is_type("php") %}checked{% endif %}>
-              <span class="choice-body">
-                <span class="choice-title">
-                  <svg class="choice-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
-                  PHP application
-                </span>
-                <span class="choice-meta">PHP 8.3 and a MariaDB database for your own code.</span>
-              </span>
-            </label>
-            <label class="choice">
-              <input type="radio" name="site_type" value="reverse_proxy" data-label="App behind a proxy" {% if input.is_type("reverse_proxy") %}checked{% endif %}>
-              <span class="choice-body">
-                <span class="choice-title">
-                  <svg class="choice-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
-                  App behind a proxy
-                </span>
-                <span class="choice-meta">Forward the address to an app running elsewhere — Node, Python, a container.</span>
-              </span>
-            </label>
-          </div>
+  {# ─── Options ─────────────────────────────────────────────────
+     Search engines, the WordPress login and the library: all optional. #}
+  <details class="wz-fold" id="test-options">
+    <summary>Options <span id="options-summary">search engines, WordPress login, your library</span></summary>
+    <div class="wz-fold-body">
+      <div class="field">
+        <label>Search engines</label>
+        <div class="opt-box" role="radiogroup" aria-label="Search engines">
+          <label class="opt">
+            <input type="radio" name="search_visibility" value="hidden" {% if input.search_hidden %}checked{% endif %}>
+            <span class="opt-body"><strong>Hidden</strong><span>Search engines are asked not to list it, so a half-built copy never competes with the real website. Switch it later on the website's Settings tab.</span></span>
+          </label>
+          <label class="opt">
+            <input type="radio" name="search_visibility" value="visible" {% if !input.search_hidden %}checked{% endif %}>
+            <span class="opt-body"><strong>Visible</strong><span>Search engines may list it like any other website.</span></span>
+          </label>
         </div>
-        <div class="item tw-when-proxy">
-          <div class="field" style="margin:0">
-            <label for="proxy_upstream_url">Where is the app running?</label>
-            <input id="proxy_upstream_url" name="proxy_upstream_url" type="url"
-                   placeholder="http://localhost:3000" value="{{ input.proxy_upstream_url }}">
-          </div>
-        </div>
-      </section>
+      </div>
 
-      {# ─── WordPress ───────────────────────────────────────────────
-         The same fields the wizard asks, all optional. Blank user =
-         "admin", blank or short password = generated and shown once,
+      {# The same WordPress fields the full form asks, all optional. Blank
+         user = "admin", blank or short password = made and shown once,
          blank title = the address. #}
-      <section class="group tw-when-wp" id="wp-fields">
-        <div class="ghead">WordPress <span class="ghead-note">all optional</span></div>
-        <div class="item">
-          <div class="field-row">
-            <div class="field">
-              <label for="wp_admin_email">Admin email <span class="hint">gets the WordPress welcome</span></label>
-              <input id="wp_admin_email" name="wp_admin_email" type="email" value="{{ input.wp.admin_email }}" placeholder="you@example.cz">
-            </div>
-            <div class="field">
-              <label for="wp_title">Site title <span class="hint">blank = the address</span></label>
-              <input id="wp_title" name="wp_title" type="text" value="{{ input.wp.title }}" placeholder="My test site">
-            </div>
+      <div class="tw-when-wp wz-fold-body" id="wp-fields">
+        <div class="field-row">
+          <div class="field">
+            <label for="wp_admin_email">WordPress admin email</label>
+            <input id="wp_admin_email" name="wp_admin_email" type="email" value="{{ input.wp.admin_email }}" placeholder="you@example.cz">
           </div>
-          <div class="field-row">
-            <div class="field">
-              <label for="wp_admin_user">Admin username <span class="hint">blank = <code>admin</code></span></label>
-              <input id="wp_admin_user" name="wp_admin_user" type="text" value="{{ input.wp.admin_user }}"
-                     maxlength="60" pattern="[A-Za-z0-9._@\-]+" placeholder="admin" autocomplete="off"
-                     title="Letters, digits, and . _ @ -">
-            </div>
-            <div class="field">
-              <label for="wp_admin_password">Admin password <span class="hint">blank = generated</span></label>
-              <input id="wp_admin_password" name="wp_admin_password" type="text" autocomplete="new-password"
-                     spellcheck="false" placeholder="Generated and shown once">
-            </div>
+          <div class="field">
+            <label for="wp_title">Site title</label>
+            <input id="wp_title" name="wp_title" type="text" value="{{ input.wp.title }}" placeholder="The address">
           </div>
-          <div class="field-row">
-            <div class="field" style="margin:0">
-              <label for="wp_locale">Language</label>
-              <select id="wp_locale" name="wp_locale">
-                <option value="en_US" {% if input.wp.locale.is_empty() || input.wp.locale == "en_US" %}selected{% endif %}>English</option>
-                <option value="cs_CZ" {% if input.wp.locale == "cs_CZ" %}selected{% endif %}>Čeština</option>
-                <option value="sk_SK" {% if input.wp.locale == "sk_SK" %}selected{% endif %}>Slovenčina</option>
-                <option value="de_DE" {% if input.wp.locale == "de_DE" %}selected{% endif %}>Deutsch</option>
-                <option value="es_ES" {% if input.wp.locale == "es_ES" %}selected{% endif %}>Español</option>
-                <option value="fr_FR" {% if input.wp.locale == "fr_FR" %}selected{% endif %}>Français</option>
-                <option value="pl_PL" {% if input.wp.locale == "pl_PL" %}selected{% endif %}>Polski</option>
-              </select>
-            </div>
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label for="wp_admin_user">WordPress admin name</label>
+            <input id="wp_admin_user" name="wp_admin_user" type="text" value="{{ input.wp.admin_user }}"
+                   maxlength="60" pattern="[A-Za-z0-9._@\-]+" placeholder="admin" autocomplete="off"
+                   title="Letters, digits, and . _ @ -">
           </div>
+          <div class="field">
+            <label for="wp_admin_password">WordPress admin password</label>
+            <input id="wp_admin_password" name="wp_admin_password" type="text" autocomplete="new-password"
+                   spellcheck="false" placeholder="Made for you and shown once">
+          </div>
+        </div>
+        <div class="field">
+          <label for="wp_locale">Language of WordPress</label>
+          <select id="wp_locale" name="wp_locale">
+            <option value="en_US" {% if input.wp.locale.is_empty() || input.wp.locale == "en_US" %}selected{% endif %}>English</option>
+            <option value="cs_CZ" {% if input.wp.locale == "cs_CZ" %}selected{% endif %}>Čeština</option>
+            <option value="sk_SK" {% if input.wp.locale == "sk_SK" %}selected{% endif %}>Slovenčina</option>
+            <option value="de_DE" {% if input.wp.locale == "de_DE" %}selected{% endif %}>Deutsch</option>
+            <option value="es_ES" {% if input.wp.locale == "es_ES" %}selected{% endif %}>Español</option>
+            <option value="fr_FR" {% if input.wp.locale == "fr_FR" %}selected{% endif %}>Français</option>
+            <option value="pl_PL" {% if input.wp.locale == "pl_PL" %}selected{% endif %}>Polski</option>
+          </select>
         </div>
 
         {% if library_allowed %}
-        <div class="item" id="library">
+        <div class="field" id="library">
           <div class="lib-head">
             <h3>Plugins &amp; theme from the library</h3>
             {% if library_plugins.len() > 1 %}
@@ -252,7 +201,7 @@
           {% if library_plugins.is_empty() && library_themes.is_empty() %}
           <p class="help" style="margin:0">
             The library is empty. Upload plugin or theme ZIPs in
-            <a href="/profiles/wp-assets">Profiles → WordPress library</a> and they show up here, ready for every server.
+            <a href="/profiles/wp-assets">Plans → WordPress library</a> and they show up here, ready for every server.
           </p>
           {% else %}
           <p class="help" style="margin:0 0 0.75rem">
@@ -290,255 +239,87 @@
           {% endif %}
         </div>
         {% endif %}
-      </section>
-
-      {# ─── Search engines ──────────────────────────────────────── #}
-      <section class="group">
-        <div class="ghead">Search engines</div>
-        <div class="item">
-          <div class="choice-grid seg-grid" role="radiogroup" aria-label="Search engines">
-            <label class="choice">
-              <input type="radio" name="search_visibility" value="hidden" {% if input.search_hidden %}checked{% endif %}>
-              <span class="choice-body">
-                <span class="choice-title">
-                  <svg class="choice-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
-                  Hidden
-                  <span class="pill small muted">recommended</span>
-                </span>
-                <span class="choice-meta">Search engines are asked not to list it, so a half-built copy never competes with the real site.</span>
-              </span>
-            </label>
-            <label class="choice">
-              <input type="radio" name="search_visibility" value="visible" {% if !input.search_hidden %}checked{% endif %}>
-              <span class="choice-body">
-                <span class="choice-title">
-                  <svg class="choice-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
-                  Visible
-                </span>
-                <span class="choice-meta">Google, Bing and Seznam may index it like any other site.</span>
-              </span>
-            </label>
-          </div>
-          <p class="help" style="margin:0.75rem 0 0">
-            Hidden sends <code>X-Robots-Tag: noindex</code> on every response; WordPress also gets “Discourage search engines”.
-            Switch it later under the site's <em>Vhost options</em>.
-          </p>
-        </div>
-      </section>
-    </div>
-
-    {# ─── Summary ─────────────────────────────────────────────────
-       Server-rendered for the starting choices; the script keeps it in
-       step. The submit lives here so it stays in view on a wide screen. #}
-    <aside class="tw-side">
-      <div class="group tw-summary">
-        <div class="ghead">Summary</div>
-        <div class="item">
-          <div class="tw-sum-label">Address</div>
-          {% for t in setup.targets %}{% if t.node_id == selected_node %}
-          <div class="tw-sum-addr mono" id="sum-address">https://{{ t.prefix() }}<b id="sum-name">{% if input.name.is_empty() %}…{% else %}{{ input.name }}{% endif %}</b>{{ t.suffix() }}</div>
-          {% endif %}{% endfor %}
-          <dl class="tw-kv">
-            <dt>Server</dt>
-            <dd id="sum-server">{% for t in setup.targets %}{% if t.node_id == selected_node %}{{ t.label }}{% endif %}{% endfor %}</dd>
-            <dt>Runs</dt>
-            <dd id="sum-type">{% if input.is_type("static") %}Static website{% else if input.is_type("php") %}PHP application{% else if input.is_type("reverse_proxy") %}App behind a proxy{% else %}WordPress{% endif %}</dd>
-            <dt>HTTPS</dt>
-            <dd>Server's wildcard certificate</dd>
-            <dt>Search</dt>
-            <dd id="sum-search">{% if input.search_hidden %}Hidden{% else %}Visible{% endif %}</dd>
-            <dt class="tw-when-wp">Login</dt>
-            <dd class="tw-when-wp" id="sum-login">admin · generated password</dd>
-            {% if library_allowed && (!library_plugins.is_empty() || !library_themes.is_empty()) %}
-            <dt class="tw-when-wp">Library</dt>
-            <dd class="tw-when-wp" id="sum-lib">nothing picked</dd>
-            {% endif %}
-          </dl>
-        </div>
-        <div class="item tw-actions">
-          <button class="btn primary lg" type="submit" id="tw-submit">Create test website</button>
-          <a href="/hostings" class="btn ghost">Cancel</a>
-        </div>
       </div>
-    </aside>
+    </div>
+  </details>
+
+  <div class="wz-actions">
+    <button class="btn primary lg" type="submit" id="tw-submit">Create test website</button>
+    <a href="/hostings" class="wz-cancel">Cancel</a>
   </div>
 </form>
+
+{# ─── What you will get ───────────────────────────────────────────
+   Server-rendered for the starting choices; the script keeps it in step. #}
+<aside class="wz-side" aria-label="What you will get">
+  <h2>What you will get</h2>
+  <dl>
+    <div>
+      <dt>Address</dt>
+      {% for t in setup.targets %}{% if t.node_id == selected_node %}
+      <dd id="sum-address">https://{{ t.prefix() }}<b id="sum-name">{% if input.name.is_empty() %}…{% else %}{{ input.name }}{% endif %}</b>{{ t.suffix() }}</dd>
+      {% endif %}{% endfor %}
+    </div>
+    <div><dt>Server</dt><dd id="sum-server">{% for t in setup.targets %}{% if t.node_id == selected_node %}{{ t.label }}{% endif %}{% endfor %}</dd></div>
+    <div><dt>Runs</dt><dd id="sum-type">{% if input.is_type("static") %}Just files{% else if input.is_type("php") %}PHP 8.3 and a database{% else if input.is_type("reverse_proxy") %}An app running elsewhere{% else %}WordPress{% endif %}</dd></div>
+    <div><dt>Secure connection</dt><dd>Works at once, from the server's own certificate</dd></div>
+    <div><dt>Search engines</dt><dd id="sum-search">{% if input.search_hidden %}Asked not to list it{% else %}May list it{% endif %}</dd></div>
+    <div class="tw-when-wp"><dt>WordPress login</dt><dd id="sum-login">admin and a password shown once</dd></div>
+    {% if library_allowed && (!library_plugins.is_empty() || !library_themes.is_empty()) %}
+    <div class="tw-when-wp"><dt>From your library</dt><dd id="sum-lib">nothing picked</dd></div>
+    {% endif %}
+  </dl>
+  <p class="wz-side-note">Nothing to set at your domain registrar.</p>
+</aside>
+</div>
 {% endif %}
 
 <style>
-.tw-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(17rem, 21rem);
-  gap: var(--group-gap, 1.25rem);
-  align-items: start;
-}
-.tw-main > .group + .group { margin-top: var(--group-gap, 1.25rem); }
-.tw-side { position: sticky; top: 1rem; }
-@media (max-width: 980px) {
-  .tw-layout { grid-template-columns: minmax(0, 1fr); }
-  .tw-side { position: static; }
-}
-
-.tw-label { display: block; font-size: 0.82rem; font-weight: 500; margin-bottom: 0.45rem; }
-.tw-step {
-  display: inline-grid; place-items: center;
-  width: 1.35rem; height: 1.35rem; border-radius: 50%;
-  border: 1px solid var(--border-strong);
-  font-size: 0.72rem; font-weight: 600; color: var(--text-dim);
-}
-.tw-step.is-done { border-color: var(--success); color: var(--success); }
-
-/* Address: the subdomain field sits inside the address it becomes. */
+/* The name sits inside the address it becomes. */
+.tw-name { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .tw-addr {
-  display: flex; align-items: center;
-  background: var(--bg-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  font-family: var(--font-mono);
-  font-size: 1.05rem;
-  transition: border-color var(--t-fast), box-shadow var(--t-fast);
-  overflow: hidden;
+  flex: 1 1 320px; min-width: 0; display: flex; align-items: center; min-height: 44px; box-sizing: border-box;
+  background: var(--surface); border: 1px solid var(--border-strong); border-radius: 8px;
+  overflow: hidden; cursor: text;
 }
-.tw-addr:hover { border-color: var(--border-strong); }
-.tw-addr:focus-within {
-  border-color: var(--primary);
-  box-shadow: 0 0 0 3px color-mix(in oklab, var(--primary) 25%, transparent);
-}
-.tw-addr { cursor: text; }
+.tw-addr:focus-within { border-color: var(--text); box-shadow: 0 0 0 3px color-mix(in oklab, var(--primary) 20%, transparent); }
 /* The field grows with what is typed, so the rest of the address follows
-   the name instead of waiting at the far edge. Without field-sizing the
-   input keeps its default width — still correct, just less snug. */
+   the name. Without field-sizing the input keeps its default width. */
 .tw-addr input[type="text"] {
-  flex: 0 1 auto; width: auto; min-width: 4ch; max-width: 100%;
+  flex: 0 1 auto; width: auto; min-width: 4ch; max-width: 100%; min-height: 42px;
   field-sizing: content;
-  border: 0; background: transparent; box-shadow: none;
-  font: inherit; padding: 0.75rem 0 0.75rem 0.9rem;
+  border: 0; background: transparent; box-shadow: none; padding: 0 0 0 12px;
 }
-.tw-addr input[type="text"]:focus { box-shadow: none; background: transparent; }
-.tw-addr-part {
-  color: var(--text-soft); white-space: nowrap;
-  padding: 0.75rem 0.9rem 0.75rem 0;
-  overflow: hidden; text-overflow: ellipsis;
-}
+.tw-addr input[type="text"]:focus { box-shadow: none; outline: 0; }
+.tw-addr-part { font: 13px var(--font-mono); color: var(--text-dim); white-space: nowrap; padding-right: 12px; overflow: hidden; text-overflow: ellipsis; }
 #addr-suf { flex: 1 1 auto; min-width: 0; }
-#addr-pre { padding: 0.75rem 0 0.75rem 0.9rem; }
+#addr-pre { padding: 0 0 0 12px; }
 #addr-pre:not([hidden]) + input[type="text"] { padding-left: 0; }
-.tw-addr-meta { display: flex; align-items: center; gap: 0.5rem; min-height: 2rem; margin-top: 0.35rem; }
-.tw-addr-meta .grow { flex: 1; }
-.tw-check { font-size: 0.82rem; color: var(--text-soft); }
 .tw-check.is-ok { color: var(--success); }
 .tw-check.is-err { color: var(--danger); }
-.tw-main .help { font-size: 0.8rem; color: var(--text-soft); line-height: 1.55; margin: 0.2rem 0 0; }
-
-/* Radio choice cards: server, type, search visibility. The selected look
-   comes from :has(), so it is right before any script runs. */
-.choice-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr));
-  gap: 0.6rem;
-}
-.choice {
-  position: relative;
-  display: flex;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--bg-2);
-  padding: 0.85rem 2.4rem 0.85rem 0.95rem;
-  cursor: pointer;
-  transition: border-color var(--t-fast), background var(--t-fast);
-}
-.choice:hover { border-color: var(--border-strong); }
-.choice:has(input:checked) {
-  border-color: var(--primary);
-  background: var(--surface-2);
-}
-.choice:has(input:focus-visible) {
-  box-shadow: 0 0 0 3px color-mix(in oklab, var(--primary) 25%, transparent);
-}
-.choice > input[type="radio"] {
-  position: absolute; top: 0.95rem; right: 0.9rem;
-  margin: 0; accent-color: var(--primary);
-}
-.choice-body { display: flex; flex-direction: column; gap: 0.3rem; min-width: 0; }
-.choice-title {
-  display: flex; align-items: center; gap: 0.45rem; min-width: 0;
-  font-weight: 600; font-size: 0.92rem; color: var(--text);
-}
-.choice-icon { width: 16px; height: 16px; color: var(--text-dim); flex: none; }
-.choice-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.choice-title .pill { flex: none; }
-.choice:has(input:checked) .choice-icon { color: var(--text); }
-.choice-meta { font-size: 0.8rem; color: var(--text-soft); line-height: 1.45; }
-.choice-meta.mono {
-  font-family: var(--font-mono); font-size: 0.76rem;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-.srv-grid { grid-template-columns: repeat(auto-fill, minmax(min(21rem, 100%), 1fr)); }
-.srv-facts { display: flex; flex-wrap: wrap; gap: 0.25rem 0.7rem; margin-top: 0.15rem; }
-.srv-fact { font-size: 0.76rem; color: var(--text-dim); font-variant-numeric: tabular-nums; }
-.srv-fact.is-warn { color: var(--warn); }
-.srv-fact.is-err { color: var(--danger); }
-/* Sized by the form column, not the window: the summary takes a share of
-   the width, so a viewport breakpoint would leave 3 + 1 type cards. */
-.tw-main { container-type: inline-size; }
-.type-grid, .seg-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-@container (min-width: 54rem) {
-  .type-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-}
-@container (max-width: 30rem) {
-  .type-grid, .seg-grid { grid-template-columns: minmax(0, 1fr); }
-}
-
-.srv-others { margin-top: 0.85rem; font-size: 0.84rem; }
-.srv-others > summary { cursor: pointer; color: var(--text-dim); }
-.srv-others ul { list-style: none; margin: 0.6rem 0 0; padding: 0; }
-.srv-others li {
-  display: flex; justify-content: space-between; gap: 1rem;
-  padding: 0.4rem 0; border-top: 1px solid var(--border);
-}
-.srv-others li:first-child { border-top: 0; }
+.tw-this { font-weight: 400; color: var(--text-dim); }
+.srv-facts { display: flex; flex-wrap: wrap; gap: 2px 14px; border-top: 0; }
+.srv-fact { font-size: 13.5px; color: var(--text-mid); }
+.srv-fact.is-warn { color: var(--warn); font-weight: 600; }
+.srv-fact.is-err { color: var(--danger); font-weight: 600; }
+#sum-address { font-weight: 500; }
+#sum-address b { font-weight: 600; }
 
 /* Library */
-.lib-head { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin-bottom: 0.35rem; }
-.lib-head h3 { margin: 0; }
-.lib-filter { margin: 0 0 0.6rem; }
-.lib-list {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(17rem, 100%), 1fr));
-  gap: 0.4rem;
-}
-.lib-row {
-  display: flex; align-items: center; gap: 0.6rem;
-  padding: 0.55rem 0.75rem;
-  border: 1px solid var(--border); border-radius: var(--radius-sm);
-  background: var(--bg-2);
-  cursor: pointer; font-size: 0.86rem;
-  transition: border-color var(--t-fast), background var(--t-fast);
-}
-.lib-row:hover { border-color: var(--border-strong); }
-.lib-row:has(input:checked) { border-color: var(--primary); background: var(--surface-2); }
-.lib-row input { margin: 0; flex: none; accent-color: var(--primary); }
+.lib-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.lib-head h3 { margin: 0; font-size: 14px; font-weight: 500; }
+.lib-filter { margin: 0 0 8px; }
+.lib-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(17rem, 100%), 1fr)); gap: 8px; }
+.lib-row { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 12px; border: 1px solid var(--border); border-radius: 8px; cursor: pointer; font-size: 14px; }
+.lib-row:has(input:checked) { border-color: var(--text); background: var(--surface-2); }
+.lib-row input { margin: 0; flex: none; width: auto; accent-color: var(--primary); }
 .lib-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.lib-size { color: var(--text-soft); font-size: 0.76rem; font-variant-numeric: tabular-nums; flex: none; }
+.lib-size { color: var(--text-dim); font-size: 13px; flex: none; }
 .lib-row[hidden] { display: none; }
 
-/* Summary */
-.tw-summary .item { padding: 1.1rem 1.25rem; }
-.tw-sum-label { font-size: 0.75rem; color: var(--text-soft); margin-bottom: 0.3rem; }
-.tw-sum-addr {
-  font-family: var(--font-mono); font-size: 0.86rem; color: var(--text-dim);
-  word-break: break-all; line-height: 1.5; margin-bottom: 1rem;
-}
-.tw-sum-addr b { color: var(--text); font-weight: 600; }
-.tw-kv { display: grid; grid-template-columns: auto 1fr; gap: 0.45rem 1rem; margin: 0; font-size: 0.85rem; }
-.tw-kv dt { color: var(--text-soft); }
-.tw-kv dd { margin: 0; color: var(--text); min-width: 0; overflow-wrap: anywhere; }
-.tw-actions { display: flex; flex-direction: column; gap: 0.5rem; }
-.tw-actions .btn { width: 100%; justify-content: center; }
-
-/* Per-type parts. Shown by default (no :has, no script = every field is
-   there); hidden once the chosen type says they don't apply. */
-.tw:has(input[name="site_type"]:checked:not([value="wordpress"])) .tw-when-wp { display: none; }
+/* Per-kind parts. Shown by default (no :has, no script = every field is
+   there); hidden once the chosen kind says they do not apply. */
+body:has(.tw input[name="site_type"]:checked:not([value="wordpress"])) .tw-when-wp { display: none; }
 .tw:has(input[name="site_type"]:checked:not([value="reverse_proxy"])) .tw-when-proxy { display: none; }
 </style>
 
@@ -552,6 +333,9 @@
   const check = $('test-check');
   const upstream = $('proxy_upstream_url');
   const submit = $('tw-submit');
+  const libHidden = $('wp_plugin_assets');
+  const libBoxes = [...form.querySelectorAll('.lib-plugin')];
+  const theme = $('wp_theme_asset');
 
   function picked(name) { return form.querySelector('input[name="' + name + '"]:checked'); }
   function server() { return picked('target_node'); }
@@ -579,8 +363,8 @@
       if (!r.ok) return;
       const j = await r.json();
       if (!j.checked) { say(''); return; }
-      if (j.exists) say('Already in use — pick another name.', 'err');
-      else say('Available', 'ok');
+      if (j.exists) say('Already in use; pick another name.', 'err');
+      else say('Free.', 'ok');
     } catch (_) { /* aborted or offline */ }
   }
 
@@ -619,11 +403,31 @@
     const t = picked('site_type');
     if ($('sum-type') && t) $('sum-type').textContent = t.dataset.label || t.value;
     if (upstream) upstream.required = !!t && t.value === 'reverse_proxy';
+    renderOptions();
   }
 
   function renderSearch() {
     const v = picked('search_visibility');
-    if ($('sum-search') && v) $('sum-search').textContent = v.value === 'visible' ? 'Visible' : 'Hidden';
+    if ($('sum-search') && v) $('sum-search').textContent = v.value === 'visible' ? 'May list it' : 'Asked not to list it';
+    renderOptions();
+  }
+
+  // The folded Options say what they hold, so nobody has to open them to know.
+  function renderOptions() {
+    const el = $('options-summary');
+    if (!el) return;
+    const v = picked('search_visibility');
+    const t = picked('site_type');
+    const parts = [v && v.value === 'visible' ? 'visible to search engines' : 'hidden from search engines'];
+    if (t && t.value === 'wordpress') {
+      const pw = ($('wp_admin_password').value || '');
+      parts.push(pw.length >= 6 ? 'your own login' : 'login made for you');
+      if (libHidden || theme) {
+        const n = libBoxes.filter(c => c.checked).length + (theme && theme.value !== '0' ? 1 : 0);
+        parts.push(n ? n + ' from your library' : 'nothing from your library');
+      }
+    }
+    el.textContent = parts.join(', ');
   }
 
   function renderLogin() {
@@ -631,15 +435,14 @@
     if (!el) return;
     const user = ($('wp_admin_user').value || '').trim() || 'admin';
     const pw = ($('wp_admin_password').value || '');
-    el.textContent = user + ' · ' + (pw.length >= 6 ? 'your password' : 'generated password');
+    el.textContent = user + ' and ' + (pw.length >= 6 ? 'your password' : 'a password shown once');
+    renderOptions();
   }
 
   // ── Library ──
-  const libHidden = $('wp_plugin_assets');
-  const libBoxes = [...form.querySelectorAll('.lib-plugin')];
-  const theme = $('wp_theme_asset');
   function renderLibrary() {
     if (libHidden) libHidden.value = libBoxes.filter(c => c.checked).map(c => c.value).join(',');
+    renderOptions();
     const el = $('sum-lib');
     if (!el) return;
     const n = libBoxes.filter(c => c.checked).length;

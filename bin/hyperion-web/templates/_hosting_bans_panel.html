@@ -6,9 +6,9 @@
   <h2>
     <svg class="h-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg>
     Banned IPs
-    {% if !bans.is_empty() %}<span class="pill warn" style="margin-left:0.4rem;font-size:0.65rem">{{ bans.len() }} active</span>{% endif %}
+    {% if !bans.is_empty() %}<span class="pill warn" style="margin-left:0.4rem;font-size:12px">{{ bans.len() }} active</span>{% endif %}
   </h2>
-  <p class="muted" style="margin:-0.3rem 0 0.5rem;font-size:0.85rem">
+  <p class="muted" style="margin:-0.3rem 0 0.5rem;font-size:13px">
     Repeated <code>wp-login.php</code> and <code>xmlrpc.php</code> floods are
     banned automatically for 1 h. Bans apply node-wide through nftables. Add or
     lift bans manually below.
@@ -20,7 +20,7 @@
   {% endif %}
 
   {% if bans.is_empty() %}
-    <p class="text-soft" style="font-size:0.9rem">No active bans. Add an IP below to block it node-wide.</p>
+    <p class="text-soft" style="font-size:14px">No active bans. Add an IP below to block it node-wide.</p>
   {% else %}
     <div class="table-wrap">
       <table>
@@ -30,11 +30,11 @@
           <tr>
             <td><code>{{ b.ip }}</code></td>
             <td>
-              {% if b.source == "auto" %}<span class="pill">auto</span>
-              {% else %}<span class="pill ok">manual</span>{% endif %}
+              {% if b.source == "auto" %}<span class="pill">Auto</span>
+              {% else %}<span class="pill ok">Manual</span>{% endif %}
             </td>
-            <td class="muted" style="font-size:0.82rem">{{ b.reason }}</td>
-            <td class="muted numeric" style="font-size:0.82rem">
+            <td class="muted" style="font-size:13px">{{ b.reason }}</td>
+            <td class="muted numeric" style="font-size:13px">
               {% if b.expires_at == 0 %}permanent
               {% else %}{{ crate::handlers::stats::fmt_future(b.expires_at) }}{% endif %}
             </td>

@@ -9,6 +9,8 @@ impl<A: AdapterPort + 'static> HostingService<A> {
     pub async fn dashboard_alerts(&self) -> Result<Vec<DashboardAlert>, RpcError> {
         let mut out: Vec<DashboardAlert> = Vec::new();
         let now = now_secs();
+        // The plain titles, in the operator's language like the bell's.
+        let cat = self.operator_catalog();
         let summaries = self.list().await?;
 
         // Care reports that came due with nowhere to send them. A single
@@ -26,6 +28,7 @@ impl<A: AdapterPort + 'static> HostingService<A> {
                     continue;
                 }
                 out.push(DashboardAlert {
+                    title: String::new(),
                     kind: "care_report_blocked".into(),
                     // The site is up and serving. See the rule on `notify_admins`.
                     severity: "warn".into(),
@@ -43,6 +46,7 @@ impl<A: AdapterPort + 'static> HostingService<A> {
         for s in &summaries {
             if s.state == HostingState::Failed {
                 out.push(DashboardAlert {
+                    title: String::new(),
                     kind: "hosting_failed".into(),
                     severity: "error".into(),
                     message: format!("{} is in state Failed.", s.domain),
@@ -59,6 +63,7 @@ impl<A: AdapterPort + 'static> HostingService<A> {
                     let days = (cert.not_after - now) / 86400;
                     if days < 0 {
                         out.push(DashboardAlert {
+                            title: String::new(),
                             kind: "cert_expired".into(),
                             severity: "error".into(),
                             message: format!(
@@ -76,6 +81,7 @@ impl<A: AdapterPort + 'static> HostingService<A> {
                         // this prompt, the only signal is the browser's
                         // "Not Secure" badge.
                         out.push(DashboardAlert {
+                            title: String::new(),
                             kind: "cert_self_signed".into(),
                             severity: "warn".into(),
                             message: format!(
@@ -92,6 +98,7 @@ impl<A: AdapterPort + 'static> HostingService<A> {
                         // still hasn't succeeded. Operator should
                         // investigate (DNS broke, port 80 closed, …).
                         out.push(DashboardAlert {
+                            title: cert_expiring_title(&cat, days),
                             kind: "cert_expiring".into(),
                             // Still valid, so visitors still see the site.
                             // `cert_expired` is the red one. See the rule
@@ -105,6 +112,7 @@ impl<A: AdapterPort + 'static> HostingService<A> {
                         });
                     } else if days < 30 {
                         out.push(DashboardAlert {
+                            title: cert_expiring_title(&cat, days),
                             kind: "cert_expiring".into(),
                             severity: "warn".into(),
                             message: format!(
@@ -131,6 +139,7 @@ impl<A: AdapterPort + 'static> HostingService<A> {
             match last_ok {
                 Some(ts) if now - ts > 7 * 86400 => {
                     out.push(DashboardAlert {
+                        title: String::new(),
                         kind: "backup_stale".into(),
                         severity: "warn".into(),
                         message: format!(
@@ -144,6 +153,7 @@ impl<A: AdapterPort + 'static> HostingService<A> {
                 None if !runs.is_empty() => {
                     // Has runs but none successful.
                     out.push(DashboardAlert {
+                        title: String::new(),
                         kind: "backup_failing".into(),
                         // Nothing is broken for a visitor — this is exposure
                         // to a future problem. See the rule on `notify_admins`.
@@ -162,6 +172,7 @@ impl<A: AdapterPort + 'static> HostingService<A> {
             // cpu_count yet; rough heuristic: load > 4.0 always warn.
             if m.loadavg_1m_x100 > 400 {
                 out.push(DashboardAlert {
+                    title: String::new(),
                     kind: "high_load".into(),
                     severity: "warn".into(),
                     message: format!(
@@ -173,6 +184,7 @@ impl<A: AdapterPort + 'static> HostingService<A> {
             }
             if m.mem_total_kib > 0 && m.mem_used_kib * 100 / m.mem_total_kib > 90 {
                 out.push(DashboardAlert {
+                    title: String::new(),
                     kind: "high_memory".into(),
                     severity: "warn".into(),
                     message: format!(
@@ -194,6 +206,7 @@ impl<A: AdapterPort + 'static> HostingService<A> {
             for u in &usages {
                 if u.used_pct >= 95 {
                     out.push(DashboardAlert {
+                        title: String::new(),
                         kind: "disk_critical".into(),
                         severity: "error".into(),
                         message: format!(
@@ -207,6 +220,7 @@ impl<A: AdapterPort + 'static> HostingService<A> {
                     });
                 } else if u.used_pct >= 80 {
                     out.push(DashboardAlert {
+                        title: String::new(),
                         kind: "disk_warn".into(),
                         severity: "warn".into(),
                         message: format!(
@@ -242,6 +256,14 @@ impl<A: AdapterPort + 'static> HostingService<A> {
             out.extend(super::php_runtimes::php_alerts(&runtimes));
         }
 
+        // Every row gets its plain title from the one catalogue, by kind. A
+        // row that set its own (it needed a figure) keeps it.
+        for a in &mut out {
+            if a.title.is_empty() {
+                a.title = dashboard_alert_title(&cat, &a.kind);
+            }
+        }
+
         // Severity sort: error first, then warn, then info.
         out.sort_by_key(|a| match a.severity.as_str() {
             "error" => 0,
@@ -250,6 +272,32 @@ impl<A: AdapterPort + 'static> HostingService<A> {
         });
         Ok(out)
     }
+}
+
+/// The plain title of a dashboard row of `kind`, from the catalogue
+/// (`dash.<kind>.title`). Empty for a kind the catalogue does not know, so
+/// the page falls back to the row's own text instead of showing an id.
+pub(super) fn dashboard_alert_title(cat: &crate::letters::LetterCatalog, kind: &str) -> String {
+    let id = format!("dash.{kind}.title");
+    if crate::letters::lookup(&id).is_none() {
+        return String::new();
+    }
+    cat.render(&id, &[])
+}
+
+/// "The certificate runs out in 5 days", with the day count in the title
+/// because it is the whole point of the row.
+pub(super) fn cert_expiring_title(cat: &crate::letters::LetterCatalog, days: i64) -> String {
+    if days <= 0 {
+        return cat.render("dash.cert_expiring_today.title", &[]);
+    }
+    cat.render(
+        "dash.cert_expiring.title",
+        &[
+            ("days", &days.to_string()),
+            ("unit", cat.plural("unit_day", days)),
+        ],
+    )
 }
 
 /// Where a certificate alert from the renewal sweep links to. Only a cert a

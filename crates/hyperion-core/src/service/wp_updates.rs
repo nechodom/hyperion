@@ -70,7 +70,7 @@ impl<A: AdapterPort + 'static> HostingService<A> {
     /// files every five minutes. Returns how many sites had a plugin file
     /// written (status refreshes do not count).
     pub async fn wp_plugin_tick(&self) -> Result<i64, RpcError> {
-        use hyperion_adapters::{formguard, formmath, regguard, wpmail, wpplugin};
+        use hyperion_adapters::{formguard, formmath, regguard, wplogin, wpmail, wpplugin};
         // hosting id → (status without its timestamp, when last written).
         static WRITTEN: std::sync::OnceLock<std::sync::Mutex<HashMap<String, (String, i64)>>> =
             std::sync::OnceLock::new();
@@ -165,6 +165,16 @@ impl<A: AdapterPort + 'static> HostingService<A> {
                     Ok(w) => wrote |= w,
                     Err(e) => {
                         tracing::warn!(domain = %detail.domain, error = %e, "wp plugin: form question not written")
+                    }
+                }
+            }
+            // The login module lands on first use; from then on it follows
+            // this agent's version like the others.
+            if wplogin::is_present(&root).await && !wplogin::is_installed(&root).await {
+                match wplogin::install(&root, &user).await {
+                    Ok(w) => wrote |= w,
+                    Err(e) => {
+                        tracing::warn!(domain = %detail.domain, error = %e, "wp plugin: login module not written")
                     }
                 }
             }

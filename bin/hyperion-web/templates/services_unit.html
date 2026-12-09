@@ -60,7 +60,7 @@
       {% endif %}
       {% if let Some(n) = row.note %}<div class="text-soft small">{{ n }}</div>{% endif %}
       {% if row.facts.is_empty() && row.restarts.is_none() && row.note.is_none() %}
-      <div class="text-soft small">No further detail from this node{% if row.status == "missing" %} — the unit is not installed{% endif %}.</div>
+      <div class="text-soft small">No further detail from this server{% if row.status == "missing" %} — the unit is not installed{% endif %}.</div>
       {% endif %}
     </div>
     <span class="pill {{ row.tone }}">{{ row.status }}</span>

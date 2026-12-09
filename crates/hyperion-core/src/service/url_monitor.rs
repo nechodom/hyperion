@@ -438,6 +438,24 @@ impl<A: AdapterPort + 'static> HostingService<A> {
         let rows = store::list(&self.pool)
             .await
             .map_err(|e| db_err("url_monitor_list", e))?;
+        // One bar per hour for every check, read in one round. A failed read
+        // costs the bars, never the list.
+        let mut hours: HashMap<i64, Vec<hyperion_types::MonitorHour>> = HashMap::new();
+        for (id, hour_start, samples, ok, avg_ms) in
+            store::hours_since(&self.pool, hyperion_types::monitor_strip_since(now))
+                .await
+                .unwrap_or_default()
+        {
+            hours
+                .entry(id)
+                .or_default()
+                .push(hyperion_types::MonitorHour {
+                    hour_start,
+                    samples,
+                    ok,
+                    avg_ms,
+                });
+        }
         let mut monitors = Vec::with_capacity(rows.len());
         for r in rows {
             let st = store::stats_since(&self.pool, r.id, now - FIGURES_SECS)
@@ -469,6 +487,7 @@ impl<A: AdapterPort + 'static> HostingService<A> {
                 last_sampled_at: st.last_sampled_at,
                 last_error: st.last_error,
                 cert_expires_at: r.cert_expires_at,
+                hours: hours.remove(&r.id).unwrap_or_default(),
             });
         }
         Ok(UrlMonitorList {

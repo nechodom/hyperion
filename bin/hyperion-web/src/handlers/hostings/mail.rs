@@ -113,7 +113,7 @@ pub async fn get_sent_mail_rows(
             id,
             vec![],
             false,
-            Some("unexpected response from the node".into()),
+            Some("unexpected response from the server".into()),
         )),
         Err(e) => Ok(render(id, vec![], false, Some(e.to_string()))),
     }
@@ -190,7 +190,10 @@ pub async fn get_spf_panel(
     let sp = match resp {
         Ok(RpcResponse::DnsSpfCheck(r)) => r,
         Ok(RpcResponse::Error(e)) => unknown_spf(&detail.domain, &e.to_string()),
-        Ok(_) => unknown_spf(&detail.domain, "unexpected response from the owning node"),
+        Ok(_) => unknown_spf(
+            &detail.domain,
+            "unexpected response from the server it lives on",
+        ),
         Err(e) => unknown_spf(&detail.domain, &e.to_string()),
     };
     let html = SpfCardTpl {

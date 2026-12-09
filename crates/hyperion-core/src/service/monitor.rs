@@ -12,6 +12,26 @@ impl<A: AdapterPort + 'static> HostingService<A> {
         // 12 samples/hour × 24 = 288. Cap so we don't pull weeks of
         // history just to compute one number.
         const WINDOW: i64 = 288;
+        // One bar per hour for every check, read in one round. A failed read
+        // costs the bars, never the list.
+        let mut hours: HashMap<String, Vec<hyperion_types::MonitorHour>> = HashMap::new();
+        for r in hyperion_state::monitors::hours_since(
+            &self.pool,
+            hyperion_types::monitor_strip_since(now_secs()),
+        )
+        .await
+        .unwrap_or_default()
+        {
+            hours
+                .entry(r.hosting_id.as_str().to_string())
+                .or_default()
+                .push(hyperion_types::MonitorHour {
+                    hour_start: r.hour_start,
+                    samples: r.samples,
+                    ok: r.ok,
+                    avg_ms: r.avg_ms,
+                });
+        }
         let mut out = Vec::with_capacity(configs.len());
         for cfg in configs {
             let samples = hyperion_state::monitors::history(&self.pool, &cfg.hosting_id, WINDOW)
@@ -49,6 +69,7 @@ impl<A: AdapterPort + 'static> HostingService<A> {
                 avg_response_ms_24h: avg_ms,
                 last_sampled_at,
                 node_id: String::new(),
+                hours: hours.remove(cfg.hosting_id.as_str()).unwrap_or_default(),
             });
         }
         // Stable sort: alerting first (most urgent), then by success
@@ -358,7 +379,18 @@ impl<A: AdapterPort + 'static> HostingService<A> {
             )
             .await;
         }
-        let subject = format!("[Hyperion] {kind} — {}", cfg.domain);
+        // The same plain title the bell shows, so the e-mail, the Slack
+        // message and the notification read alike. The technical detail
+        // (status, error, timing) stays in the body.
+        let title = self.operator_catalog().render(
+            if resolved {
+                "ops.site_up.title"
+            } else {
+                "ops.site_down.title"
+            },
+            &[("domain", cfg.domain.as_str())],
+        );
+        let subject = format!("[Hyperion] {title}: {}", cfg.domain);
         let body = if resolved {
             format!(
                 "Site recovered: https://{}{}\n\nLatest probe: {} ({} ms).\n\nThis is an automated message from Hyperion.\n",

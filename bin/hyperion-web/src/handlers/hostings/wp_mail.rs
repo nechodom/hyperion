@@ -144,7 +144,7 @@ pub async fn get_wpmail_panel(
         return Ok(card(
             Default::default(),
             Default::default(),
-            Some("You do not have access to this hosting.".into()),
+            Some("You do not have access to this website.".into()),
         ));
     }
     let _ = site_node.set(
@@ -177,7 +177,7 @@ pub async fn get_wpmail_panel(
         Ok(_) => Ok(card(
             Default::default(),
             switches,
-            Some("unexpected response from the node".into()),
+            Some("unexpected response from the server".into()),
         )),
         Err(e) => Ok(card(Default::default(), switches, Some(e.to_string()))),
     }

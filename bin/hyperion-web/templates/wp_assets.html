@@ -1,22 +1,85 @@
 {% extends "base.html" %}
-{% block title %}WordPress asset library · Hyperion{% endblock %}
+{% macro asset_rows(heading, rows) %}
+{% if !rows.is_empty() %}
+<h2 class="site-h sec-h lib-h">{{ heading }}</h2>
+<div class="wz-box lib-box">
+  {% for r in rows %}
+  <div class="lib-item" id="asset-{{ r.a.id }}">
+    <div class="list-row">
+      <span class="list-row-main">
+        <strong>{{ r.title }}</strong>
+        <span class="list-row-sub">{{ r.size }} · uploaded by {{ r.a.uploaded_by }} {{ crate::handlers::stats::fmt_ago(r.a.uploaded_at) }} · <code class="lib-ref" title="A plan refers to it this way. Click to copy." data-copy="@asset:{{ r.a.id }}">@asset:{{ r.a.id }}</code></span>
+      </span>
+      <span class="list-row-mid">{{ r.used }}</span>
+      <span class="list-row-end lib-acts">
+        {% if r.a.install_count > 0 %}
+        <form method="post" action="/profiles/wp-assets/reinstall-all" class="inline-form"
+              data-confirm-title="Put {{ r.title }} on its {{ r.a.install_count }} website{% if r.a.install_count != 1 %}s{% endif %}?"
+              data-confirm-body="The file in the library now is installed again on every website that already has it from here, replacing what is there. Whether it is switched on stays as it was on each website. It runs one website after another and can take about a minute each."
+              data-confirm-confirm-label="Put it on every website"
+              data-confirm-variant="primary">
+          <input type="hidden" name="_csrf" value="{{ csrf_upload }}">
+          <input type="hidden" name="id" value="{{ r.a.id }}">
+          <input type="hidden" name="activate_mode" value="">
+          <button class="btn" type="submit">Put on every website</button>
+        </form>
+        {% endif %}
+        <button type="button" class="btn" data-lib-replace="{{ r.a.id }}" aria-controls="replace-{{ r.a.id }}" aria-expanded="false">Replace</button>
+        <form method="post" action="/profiles/wp-assets/delete" class="inline-form"
+              data-confirm-title="Remove {{ r.title }} from the library?"
+              data-confirm-body="The file {{ r.a.original_name }} is deleted from the library. {{ r.a.profile_refs }} plan(s) that use it will fail the next time they are applied. The {{ r.a.install_count }} website(s) that have it keep it; only the library entry goes."
+              data-confirm-confirm-label="Remove it"
+              data-confirm-variant="danger">
+          <input type="hidden" name="_csrf" value="{{ csrf_delete }}">
+          <input type="hidden" name="id" value="{{ r.a.id }}">
+          <button class="btn danger-text" type="submit">Remove</button>
+        </form>
+      </span>
+    </div>
+    {# Replace opens here: same entry, same id, so plans keep pointing at it. #}
+    <div class="lib-replace" id="replace-{{ r.a.id }}" hidden>
+      <form method="post" action="/profiles/wp-assets/replace?_csrf={{ csrf_upload }}"
+            enctype="multipart/form-data" id="replace-form-{{ r.a.id }}">
+        <input type="hidden" name="id" value="{{ r.a.id }}">
+        <div class="lib-cmp">
+          <div class="lib-cmp-box">
+            <span class="lib-cmp-k">In the library now</span>
+            <strong>{{ r.a.original_name }}</strong>
+            <span class="lib-cmp-s">{{ r.size }} · uploaded by {{ r.a.uploaded_by }} {{ crate::handlers::stats::fmt_ago(r.a.uploaded_at) }}</span>
+          </div>
+          <label class="lib-cmp-box is-new" for="replace-input-{{ r.a.id }}">
+            <span class="lib-cmp-k">The file you choose</span>
+            <input type="file" name="file" accept=".zip,application/zip" id="replace-input-{{ r.a.id }}" required>
+          </label>
+        </div>
+        <div class="wz-info">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+          <div>Plans that use it install the new file from now on. {% if r.a.install_count > 0 %}The {{ r.a.install_count }} website{% if r.a.install_count != 1 %}s{% endif %} that have it keep what they have until you use "Put on every website".{% else %}No website has it from here yet.{% endif %}</div>
+        </div>
+        <div class="lib-foot">
+          <span></span>
+          <button type="button" class="btn" data-lib-cancel>Cancel</button>
+          <button type="submit" class="btn primary">Replace the file</button>
+        </div>
+      </form>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+{% endmacro %}
+{% block title %}Your WordPress library · Hyperion{% endblock %}
 {% block main %}
 <div class="page-header">
   <div>
-    <h1>WordPress asset library</h1>
+    <h1>Your WordPress library</h1>
     <div class="subtitle">
-      Upload custom plugin or theme ZIPs and reference them from hosting profiles with
-      <code>@asset:&lt;id&gt;</code>. Files are stored on this server under
-      <code>/var/lib/hyperion/wp-assets/</code> and copied to every other server
-      automatically, so sites anywhere in the cluster can install them.
+      Plugins and themes you have bought or built, kept in one place. Install them on a website with one click, or have a plan install them on every new website.
     </div>
   </div>
   <span class="grow"></span>
   <div class="actions">
-    <a href="/profiles" class="btn ghost">
-      <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
-      Back to profiles
-    </a>
+    <a href="#upload" class="btn{% if !assets.is_empty() %} primary{% endif %}" data-lib-open>Upload a .zip</a>
   </div>
 </div>
 
@@ -33,161 +96,100 @@
   </div>
 {% endif %}
 
-<div class="card">
-  <h2>
-    <svg class="h-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-    Upload a ZIP
-  </h2>
-  <p class="text-soft small" style="margin:0 0 0.8rem">
-    Up to 50 MB. ZIPs are deduplicated by SHA-256, so re-uploading the same bytes returns the existing entry instead of writing a second copy.
-  </p>
-  {# CSRF token rides in the URL query string for multipart forms —
-     the check_csrf middleware deliberately doesn't buffer multipart
-     bodies (could be GBs) so it looks for ?_csrf=... instead. #}
-  <form method="post" action="/profiles/wp-assets/upload?_csrf={{ csrf_upload }}"
-        enctype="multipart/form-data"
-        style="display:flex;gap:0.5rem;align-items:flex-end;flex-wrap:wrap">
-    <div class="field" style="margin:0;width:8rem">
-      <label for="upload_kind">Kind</label>
-      <select id="upload_kind" name="kind" style="margin:0" required>
-        <option value="plugin" selected>Plugin</option>
-        <option value="theme">Theme</option>
-      </select>
-    </div>
-    <div class="field" style="margin:0;flex:1;min-width:18rem">
-      <label for="upload_file">ZIP file</label>
-      <input id="upload_file" type="file" name="file" accept=".zip,application/zip" required
-             style="margin:0">
-    </div>
-    <button class="btn primary" type="submit">Upload ZIP</button>
-  </form>
-</div>
-
-<div class="card no-pad-table" style="margin-top:1rem">
-  <h2 style="padding:1.4rem 1.5rem 0">
-    <svg class="h-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
-    Library
-    <span class="tag" style="font-weight:400;font-size:0.74em;margin-left:0.4rem">{{ assets.len() }} item{% if assets.len() != 1 %}s{% endif %}</span>
-  </h2>
-  {% if assets.is_empty() %}
-    <div class="empty">
-      <p>No assets yet. Upload a plugin or theme ZIP above to add one.</p>
-      <p class="text-soft small">Once uploaded, copy the <strong>@asset:&lt;id&gt;</strong> reference into a profile's <strong>Plugins</strong> or <strong>Themes</strong> field. Applying that profile to a WordPress hosting then runs <code>wp plugin install /var/lib/hyperion/wp-assets/&lt;id&gt;/&lt;file&gt; --force</code>.</p>
-    </div>
-  {% else %}
-  <div class="table-wrap">
-    <table>
-      <thead>
-        <tr>
-          <th>ID</th>
-          <th>Kind</th>
-          <th>Original filename</th>
-          <th class="numeric">Size</th>
-          <th title="Profiles that reference this asset via @asset:&lt;id&gt;">In profiles</th>
-          <th title="One-off installs from the WordPress tab; excludes profile-driven installs">Installs</th>
-          <th>Uploaded</th>
-          <th>Reference</th>
-          <th class="right">Actions</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for a in assets %}
-        <tr>
-          <td><code>{{ a.id }}</code></td>
-          <td>
-            {% if a.kind == "plugin" %}<span class="pill ok">plugin</span>
-            {% else %}<span class="pill" style="background:var(--surface-2);color:var(--text-soft)">theme</span>{% endif %}
-          </td>
-          <td>
-            {{ a.original_name }}
-            <div class="text-soft" style="font-size:0.72rem;margin-top:0.15rem">
-              uploaded by <code>{{ a.uploaded_by }}</code> · sha <code title="{{ a.sha256 }}">{{ a.sha256|truncate(10) }}…</code>
-            </div>
-          </td>
-          <td class="numeric">{{ a.size_bytes / 1024 }} KB</td>
-          <td>
-            {% if a.profile_refs == 0 %}
-              <span class="text-soft small">— <em title="Not referenced by any profile">unused</em></span>
-            {% else %}
-              <span class="pill ok" style="font-size:0.72rem">{{ a.profile_refs }}</span>
-            {% endif %}
-          </td>
-          <td>
-            {% if a.install_count == 0 %}
-              <span class="text-soft">—</span>
-            {% else %}
-              <span class="pill" style="background:var(--surface-2);color:var(--text);font-size:0.72rem">{{ a.install_count }}×</span>
-            {% endif %}
-          </td>
-          <td class="muted numeric" title="{{ a.uploaded_at }}">{{ crate::handlers::stats::fmt_ago(a.uploaded_at) }}</td>
-          <td>
-            <code style="font-size:0.78rem;cursor:pointer"
-                  title="Click to copy"
-                  onclick="navigator.clipboard.writeText('@asset:{{ a.id }}').then(()=>{this.style.color='var(--success)';setTimeout(()=>{this.style.color=''},800)});">
-              @asset:{{ a.id }}
-            </code>
-          </td>
-          <td class="right">
-            <div style="display:inline-flex;gap:0.3rem;flex-wrap:wrap;justify-content:flex-end">
-              {# Replace ZIP — multipart upload that keeps the same
-                 asset id so profiles + tracking rows don't need
-                 updating. Hidden file input behind a label/button. #}
-              <form method="post" action="/profiles/wp-assets/replace?_csrf={{ csrf_upload }}"
-                    enctype="multipart/form-data"
-                    style="display:inline" id="replace-form-{{ a.id }}">
-                <input type="hidden" name="id" value="{{ a.id }}">
-                <input type="file" name="file" accept=".zip,application/zip"
-                       id="replace-input-{{ a.id }}"
-                       style="display:none"
-                       onchange="if(this.files.length){this.form.submit()}">
-                <button type="button" class="btn small"
-                        onclick="document.getElementById('replace-input-{{ a.id }}').click()"
-                        title="Upload a new ZIP for this asset, keeping the same id">
-                  Replace ZIP
-                </button>
-              </form>
-              {# Re-install on all — only shown when at least one
-                 hosting is tracked. Confirm modal warns this
-                 dispatches per-hosting installs sequentially. #}
-              {% if a.install_count > 0 %}
-              <form method="post" action="/profiles/wp-assets/reinstall-all" style="display:inline"
-                    data-confirm-title="Re-install on {{ a.install_count }} hosting(s)"
-                    data-confirm-body="The current contents of {{ a.original_name }} are pushed to every hosting that already has this asset installed, using wp install --force. The original per-hosting activate setting is kept. This runs one hosting at a time and may take about a minute each."
-                    data-confirm-confirm-label="Re-install everywhere"
-                    data-confirm-variant="primary">
-                <input type="hidden" name="_csrf" value="{{ csrf_upload }}">
-                <input type="hidden" name="id" value="{{ a.id }}">
-                <input type="hidden" name="activate_mode" value="">
-                <button class="btn small primary" type="submit">Re-install on {{ a.install_count }} hosting(s)</button>
-              </form>
-              {% endif %}
-              <form method="post" action="/profiles/wp-assets/delete" style="display:inline"
-                    data-confirm-title="Delete asset"
-                    data-confirm-body="The ZIP {{ a.original_name }} is removed from disk. {{ a.profile_refs }} profile reference(s) will fail the next time those profiles are applied. {{ a.install_count }} existing hosting install(s) stay in place — only the library entry is removed."
-                    data-confirm-confirm-label="Delete permanently"
-                    data-confirm-variant="danger">
-                <input type="hidden" name="_csrf" value="{{ csrf_delete }}">
-                <input type="hidden" name="id" value="{{ a.id }}">
-                <button class="btn small danger" type="submit">Delete</button>
-              </form>
-            </div>
-          </td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
+{# ── Add a plugin or theme ─────────────────────────────────────────
+   Open when the library is empty; otherwise the header button opens it.
+   The CSRF token rides in the URL: the middleware does not buffer
+   multipart bodies, so a hidden _csrf field would never be read. #}
+<section class="lib-add{% if assets.is_empty() %} is-empty{% endif %}" id="upload">
+  {% if !assets.is_empty() %}
+  <div class="lib-add-head">
+    <h2>Add a plugin or theme</h2>
+    <a href="#" class="wz-link" data-lib-close>Cancel</a>
   </div>
   {% endif %}
-</div>
+  <form method="post" action="/profiles/wp-assets/upload?_csrf={{ csrf_upload }}"
+        enctype="multipart/form-data" class="lib-add-body">
+    <div class="lib-drop">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+      {% if assets.is_empty() %}<strong>Nothing in your library yet</strong>{% endif %}
+      <label for="upload_file">Choose a plugin or theme .zip from your computer. Up to 50 MB.</label>
+      <input id="upload_file" type="file" name="file" accept=".zip,application/zip" required>
+    </div>
+    <fieldset class="wz-q lib-kind">
+      <legend>What is it?</legend>
+      <div class="pick-grid">
+        <label class="pick">
+          <input type="radio" name="kind" value="plugin" id="upload_kind" checked>
+          <span class="pick-body"><strong>A plugin</strong><span>Installed under the website's plugins</span></span>
+        </label>
+        <label class="pick">
+          <input type="radio" name="kind" value="theme">
+          <span class="pick-body"><strong>A theme</strong><span>Installed under the website's themes</span></span>
+        </label>
+      </div>
+    </fieldset>
+    <div class="lib-foot">
+      <span>Up to 50 MB. The same file uploaded twice is kept only once.</span>
+      <button class="btn primary" type="submit">Add to the library</button>
+    </div>
+  </form>
+</section>
+{% if !assets.is_empty() %}
+<script>
+(function () {
+  var box = document.getElementById('upload');
+  if (location.hash !== '#upload') box.hidden = true;
+  document.querySelectorAll('[data-lib-open]').forEach(function (b) {
+    b.addEventListener('click', function (e) { e.preventDefault(); box.hidden = false; box.querySelector('input[type=file]').focus(); });
+  });
+  box.querySelector('[data-lib-close]').addEventListener('click', function (e) { e.preventDefault(); box.hidden = true; box.querySelector('form').reset(); });
+})();
+</script>
+{% endif %}
 
-<div class="card muted" style="margin-top:1rem">
-  <h2 style="font-size:0.95rem;margin:0 0 0.6rem">How this works</h2>
-  <ul class="text-soft small" style="margin:0;padding-left:1.2rem;line-height:1.65">
-    <li>Upload a plugin or theme ZIP. Hyperion validates the ZIP's magic bytes, deduplicates by SHA-256, and stores the file under <code>/var/lib/hyperion/wp-assets/&lt;id&gt;/&lt;sanitized-filename&gt;</code>.</li>
-    <li>Open a hosting profile's edit page (<a href="/profiles">Profiles</a> → Edit) and add lines like <code>@asset:7!</code> to the <strong>Plugins</strong> or <strong>Themes</strong> field.</li>
-    <li>A trailing <code>!</code> on the line also activates the asset after install.</li>
-    <li>When the profile is applied to a WordPress-enabled hosting, the agent runs <code>wp plugin install &lt;path&gt; --force</code> (or <code>wp theme install</code>) as that hosting's system user. <code>--force</code> replaces an existing install, which is useful when you upload a newer ZIP under the same internal slug.</li>
-    <li>Profiles can mix uploaded assets with WordPress.org slugs (<code>akismet</code>, <code>yoast-seo</code>) in the same list.</li>
-  </ul>
+{% if assets.is_empty() %}
+<h2 class="site-h sec-h">How the library works</h2>
+<ol class="lib-how">
+  <li><strong>Upload it once</strong><span>The .zip you got when you bought the plugin or theme, or one you built.</span></li>
+  <li><strong>Install it anywhere</strong><span>On any website, from its WordPress tab. It is copied to every server by itself.</span></li>
+  <li><strong>Or let a plan do it</strong><span>A plan can install things from here on every new website.</span></li>
+</ol>
+<div class="wz-info lib-note">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+  <div>Free plugins from WordPress.org do not need to be here. A plan or a website can install those by name.</div>
 </div>
+{% else %}
+
+{% call asset_rows("Themes", themes) %}
+{% call asset_rows("Plugins", plugins) %}
+
+<p class="site-note lib-after">
+  Files are copied to every server, so installing works even when this one is busy. A plan lists an entry as <code>@asset:&lt;id&gt;</code> in its Plugins or Themes field; a <code>!</code> after it also switches it on.
+</p>
+<script>
+(function () {
+  document.querySelectorAll('[data-lib-replace]').forEach(function (b) {
+    var item = b.closest('.lib-item');
+    var panel = document.getElementById('replace-' + b.dataset.libReplace);
+    function show(on) {
+      panel.hidden = !on;
+      item.classList.toggle('is-open', on);
+      b.setAttribute('aria-expanded', on ? 'true' : 'false');
+      if (!on) panel.querySelector('form').reset();
+    }
+    b.addEventListener('click', function () {
+      var on = panel.hidden;
+      document.querySelectorAll('.lib-item.is-open [data-lib-replace]').forEach(function (o) { if (o !== b) o.click(); });
+      show(on);
+    });
+    panel.querySelector('[data-lib-cancel]').addEventListener('click', function () { show(false); });
+  });
+  document.querySelectorAll('[data-copy]').forEach(function (c) {
+    c.addEventListener('click', function () {
+      navigator.clipboard.writeText(c.dataset.copy).then(function () { c.classList.add('is-copied'); setTimeout(function () { c.classList.remove('is-copied'); }, 800); });
+    });
+  });
+})();
+</script>
+{% endif %}
 {% endblock %}

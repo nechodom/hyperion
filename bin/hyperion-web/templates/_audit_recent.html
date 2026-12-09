@@ -1,0 +1,24 @@
+{# The newest audit entries about one subject, swapped into a page that asked
+   for them (a website's Activity tab). One line each: what, who, when. The
+   full entry is one click away in the log. #}
+<div class="group act-feed" id="act-feed">
+  <div class="ghead">What changed <span class="ghead-note">the newest changes made to this website, by people and by Hyperion</span></div>
+  {% if rows.is_empty() %}
+  <div class="item"><p class="text-soft small" style="margin:0">Nothing has been recorded about this website yet.</p></div>
+  {% else %}
+  {% for r in rows %}
+  <div class="act-row">
+    <span class="act-when" title="{{ r.when_abs }}">{{ r.when_ago }}</span>
+    <span class="act-what">
+      <strong>{{ r.title }}</strong>{% if r.failed %} <span class="pill err">{{ r.result }}</span>{% endif %}
+      {% if !r.summary.is_empty() %}<span class="act-sub">{{ r.summary }}</span>{% endif %}
+    </span>
+    <span class="act-who">{{ r.actor }}</span>
+  </div>
+  {% endfor %}
+  <div class="item act-more">
+    <a href="{{ more_href }}">Everything that changed on this website</a>
+    {% if !missing.is_empty() %}<span class="text-soft small">No answer from {{ missing }}; its entries are not in this list.</span>{% endif %}
+  </div>
+  {% endif %}
+</div>

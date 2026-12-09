@@ -1,40 +1,41 @@
 {% extends "_setup_layout.html" %}
 {% block title %}Panel address{% endblock %}
-{% block heading %}Give the panel a proper address{% endblock %}
-{% block lead %}With a domain the panel gets a free Let's Encrypt certificate and the browser warning goes away.{% endblock %}
+{% block heading %}Give the panel its own address{% endblock %}
+{% block lead %}With a domain the panel gets a free certificate from Let's Encrypt and the browser warning goes away.{% endblock %}
 {% block pane %}
 {% if waiting %}
 <div id="domain-progress">{% include "_setup_domain_progress.html" %}</div>
 {% else %}
-<form method="post" action="/setup/domain" class="group">
+<form method="post" action="/setup/domain" class="wz setup-form">
   <input type="hidden" name="_csrf" value="{{ f.csrf }}">
-  <div class="item">
-    <div class="field">
-      <label for="domain">Panel domain</label>
-      <input id="domain" name="domain" type="text" class="mono" value="{{ domain }}"
-             placeholder="panel.example.com" autocapitalize="off" spellcheck="false" required maxlength="253">
-    </div>
-    {% if !addresses.is_empty() %}
-    <p class="text-soft small">First create a DNS <strong>A</strong> (or AAAA) record for it pointing to
-      {% for a in addresses %}<code>{{ a }}</code>{% if !loop.last %}, {% endif %}{% endfor %}.
-      The check below fails until that record is live.</p>
-    {% endif %}
-    {% if show_skip_dns %}
-    <label class="field-checkbox" for="skip_dns_check">
-      <input type="checkbox" id="skip_dns_check" name="skip_dns_check">
-      The record is correct — my resolver just hasn't caught up. Skip the DNS check.
-    </label>
-    {% endif %}
+  <div class="field">
+    <label for="domain">Address of the panel</label>
+    <input id="domain" name="domain" type="text" class="mono" value="{{ domain }}"
+           placeholder="panel.example.com" autocapitalize="off" spellcheck="false" required maxlength="253">
   </div>
-  <div class="item setup-actions">
-    <span class="text-soft small">Port 80 must be reachable from the internet for the certificate.</span>
-    <span class="setup-spacer"></span>
-    <button class="btn primary" type="submit">Check DNS and issue certificate</button>
+  {% if !addresses.is_empty() %}
+  <div class="wz-info">
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><line x1="12" y1="11" x2="12" y2="16"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+    <div>First, at your domain registrar, create an <strong>A</strong> (or AAAA) record for it pointing to
+      {% for a in addresses %}<code>{{ a }}</code>{% if !loop.last %}, {% endif %}{% endfor %}.
+      The check fails until that record is live.</div>
+  </div>
+  {% endif %}
+  {% if show_skip_dns %}
+  <label class="opt" for="skip_dns_check">
+    <input type="checkbox" id="skip_dns_check" name="skip_dns_check">
+    <span class="opt-body"><strong>The record is right; my resolver has not caught up yet</strong><span>Skips the check of where the domain points.</span></span>
+  </label>
+  {% endif %}
+  <p class="help">Port 80 must be reachable from the internet for the certificate.</p>
+  <div class="wz-actions">
+    <button class="btn" type="submit" form="setup-skip">Skip for now</button>
+    <span class="grow"></span>
+    <button class="btn primary" type="submit">Check and get a certificate</button>
   </div>
 </form>
-<form method="post" action="/setup/skip/domain" class="setup-skip">
+<form method="post" action="/setup/skip/domain" id="setup-skip" hidden>
   <input type="hidden" name="_csrf" value="{{ f.csrf }}">
-  <button class="btn ghost" type="submit">Skip for now — keep using the IP address</button>
 </form>
 {% endif %}
 {% endblock %}

@@ -13,11 +13,11 @@
    and a dropped connection does not stop it. #}
 <div class="card" style="margin-bottom:0.9rem">
   <div class="row" style="align-items:center;gap:0.6rem;margin-bottom:0.4rem;flex-wrap:wrap">
-    <h2 style="margin:0;font-size:0.95rem">
+    <h2 style="margin:0;font-size:14px">
       <svg class="h-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v6"/><path d="m8 6 4-4 4 4"/><rect x="3" y="10" width="18" height="11" rx="2"/><path d="M7 15h10"/></svg>
       Snapshots
       {% if !rows.is_empty() %}
-        <span class="pill ok" style="font-size:0.6rem;margin-left:0.4rem">{{ rows.len() }}</span>
+        <span class="pill ok" style="font-size:12px;margin-left:0.4rem">{{ rows.len() }}</span>
       {% endif %}
     </h2>
     {% if !repo_size.is_empty() %}
@@ -36,7 +36,7 @@
   <p class="text-soft small" style="margin:0 0 0.6rem;line-height:1.55">
     A snapshot is taken automatically before Hyperion applies this site's automatic updates, and
     whenever you click <em>Snapshot now</em>. It holds the files and the database, lives on this
-    site's node only, and restoring one <strong>replaces</strong> the site with it.
+    site's server only, and restoring one <strong>replaces</strong> the site with it.
     {% if !retention.is_empty() %}
     Snapshots are <strong>{{ retention }}</strong>{% if can_settings %}
     (<a href="/settings/backups#snapshot-retention">change</a>){% endif %}.
@@ -45,21 +45,21 @@
 
   {% if protection_mode == "snapshots" %}
   <p class="text-soft small" style="margin:0 0 0.6rem">
-    This node keeps <strong>snapshots only</strong>: scheduled archives are paused (except where a care
+    This server keeps <strong>snapshots only</strong>: scheduled archives are paused (except where a care
     package sells backups), so snapshots are this site's main way back.
   </p>
   {% endif %}
   {% if engine == "not_installed" %}
   <div class="flash warn" style="margin:0 0 0.6rem">
-    <div class="flash-body">The node that holds this site has no snapshot engine (<code>restic</code> is not installed), so no new snapshots can be taken there.</div>
+    <div class="flash-body">The server that holds this site has no snapshot engine (<code>restic</code> is not installed), so no new snapshots can be taken there.</div>
   </div>
   {% else if engine == "disabled" %}
   <div class="flash warn" style="margin:0 0 0.6rem">
-    <div class="flash-body">Snapshots are switched off on this site's node (<code>[snapshots] enabled = false</code> in its agent.toml).</div>
+    <div class="flash-body">Snapshots are switched off on this site's server (<code>[snapshots] enabled = false</code> in its agent.toml).</div>
   </div>
   {% else if engine == "mode_off" %}
   <div class="flash info" style="margin:0 0 0.6rem">
-    <div class="flash-body">This node keeps <strong>backup archives only</strong>, so no new snapshots are taken. Existing ones below can still be restored or deleted.{% if can_settings %} <a href="/settings/backups#protection-mode">Settings → Backups → What is kept</a>{% endif %}</div>
+    <div class="flash-body">This server keeps <strong>backup archives only</strong>, so no new snapshots are taken. Existing ones below can still be restored or deleted.{% if can_settings %} <a href="/settings/backups#protection-mode">Settings → Backups → What is kept</a>{% endif %}</div>
   </div>
   {% endif %}
 
@@ -73,12 +73,12 @@
   {% if let Some(d) = diff %}
   <div style="border:1px solid var(--border);border-radius:var(--radius-xs);padding:0.55rem 0.7rem;margin:0 0 0.7rem;background:var(--bg-2)">
     <div class="row" style="gap:0.6rem;align-items:baseline;flex-wrap:wrap">
-      <strong style="font-size:0.85rem">Changes {{ diff_of }}</strong>
+      <strong style="font-size:13px">Changes {{ diff_of }}</strong>
       <span class="text-soft small">{{ d.added }} added · {{ d.removed }} removed · {{ d.modified }} changed</span>
     </div>
     {% if !d.sample.is_empty() %}
     {#- A handful, not the list: a core update touches thousands of files. -#}
-    <pre style="margin:0.4rem 0 0;font-size:0.75rem;white-space:pre-wrap;word-break:break-all">{% for p in d.sample %}{{ p }}
+    <pre style="margin:0.4rem 0 0;font-size:13px;white-space:pre-wrap;word-break:break-all">{% for p in d.sample %}{{ p }}
 {% endfor %}</pre>
     {% endif %}
   </div>
@@ -98,7 +98,7 @@
       <tr>
         <td style="white-space:nowrap" title="{{ r.when_exact }} · snapshot {{ r.id }}">
           {{ r.when }}
-          {% if r.expiring %}<span class="pill warn" style="font-size:0.55rem;margin-left:0.3rem" title="Older than the retention rule allows — deleted at the next daily sweep">expiring</span>{% endif %}
+          {% if r.expiring %}<span class="pill warn" style="font-size:12px;margin-left:0.3rem" title="Older than the retention rule allows — deleted at the next daily sweep">expiring</span>{% endif %}
         </td>
         <td class="text-soft">{{ r.reason }}</td>
         <td class="text-soft">{% if r.has_db %}files + database{% else %}files only{% endif %}</td>
@@ -122,15 +122,15 @@
             {#- Both pre-ticked: a snapshot is one point in time and half of it
                 is a broken WordPress. Unticking is for the operator who knows
                 they only broke one half. -#}
-            <label class="text-soft" style="font-size:0.7rem;margin-right:0.3rem">
+            <label class="text-soft" style="font-size:12px;margin-right:0.3rem">
               <input type="checkbox" name="files" value="1" checked> files
             </label>
             {% if r.has_db %}
-            <label class="text-soft" style="font-size:0.7rem;margin-right:0.4rem">
+            <label class="text-soft" style="font-size:12px;margin-right:0.4rem">
               <input type="checkbox" name="database" value="1" checked> database
             </label>
             {% endif %}
-            <button class="btn ghost" type="submit" style="font-size:0.72rem;padding:0.15rem 0.45rem">Restore</button>
+            <button class="btn ghost" type="submit" style="font-size:13px;padding:0.15rem 0.45rem">Restore</button>
           </form>
           {% endif %}
           {% if !r.previous.is_empty() %}
@@ -139,7 +139,7 @@
             <input type="hidden" name="selector" value="{{ selector }}">
             <input type="hidden" name="from" value="{{ r.previous }}">
             <input type="hidden" name="to" value="{{ r.id }}">
-            <button class="btn ghost" type="submit" style="font-size:0.72rem;padding:0.15rem 0.45rem" title="Compared with the snapshot before it">What changed</button>
+            <button class="btn ghost" type="submit" style="font-size:13px;padding:0.15rem 0.45rem" title="Compared with the snapshot before it">What changed</button>
           </form>
           {% endif %}
           {% if can_manage %}
@@ -151,7 +151,7 @@
             <input type="hidden" name="_csrf" value="{{ csrf_snapshot_delete }}">
             <input type="hidden" name="selector" value="{{ selector }}">
             <input type="hidden" name="snapshot" value="{{ r.id }}">
-            <button class="btn ghost danger" type="submit" style="font-size:0.72rem;padding:0.15rem 0.45rem">Delete</button>
+            <button class="btn ghost danger" type="submit" style="font-size:13px;padding:0.15rem 0.45rem">Delete</button>
           </form>
           {% endif %}
         </td>
@@ -162,7 +162,7 @@
   </div>
   <div class="row" style="align-items:flex-start;gap:0.8rem;margin-top:0.6rem;flex-wrap:wrap">
     <p class="text-soft small grow" style="margin:0;line-height:1.5">
-      The files a restore replaces are moved aside on the node and kept; nothing deletes them for
+      The files a restore replaces are moved aside on the server and kept; nothing deletes them for
       you. Snapshots are the fast way back from a bad update, not a copy that survives losing the
       server — that is what the archives and their off-site copies are for.
     </p>

@@ -28,43 +28,47 @@
   </div>
 {% endif %}
 
-<div class="group">
-  <div class="ghead">Run one command on the source server</div>
-  {% if let Some(m) = minted %}
-  <div class="item" id="import-command">
-    <h3>Paste this on your {{ m.kind }} server, as root</h3>
-    <pre class="code-block import-oneliner"><code>{{ m.one_liner }}</code></pre>
-    <div class="item-actions" style="justify-content:flex-start;margin-top:0.6rem">
-      <button class="btn small" type="button" data-copy="{{ m.one_liner }}">Copy command</button>
-      <span class="text-soft small">Valid for 4 hours, extended automatically while an upload runs.</span>
+<div class="wz imp-body">
+  <form method="post" action="/import/wizard/mint" class="wz-q">
+    <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+    <h2>Which panel runs the old server?</h2>
+    <p class="wz-lead">No password or key is handed over: you run one command on the old server and it sends the websites here by itself.</p>
+    <div class="pick-grid" role="radiogroup" aria-label="Panel on the old server">
+      <label class="pick">
+        <input type="radio" name="source_kind" value="cloudpanel"{% if let Some(m) = minted %}{% if m.kind != "hestiacp" %} checked{% endif %}{% else %} checked{% endif %}>
+        <span class="pick-body"><strong>CloudPanel</strong><span>Websites, databases and schedules</span></span>
+      </label>
+      <label class="pick">
+        <input type="radio" name="source_kind" value="hestiacp"{% if let Some(m) = minted %}{% if m.kind == "hestiacp" %} checked{% endif %}{% endif %}>
+        <span class="pick-body"><strong>HestiaCP</strong><span>Websites, databases and schedules</span></span>
+      </label>
     </div>
-    <ol class="import-steps">
-      <li><strong>It scans the server</strong> and reports the sites it found here, under <em>Transfers</em>. Then it waits.</li>
-      <li><strong>Choose sites</strong> appears on the transfer. Tick the ones you want and click Import.</li>
-      <li><strong>The source exports just those</strong> and uploads them straight to this panel; the import then runs as a background job.</li>
+    <div class="wz-actions">
+      <button class="btn{% if minted.is_none() %} primary{% endif %}" type="submit">{% if minted.is_some() %}Make a new command{% else %}Make the command{% endif %}</button>
+    </div>
+  </form>
+
+  {% if let Some(m) = minted %}
+  <section class="wz-q" id="import-command">
+    <h2>Run this on the old server</h2>
+    <p class="wz-lead">It reads the websites and changes nothing on them; nothing on the old server is switched off.</p>
+    <div class="cmd-block">
+      <code>{{ m.one_liner }}</code>
+      <button class="btn small" type="button" data-copy="{{ m.one_liner }}">Copy command</button>
+    </div>
+    <p class="help">Log in to the old server over SSH as root and paste the line. It works for 4 hours, and longer while a transfer is running.</p>
+  </section>
+
+  <section class="wz-q">
+    <h2>What happens then</h2>
+    <ol class="num-list boxed">
+      <li><div>The old server looks at what it has and reports the websites it found under <em>Transfers</em> below. Then it waits.</div></li>
+      <li><div><strong>Choose sites</strong> appears on that line. Tick the websites you want; until then nothing is copied.</div></li>
+      <li><div>The old server sends just those, straight to this panel, and the import runs in the background. You can close the terminal; a broken connection carries on where it stopped.</div></li>
     </ol>
-    <p class="text-soft small" style="margin:0.75rem 0 0">The export runs detached on the source, so closing your SSH session does not cancel it, and a dropped upload resumes where it stopped. Under 3&nbsp;GB of site files your terminal also shows a live progress bar. Check on it any time with <code>sudo /var/lib/hyperion-export/status</code> on the source.</p>
-  </div>
+    <p class="help">Under 3&nbsp;GB of files the terminal also shows a progress bar. Check on it any time with <code>sudo /var/lib/hyperion-export/status</code> on the old server.</p>
+  </section>
   {% endif %}
-  <div class="item{% if minted.is_some() %} muted{% endif %}">
-    {% if minted.is_none() %}
-    <p class="text-soft small" style="margin:0 0 1rem">No SSH key handed over, no browser upload, nothing routed through your laptop: the source streams straight to this panel. Needs <code>sudo</code> on the source to read the panel database. Mail and DNS are reported, never imported.</p>
-    {% endif %}
-    <form method="post" action="/import/wizard/mint" class="import-mint">
-      <input type="hidden" name="_csrf" value="{{ csrf_token }}">
-      <div class="field" style="margin:0">
-        <label for="source_kind">Source panel</label>
-        <select id="source_kind" name="source_kind">
-          <option value="cloudpanel">CloudPanel</option>
-          <option value="hestiacp">HestiaCP</option>
-        </select>
-      </div>
-      <button class="btn {% if minted.is_none() %}primary{% endif %}" type="submit">
-        {% if minted.is_some() %}Generate another command{% else %}Generate command{% endif %}
-      </button>
-    </form>
-  </div>
-</div>
 
 {# Single source of truth = the /import/wizard/transfers fragment (transfers_html),
    which renders this group's head and rows, polled so the "Choose sites" button
@@ -77,6 +81,12 @@
      data-poll-visible data-poll-ms="3000">
   <div class="ghead">Transfers</div>
   <div class="item text-soft small">Loading…</div>
+</div>
+
+  <div class="wz-info">
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><line x1="12" y1="11" x2="12" y2="16"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+    <div>Mailboxes and DNS records are listed in the result but never brought in. Set them up with your mail and domain provider. The old website keeps running until you point the domain here.</div>
+  </div>
 </div>
 
 {% endblock %}

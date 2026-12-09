@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Service health · Hyperion{% endblock %}
+{% block title %}Services · Hyperion{% endblock %}
 {% macro svc_row(r) %}
 <div class="svc-row">
   <div class="svc-main">
@@ -61,8 +61,10 @@
 {% block main %}
 <div class="page-header">
   <div>
-    <h1>Service health <span class="text-soft" style="font-weight:400;font-size:0.7em">· {{ current_label }}</span></h1>
-    <div class="subtitle">systemd units Hyperion depends on, checked live.</div>
+    <h1>Services <span class="text-soft" style="font-weight:400;font-size:0.7em">· {{ current_label }}</span></h1>
+    <div class="subtitle">
+      A service is a program that runs all the time on a server. Websites need several of them. If one stops, Hyperion tries to start it again by itself; the ones it could not start are marked here. Checked live.
+    </div>
     {#- The page is long — services, then PHP, mail and the rootfs tools.
         Say what is further down instead of leaving it to be scrolled into. -#}
     <nav class="svc-jump small" aria-label="On this page">
@@ -77,7 +79,7 @@
 {% if !nodes.is_empty() %}
 {# Cluster: back to the overview, or hop straight to another node. #}
 <nav class="node-chips" aria-label="Nodes">
-  <a href="/services">← All nodes</a>
+  <a href="/services">← All servers</a>
   <a href="/services?node=local" {% if current_node.is_empty() %}class="on" aria-current="page"{% endif %}>master</a>
   {% for n in nodes %}
   <a href="/services?node={{ n.node_id }}" {% if current_node == n.node_id %}class="on" aria-current="page"{% endif %}>{{ n.label }}</a>
@@ -134,7 +136,7 @@
 
 {% if !view.not_installed.is_empty() %}
 <details class="group svc-fold">
-  <summary class="ghead">Not installed on this node ({{ view.not_installed.len() }})</summary>
+  <summary class="ghead">Not installed on this server ({{ view.not_installed.len() }})</summary>
   {% for r in view.not_installed %}{% call svc_row(r) %}{% endfor %}
 </details>
 {% endif %}

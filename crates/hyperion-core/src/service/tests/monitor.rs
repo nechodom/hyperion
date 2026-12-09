@@ -421,3 +421,129 @@ async fn monitor_tick_still_alerts_fast_on_a_server_error() {
     let kinds: Vec<String> = bells(&pool).await.into_iter().map(|b| b.0).collect();
     assert_eq!(kinds, [format!("monitor.down:{host}")]);
 }
+
+/// The Monitoring page's hour bars: the overview carries one entry per UTC
+/// hour a check ran in, for the last 24 hours, and nothing older.
+#[tokio::test]
+async fn the_overview_carries_the_last_24_hours_by_the_hour() {
+    use hyperion_types::{monitor_hour_strip, MonitorHourState};
+    let pool = open_memory().await.expect("open");
+    let s = svc(pool.clone(), package_mocks());
+    let h = hosting_for_packages(&s, "bars.cz").await;
+    // A check that has not run yet has no hours, which the page draws as
+    // "no data", never as "answered".
+    let before = s.monitor_overview().await.expect("overview");
+    assert!(before.iter().all(|i| i.hours.is_empty()), "{before:?}");
+    let now = now_secs();
+    let this_hour = now - now.rem_euclid(3600);
+    let put = |at: i64, ok: bool, ms: i64| {
+        let (pool, id) = (pool.clone(), h.id.clone());
+        async move {
+            hyperion_state::monitors::insert_sample(&pool, &id, at, ok, None, ms, None)
+                .await
+                .expect("sample");
+        }
+    };
+    // This hour: fine. Two hours ago: one miss. Five hours ago: slow.
+    put(this_hour, true, 300).await;
+    put(this_hour - 2 * 3600 + 10, true, 300).await;
+    put(this_hour - 2 * 3600 + 70, false, 0).await;
+    put(this_hour - 5 * 3600 + 10, true, 2400).await;
+    // Yesterday, before the strip starts: not in it.
+    put(this_hour - 24 * 3600 + 10, false, 0).await;
+
+    let items = s.monitor_overview().await.expect("overview");
+    let of = |id: &HostingId| {
+        items
+            .iter()
+            .find(|i| i.hosting_id == id.as_str())
+            .expect("listed")
+    };
+    let hours = &of(&h.id).hours;
+    assert_eq!(hours.len(), 3, "{hours:?}");
+    assert!(hours.windows(2).all(|w| w[0].hour_start < w[1].hour_start));
+    let strip = monitor_hour_strip(hours, now);
+    let states: Vec<MonitorHourState> = strip.iter().map(|x| x.state()).collect();
+    assert_eq!(states[23], MonitorHourState::Up);
+    assert_eq!(states[21], MonitorHourState::Down);
+    assert_eq!(states[18], MonitorHourState::Slow);
+    assert_eq!(
+        states
+            .iter()
+            .filter(|s| **s == MonitorHourState::NoData)
+            .count(),
+        21
+    );
+}
+
+/// The e-mail about an outage is headed by the same plain sentence as the
+/// notification, and keeps the technical detail in its body. Rows written
+/// before this keep whatever title they were stored with: nothing rewrites
+/// the table.
+#[tokio::test]
+async fn the_outage_email_and_the_bell_share_one_plain_title() {
+    use hyperion_state::web_users::WebRole;
+    let pool = open_memory().await.expect("open");
+    let s = svc(pool.clone(), package_mocks())
+        .with_email(Some(refusing_relay()), Some("ops@example.cz".into()));
+    seed_web_user(&s, "boss", WebRole::Admin).await;
+    let h = hosting_for_packages(&s, "plain.cz").await;
+    sqlx::query("UPDATE hostings SET monitor_alert_email = 'owner@example.cz' WHERE id = ?")
+        .bind(h.id.as_str())
+        .execute(&pool)
+        .await
+        .expect("address");
+    // A row from an older version, with its old title.
+    sqlx::query(
+        "INSERT INTO notifications (user_id, severity, title, body, href, kind, created_at) \
+         SELECT id, 'error', 'Site is down', 'old', '/', 'monitor.down:old.cz', 1 FROM web_users",
+    )
+    .execute(&pool)
+    .await
+    .expect("old row");
+    let cfg = hyperion_state::monitors::get(&pool, &h.id)
+        .await
+        .expect("get")
+        .expect("config");
+    let sample = HttpProbeResult {
+        success: false,
+        http_status: Some(502),
+        response_ms: 41,
+        error_message: Some("HTTP 502".into()),
+        hard_failure: true,
+    };
+    s.dispatch_monitor_alert(&cfg, &sample, false).await;
+    s.dispatch_monitor_alert(&cfg, &sample, true).await;
+
+    let subjects: Vec<(String, String)> =
+        sqlx::query_as("SELECT subject, body_preview FROM email_log ORDER BY id")
+            .fetch_all(&pool)
+            .await
+            .expect("mail");
+    assert_eq!(subjects.len(), 2, "{subjects:?}");
+    assert_eq!(
+        subjects[0].0,
+        "[Hyperion] The website stopped answering: plain.cz"
+    );
+    assert_eq!(
+        subjects[1].0,
+        "[Hyperion] The website is answering again: plain.cz"
+    );
+    assert!(subjects[0].1.contains("HTTP 502"), "{}", subjects[0].1);
+
+    let bell: Vec<(String, String)> =
+        sqlx::query_as("SELECT title, body FROM notifications ORDER BY id")
+            .fetch_all(&pool)
+            .await
+            .expect("bell");
+    let titles: Vec<&str> = bell.iter().map(|(t, _)| t.as_str()).collect();
+    assert_eq!(
+        titles,
+        [
+            "Site is down",
+            "The website stopped answering",
+            "The website is answering again"
+        ]
+    );
+    assert!(bell[1].1.contains("plain.cz") && bell[1].1.contains("HTTP 502"));
+}

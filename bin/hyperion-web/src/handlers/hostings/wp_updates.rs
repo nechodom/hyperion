@@ -177,7 +177,7 @@ pub async fn post_wp_auto_update(
         ),
         Ok(RpcResponse::Error(e)) => (
             "flash_error",
-            format!("Automatic updates were not changed — the owning node refused it: {e}"),
+            format!("Automatic updates were not changed — the server it lives on refused it: {e}"),
         ),
         Ok(_) => (
             "flash_error",
@@ -186,7 +186,7 @@ pub async fn post_wp_auto_update(
         Err(e) => (
             "flash_error",
             format!(
-                "Automatic updates were not changed — the owning node could not be reached: {e}"
+                "Automatic updates were not changed — the server it lives on could not be reached: {e}"
             ),
         ),
     };
@@ -279,7 +279,7 @@ pub(crate) async fn run_wp_core_update_job(
         Ok(RpcResponse::Error(e)) => reporter.finish(false, Some(e.to_string())).await,
         Ok(_) => {
             reporter
-                .finish(false, Some("unexpected response from the node".into()))
+                .finish(false, Some("unexpected response from the server".into()))
                 .await
         }
         Err(e) => reporter.finish(false, Some(e.to_string())).await,

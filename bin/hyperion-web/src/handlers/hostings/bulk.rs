@@ -92,7 +92,7 @@ pub async fn post_bulk(
     // no signal. Tell the operator to narrow the filter and retry.
     if selected.len() > MAX_BULK_SELECTION {
         let msg = format!(
-            "Too many hostings selected at once ({}). This can act on at most {} in one go — \
+            "Too many websites selected at once ({}). This can act on at most {} in one go — \
              narrow the list with the search or state filter and run it in smaller batches. \
              Nothing was changed.",
             selected.len(),
@@ -137,7 +137,7 @@ pub async fn post_bulk(
     let actor_label = ctx.username.clone();
     let action = form.action.clone();
     let asset_id = form.asset_id_parsed();
-    let label = format!("{} × {} hosting(s)", action, selected.len());
+    let label = format!("{} × {} website(s)", action, selected.len());
     let job_state = state.clone();
 
     let job_id = crate::handlers::jobs::spawn_job(
@@ -252,7 +252,7 @@ pub(super) async fn run_bulk_job(
         }
     }
 
-    let noun = if ok == 1 { "hosting" } else { "hostings" };
+    let noun = if ok == 1 { "website" } else { "websites" };
     if errs.is_empty() {
         reporter
             .step(&format!("{action}: {ok} {noun} ok"), 100, "")

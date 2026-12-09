@@ -27,14 +27,14 @@
   <div class="setting-list">
     <div class="setting-row">
       <div class="s-label">Automatic bans
-        {% if autoban_enabled && fail2ban_enabled %}<span class="pill ok" style="font-size:0.6rem;margin-left:0.3rem">on</span>
-        {% else %}<span class="pill warn" style="font-size:0.6rem;margin-left:0.3rem">off</span>{% endif %}
+        {% if autoban_enabled && fail2ban_enabled %}<span class="pill ok" style="font-size:12px;margin-left:0.3rem">on</span>
+        {% else %}<span class="pill warn" style="font-size:12px;margin-left:0.3rem">off</span>{% endif %}
       </div>
       <p class="s-help">
         {% if !fail2ban_enabled %}
-          Automatic banning is switched off for this whole node (<a href="/settings/bans#bruteforce-scanner">Settings → Brute-force &amp; GeoIP</a>). Refusals are still recorded.
+          Automatic banning is switched off for this whole server (<a href="/settings/bans#bruteforce-scanner">Settings → Wrong passwords and countries</a>). Refusals are still recorded.
         {% else if autoban_enabled %}
-          An address refused {{ threshold }} times within {{ window_min }} min is banned at the firewall — on the whole node, SSH included.
+          An address refused {{ threshold }} times within {{ window_min }} min is banned at the firewall — on the whole server, SSH included.
           Only rules no honest visitor or crawler trips over and over count: {{ ban_rules }}. Everything else is refused but never leads to a ban —
           and so is a request another site's page made a visitor's browser send. This server's own and the cluster's addresses are never banned.
         {% else %}
@@ -68,7 +68,7 @@
     <tbody>
       {% for t in totals %}
       <tr>
-        <td>{{ t.label }} <span class="text-soft mono" style="font-size:0.72rem">{{ t.rule }}</span></td>
+        <td>{{ t.label }} <span class="text-soft mono" style="font-size:13px">{{ t.rule }}</span></td>
         <td style="text-align:right;font-variant-numeric:tabular-nums">{{ t.day }}</td>
         <td style="text-align:right;font-variant-numeric:tabular-nums">{{ t.week }}</td>
       </tr>
@@ -86,9 +86,9 @@
       {% for h in hits %}
       <tr{% if loop.index > 8 %} class="waf-extra"{% endif %}>
         <td style="white-space:nowrap">{{ h.ago }}</td>
-        <td class="mono" style="font-size:0.78rem">{{ h.ip }}</td>
-        <td>{{ h.label }}{% if !h.detail.is_empty() %}<div class="text-soft mono" style="font-size:0.72rem">{{ h.detail }}</div>{% endif %}</td>
-        <td class="mono" style="font-size:0.78rem;word-break:break-all">{{ h.request }}{% if !h.ua.is_empty() %}<div class="text-soft" style="font-family:inherit">{{ h.ua }}</div>{% endif %}</td>
+        <td class="mono" style="font-size:13px">{{ h.ip }}</td>
+        <td>{{ h.label }}{% if !h.detail.is_empty() %}<div class="text-soft mono" style="font-size:13px">{{ h.detail }}</div>{% endif %}</td>
+        <td class="mono" style="font-size:13px;word-break:break-all">{{ h.request }}{% if !h.ua.is_empty() %}<div class="text-soft" style="font-family:inherit">{{ h.ua }}</div>{% endif %}</td>
         {% if can_edit %}
         <td style="white-space:nowrap">
           {% if !h.crs_rules.is_empty() %}

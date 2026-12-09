@@ -333,7 +333,7 @@ async fn ask_every_node(state: &SharedState) -> Vec<NodeAnswer> {
     let req = Request::BackupOrphanCensus {};
     let mut answers = vec![NodeAnswer {
         node: None,
-        label: "master (this server)".to_string(),
+        label: "main server".to_string(),
         census: census_of(
             crate::dispatcher::dispatch_to_node(state, None, req.clone())
                 .await
@@ -345,7 +345,7 @@ async fn ask_every_node(state: &SharedState) -> Vec<NodeAnswer> {
         Err(e) => {
             answers.push(NodeAnswer {
                 node: None,
-                label: "enrolled nodes".to_string(),
+                label: "enrolled servers".to_string(),
                 census: Err(format!("the list could not be read: {e}")),
             });
             return answers;
@@ -380,7 +380,7 @@ async fn run_search(
     reporter: &crate::handlers::jobs::JobReporter,
 ) -> Result<String, String> {
     reporter
-        .step("Asking every node which sites it has…", 5, "")
+        .step("Asking every server which sites it has…", 5, "")
         .await;
     let census = match merge_census(ask_every_node(state).await) {
         Ok(c) => c,
@@ -464,7 +464,7 @@ async fn run_search(
 
 fn refusal_words(refused: &[String]) -> String {
     format!(
-        "Nothing is called leftover, because a node that did not answer could be hosting any \
+        "Nothing is called leftover, because a server that did not answer could be website any \
          of these sites: {}",
         refused.join("; ")
     )
@@ -639,7 +639,7 @@ async fn run_delete(
     actor_label: &str,
 ) -> (bool, Option<String>) {
     reporter
-        .step("Asking every node again which sites it has…", 5, "")
+        .step("Asking every server again which sites it has…", 5, "")
         .await;
     let census = match merge_census(ask_every_node(state).await) {
         Ok(c) => c,
@@ -654,7 +654,7 @@ async fn run_delete(
         return (
             false,
             Some(format!(
-                "Nothing was deleted: no node pushes to {key} any more."
+                "Nothing was deleted: no server pushes to {key} any more."
             )),
         );
     };
@@ -827,7 +827,7 @@ mod tests {
                     node: Some("web-4".into())
                 },
             ],
-            "a shared target is listed once, through the first node that has it"
+            "a shared target is listed once, through the first server that has it"
         );
     }
 

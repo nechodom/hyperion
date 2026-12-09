@@ -162,7 +162,7 @@ fn target_saved_message(name: &str, enabled: bool, has_nodes: bool) -> String {
     if !enabled {
         msg.push_str(" — it is switched off, so nothing is sent to it");
     } else if has_nodes {
-        msg.push_str("; the other nodes get it within a minute");
+        msg.push_str("; the other servers get it within a minute");
     }
     msg.push('.');
     msg
@@ -300,9 +300,9 @@ mod tests {
             target_saved_message("wasabi", true, false),
             "S3 target \u{201c}wasabi\u{201d} saved."
         );
-        assert!(target_saved_message("w", true, true).contains("other nodes"));
+        assert!(target_saved_message("w", true, true).contains("other servers"));
         let off = target_saved_message("w", false, true);
         assert!(off.contains("switched off"), "{off}");
-        assert!(!off.contains("other nodes"), "{off}");
+        assert!(!off.contains("other servers"), "{off}");
     }
 }

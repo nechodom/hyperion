@@ -6,28 +6,23 @@
   <div>
     <h1>Firewall</h1>
     <div class="subtitle">
-      Per node: whether it filters at all, what is open and to whom, the
-      port presets applied, and who is banned.<span data-require-caps="settings_manage"> Brute-force thresholds are in
-      <a href="/settings/bans#bruteforce-scanner">Settings → Brute-force &amp; GeoIP</a>.</span>
+      A server has numbered doors called ports. The firewall keeps all of them shut except the ones listed here. For each server: whether the firewall is on, which doors are open and to whom, and who is banned.<span data-require-caps="settings_manage"> How many wrong passwords lead to a ban is in
+      <a href="/settings/bans#bruteforce-scanner">Settings → Wrong passwords and countries</a>.</span>
     </div>
   </div>
 </div>
 
-<div class="kpi-grid" style="margin-bottom:var(--group-gap)">
-  <div class="kpi-card">
-    <div class="kpi-label">Nodes reachable</div>
-    <div class="kpi-value">{{ summary.nodes_reachable }}<span class="text-soft" style="font-size:0.55em"> / {{ summary.nodes_total }}</span></div>
-  </div>
-  <div class="kpi-card">
-    <div class="kpi-label">Filtering (default-drop)</div>
-    <div class="kpi-value">{{ summary.nodes_filtering }}<span class="text-soft" style="font-size:0.55em"> / {{ summary.nodes_total }}</span></div>
-    {% if summary.nodes_filtering < summary.nodes_total %}<div class="kpi-foot text-soft">The rest accept everything</div>{% endif %}
-  </div>
-  <div class="kpi-card">
-    <div class="kpi-label">IPs banned</div>
-    <div class="kpi-value">{{ summary.ban_total }}</div>
-    <div class="kpi-foot text-soft">{{ summary.ban_auto }} auto · {{ summary.ban_manual }} manual · <a href="/protection#bans">All bans →</a></div>
-  </div>
+<div class="svc-verdict {% if summary.nodes_reachable < summary.nodes_total %}warn{% else if summary.nodes_filtering < summary.nodes_total %}warn{% else %}ok{% endif %}">
+  <span class="dot"></span>
+  <span>
+    {% if summary.nodes_total == 0 %}No server to show.
+    {% else if summary.nodes_filtering == summary.nodes_total && summary.nodes_total == 1 %}The firewall is on.
+    {% else if summary.nodes_filtering == summary.nodes_total %}The firewall is on for all {{ summary.nodes_total }} servers.
+    {% else if summary.nodes_reachable < summary.nodes_total && summary.nodes_filtering == summary.nodes_reachable %}{{ summary.nodes_total - summary.nodes_reachable }} of {{ summary.nodes_total }} servers did not answer, so their firewall is unknown.
+    {% else if summary.nodes_filtering == 0 %}No server has its firewall on. Every port answers.
+    {% else %}{{ summary.nodes_total - summary.nodes_filtering }} of {{ summary.nodes_total }} servers do not have the firewall on.{% endif %}
+  </span>
+  <span class="svc-counts small">{{ summary.nodes_filtering }} of {{ summary.nodes_total }} keep every port shut except the ones listed · {{ summary.ban_total }} address{% if summary.ban_total != 1 %}es{% endif %} banned ({{ summary.ban_auto }} by Hyperion, {{ summary.ban_manual }} by hand) · <a href="/protection#bans">all bans</a></span>
 </div>
 
 {% for n in nodes %}
@@ -38,15 +33,15 @@
     {% if n.node_id != n.label %}<code class="fw-nodeid">{{ n.node_id }}</code>{% endif %}
     <span class="grow"></span>
     {% if n.unreachable %}
-      <span class="pill err">unreachable</span>
+      <span class="pill err">Did not answer</span>
     {% else %}
-      {% if n.drained %}<span class="pill warn" title="Drained — intentionally quiet, not offline">drained</span>{% endif %}
+      {% if n.drained %}<span class="pill warn" title="Kept quiet on purpose, not offline">Takes no new websites</span>{% endif %}
       {% if n.armed_seconds_left.is_some() %}
-        <span class="pill err">drop · unconfirmed</span>
+        <span class="pill err">On, waiting for you to confirm</span>
       {% else if n.policy == "drop" %}
-        <span class="pill ok">filtering</span>
+        <span class="pill ok">On</span>
       {% else if n.policy == "accept" || n.policy.is_empty() && n.view.backend == "nft" %}
-        <span class="pill warn">accepts everything</span>
+        <span class="pill warn">Off: every port answers</span>
       {% else %}
         <span class="pill muted">{{ n.view.backend }}</span>
       {% endif %}
@@ -56,12 +51,43 @@
   {% if n.unreachable %}
   <div class="item">
     <p class="text-soft small" style="margin:0">
-      Could not reach this node's agent. The rest of the cluster is still
-      shown — reload to retry, or check its last heartbeat on
-      <a href="/install">Install</a>.
+      This server did not answer. The others are still shown. Reload to try
+      again, or see when it was last heard from on <a href="/install">Servers</a>.
     </p>
   </div>
   {% else %}
+
+  {#- 2. What is open. -#}
+  <div class="item">
+    <h3>Open ports
+      <span class="text-soft small" style="font-weight:400">· {{ n.open_to_world() }} open to anyone{% if n.view.ports.len() > n.open_to_world() %}, {{ n.view.ports.len() - n.open_to_world() }} restricted{% endif %}</span>
+    </h3>
+    {% if n.view.ports.is_empty() %}
+      <p class="text-soft small" style="margin:0">
+        {% if n.view.raw.is_empty() %}There are no rules at all, so every port answers.
+        {% else %}Hyperion did not recognise an open port in the rules. Unusual
+        rules are not read; the rules as the system holds them are below.{% endif %}
+      </p>
+    {% else %}
+      <div class="table-wrap fw-table">
+        <table>
+          <thead>
+            <tr><th>Port</th><th>What it is for</th><th>Who can reach it</th><th>Opened by</th></tr>
+          </thead>
+          <tbody>
+            {% for p in n.view.ports %}
+            <tr>
+              <td><code class="fw-port">{{ p.port }}{% if p.port_end > 0 %}–{{ p.port_end }}{% endif %}</code> <span class="text-soft small">{{ p.proto }}</span></td>
+              <td>{% if p.label == "Unknown" %}<span class="text-soft">Not known</span>{% else %}{{ p.label }}{% endif %}</td>
+              <td>{% if p.source_restricted %}Only some addresses{% else %}Everyone{% endif %}</td>
+              <td>{% if p.opened_by_hyperion %}Hyperion{% else %}Someone else{% endif %}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% endif %}
+  </div>
 
   {#- 1. Is it filtering? Everything else on the panel depends on this: with
       `policy accept` hyperion's accept rules change nothing at all — nft
@@ -72,24 +98,24 @@
       <div class="flash error" style="margin:0">
         <svg class="flash-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
         <div class="flash-body">
-          <strong>Default-drop is on and unconfirmed.</strong>
+          <strong>The firewall is on and waits for you to confirm.</strong>
           Check from a NEW terminal that you can still reach
-          <code>{{ n.label }}</code> over SSH. Without confirmation it goes back
-          to accepting everything
-          {% if left.clone() > 0 %}in about {{ left }} s{% else %}at the next check{% endif %}
-          — so a mistake here cannot lock you out for good.
+          <code>{{ n.label }}</code> over SSH. If you do not confirm, it switches
+          itself off again
+          {% if left.clone() > 0 %}in about {{ left }} seconds{% else %}at the next check{% endif %},
+          so a mistake here cannot lock you out for good.
           <div class="fw-actions">
             <form method="post" action="/firewall/default-drop">
               <input type="hidden" name="_csrf" value="{{ csrf_token }}">
               <input type="hidden" name="target_node" value="{{ n.node_id }}">
               <input type="hidden" name="action" value="confirm">
-              <button class="btn small primary" type="submit">I am still connected — keep it</button>
+              <button class="btn small primary" type="submit">I am still connected, keep it on</button>
             </form>
             <form method="post" action="/firewall/default-drop">
               <input type="hidden" name="_csrf" value="{{ csrf_token }}">
               <input type="hidden" name="target_node" value="{{ n.node_id }}">
               <input type="hidden" name="action" value="disable">
-              <button class="btn small" type="submit">Revert now</button>
+              <button class="btn small" type="submit">Switch it off now</button>
             </form>
           </div>
         </div>
@@ -97,16 +123,16 @@
     {% else if n.policy == "drop" %}
       <div class="fw-policy">
         <div class="fw-policy-text">
-          <h3>Default-drop is on</h3>
+          <h3>The firewall is on</h3>
           <p class="text-soft small" style="margin:0">
-            Anything not allowed below is dropped. SSH, the panel's own ports,
-            loopback, ICMP and established connections are always kept.
+            Every port that is not listed above is shut. SSH, the ports this panel
+            needs and connections that are already open are always kept.
           </p>
         </div>
         <form method="post" action="/firewall/default-drop"
-              data-confirm-title="Stop filtering on {{ n.label }}"
-              data-confirm-body="The chain goes back to accepting everything: every listening port on this machine becomes reachable again. Presets and bans stay. Continue?"
-              data-confirm-confirm-label="Accept everything">
+              data-confirm-title="Switch the firewall off on {{ n.label }}"
+              data-confirm-body="Every port a program listens on becomes reachable again on this server. The sets of ports and the banned addresses stay as they are."
+              data-confirm-confirm-label="Switch it off">
           <input type="hidden" name="_csrf" value="{{ csrf_token }}">
           <input type="hidden" name="target_node" value="{{ n.node_id }}">
           <input type="hidden" name="action" value="disable">
@@ -116,32 +142,31 @@
     {% else if n.view.backend == "nft" %}
       <div class="fw-policy">
         <div class="fw-policy-text">
-          <h3>Not filtering — every listening port is reachable</h3>
+          <h3>The firewall is off: every port a program listens on answers</h3>
           <p class="text-soft small" style="margin:0">
-            Hyperion's chain accepts everything, so the presets below change
-            nothing until default-drop is on. Switching keeps SSH (every port
-            sshd listens on), the panel, web and FTP open, and reverts by
-            itself unless you confirm within 5 minutes.
+            The sets of ports below change nothing until the firewall is on.
+            Turning it on keeps SSH, this panel, websites and FTP open, and it
+            switches itself off again unless you confirm within 5 minutes.
           </p>
         </div>
         <form method="post" action="/firewall/default-drop"
-              data-confirm-title="Switch {{ n.label }} to default-drop"
+              data-confirm-title="Turn the firewall on for {{ n.label }}"
               data-confirm-variant="danger"
               data-confirm-body="The chain stops accepting anything that is not explicitly allowed. Loopback, ICMP, established connections, every port sshd listens on and the panel's own ports are allowed first and verified before the switch — but if something is still wrong you lose SSH to this machine. You then have 5 minutes to confirm from a NEW terminal; without that it reverts on its own. Continue?"
-              data-confirm-confirm-label="Switch to default-drop">
+              data-confirm-confirm-label="Turn it on">
           <input type="hidden" name="_csrf" value="{{ csrf_token }}">
           <input type="hidden" name="target_node" value="{{ n.node_id }}">
           <input type="hidden" name="action" value="enable">
-          <button class="btn small primary" type="submit">Switch to default-drop</button>
+          <button class="btn small primary" type="submit">Turn the firewall on</button>
         </form>
       </div>
     {% else %}
-      <h3>Firewall state unknown</h3>
+      <h3>Hyperion cannot tell whether the firewall is on</h3>
       <p class="text-soft small" style="margin:0">
-        {% if n.view.backend == "iptables" %}This node answered with legacy
-        iptables; Hyperion's presets and default-drop need nftables.
-        {% else %}Neither <code>nft</code> nor <code>iptables</code> returned a
-        ruleset.{% endif %}
+        {% if n.view.backend == "iptables" %}This server uses the older iptables.
+        Hyperion's sets of ports and its on switch need nftables.
+        {% else %}Neither <code>nft</code> nor <code>iptables</code> gave its
+        rules.{% endif %}
         {% if !n.view.error.is_empty() %}<br><code>{{ n.view.error }}</code>{% endif %}
       </p>
     {% endif %}
@@ -149,55 +174,23 @@
     {% if !n.other_chains.is_empty() %}
       <div class="fw-note">
         <strong>Another firewall also filters here.</strong>
-        A port must be allowed by every one of these, not just Hyperion's —
-        an accept in one cannot override a drop in another:
+        A port must be allowed by every one of these, not only by Hyperion.
+        Open in one cannot undo shut in another:
         {% for c in n.other_chains %}<code>{{ c }}</code>{% if !loop.last %}, {% endif %}{% endfor %}
       </div>
     {% endif %}
     {% if n.drained && !n.drain_reason.is_empty() %}
-      <p class="text-soft small" style="margin:0.6rem 0 0">Drain reason: {{ n.drain_reason }}</p>
-    {% endif %}
-  </div>
-
-  {#- 2. What is open. -#}
-  <div class="item">
-    <h3>Open ports
-      <span class="text-soft small" style="font-weight:400">· {{ n.open_to_world() }} open to anyone{% if n.view.ports.len() > n.open_to_world() %}, {{ n.view.ports.len() - n.open_to_world() }} restricted{% endif %}</span>
-    </h3>
-    {% if n.view.ports.is_empty() %}
-      <p class="text-soft small" style="margin:0">
-        {% if n.view.raw.is_empty() %}No ruleset at all — the kernel accepts every port.
-        {% else %}No accept rule with a port was recognised. Named sets or
-        uncommon matches are not parsed; the raw ruleset below is authoritative.{% endif %}
-      </p>
-    {% else %}
-      <div class="table-wrap fw-table">
-        <table>
-          <thead>
-            <tr><th>Port</th><th>Service</th><th>Reachable from</th><th>Added by</th></tr>
-          </thead>
-          <tbody>
-            {% for p in n.view.ports %}
-            <tr>
-              <td><code class="fw-port">{{ p.port }}{% if p.port_end > 0 %}–{{ p.port_end }}{% endif %}</code> <span class="text-soft small">{{ p.proto }}</span></td>
-              <td>{% if p.label == "Unknown" %}<span class="text-soft">—</span>{% else %}{{ p.label }}{% endif %}</td>
-              <td>{% if p.source_restricted %}<span class="tag">restricted</span>{% else %}<span class="text-soft small">anyone</span>{% endif %}</td>
-              <td>{% if p.opened_by_hyperion %}<span class="tag accent">hyperion</span>{% else %}<span class="text-soft small">other</span>{% endif %}</td>
-            </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
+      <p class="text-soft small" style="margin:0.6rem 0 0">Why it takes no new websites: {{ n.drain_reason }}</p>
     {% endif %}
   </div>
 
   {#- 3. Presets — apply or remove on THIS node. -#}
   {% if n.view.backend == "nft" %}
   <div class="item">
-    <h3>Presets</h3>
+    <h3>Usual sets of ports</h3>
     <p class="text-soft small" style="margin:0 0 0.6rem">
-      Rules go into Hyperion's own <code>inet hyperion</code> table, so other
-      rules stay untouched, and are re-applied after a reboot.
+      Opening a set adds its ports to Hyperion's own rules, so rules made by
+      someone else stay untouched. They are put back after a restart of the server.
     </p>
     <ul class="fw-presets">
       {% for pr in n.presets %}
@@ -207,26 +200,26 @@
           <span class="text-soft small">{{ pr.ports_summary }}</span>
         </div>
         {% if pr.applied %}
-          <span class="pill ok">applied</span>
+          <span class="pill ok">Open</span>
           <form method="post" action="/firewall/apply"
-                data-confirm-title="Remove {{ pr.name }} on {{ n.label }}"
+                data-confirm-title="Close {{ pr.name }} on {{ n.label }}"
                 {% if n.policy == "drop" %}data-confirm-variant="danger"{% endif %}
                 data-confirm-body="Deletes this preset's rules ({{ pr.ports_summary }}).{% if n.policy == "drop" %} The node drops by default, so these ports close unless another rule allows them.{% endif %} Continue?"
-                data-confirm-confirm-label="Remove">
+                data-confirm-confirm-label="Close">
             <input type="hidden" name="_csrf" value="{{ csrf_token }}">
             <input type="hidden" name="template_id" value="{{ pr.id }}">
             <input type="hidden" name="target_node" value="{{ n.node_id }}">
             <input type="hidden" name="action" value="remove">
-            <button class="btn small" type="submit">Remove</button>
+            <button class="btn small" type="submit">Close</button>
           </form>
         {% else %}
-          <span class="pill muted">off</span>
+          <span class="pill muted">Closed</span>
           <form method="post" action="/firewall/apply">
             <input type="hidden" name="_csrf" value="{{ csrf_token }}">
             <input type="hidden" name="template_id" value="{{ pr.id }}">
             <input type="hidden" name="target_node" value="{{ n.node_id }}">
             <input type="hidden" name="action" value="apply">
-            <button class="btn small" type="submit">Apply</button>
+            <button class="btn small" type="submit">Open</button>
           </form>
         {% endif %}
       </li>
@@ -235,9 +228,9 @@
       <li>
         <div class="fw-preset-main">
           <strong>Port {{ c.label }}</strong>
-          <span class="text-soft small">opened here</span>
+          <span class="text-soft small">Opened here by hand</span>
         </div>
-        <span class="pill ok">applied</span>
+        <span class="pill ok">Open</span>
         <form method="post" action="/firewall/apply"
               data-confirm-title="Close port {{ c.label }} on {{ n.label }}"
               data-confirm-body="Deletes this rule.{% if n.policy == "drop" %} The node drops by default, so the port closes unless another rule allows it.{% endif %} Continue?"
@@ -246,7 +239,7 @@
           <input type="hidden" name="template_id" value="{{ c.id }}">
           <input type="hidden" name="target_node" value="{{ n.node_id }}">
           <input type="hidden" name="action" value="remove">
-          <button class="btn small" type="submit">Remove</button>
+          <button class="btn small" type="submit">Close</button>
         </form>
       </li>
       {% endfor %}
@@ -267,10 +260,10 @@
         </select>
       </div>
       <div class="field" style="margin:0">
-        <label for="fw-src-{{ n.node_id }}">Only from <span class="text-soft">(optional IP or CIDR)</span></label>
-        <input id="fw-src-{{ n.node_id }}" name="source" type="text" placeholder="anyone" pattern="[0-9a-fA-F:.]+(/[0-9]{1,3})?" style="margin:0">
+        <label for="fw-src-{{ n.node_id }}">Only from <span class="text-soft">(an address or a range, may stay empty)</span></label>
+        <input id="fw-src-{{ n.node_id }}" name="source" type="text" placeholder="Everyone" pattern="[0-9a-fA-F:.]+(/[0-9]{1,3})?" style="margin:0">
       </div>
-      <button type="submit" class="btn">Open port</button>
+      <button type="submit" class="btn">Open the port</button>
     </form>
   </div>
   {% endif %}
@@ -278,19 +271,19 @@
   {#- 4. Bans. -#}
   <div class="item muted">
     <div class="fw-bans">
-      <span><strong>{{ n.ban_total }}</strong> banned
-        <span class="text-soft small">({{ n.ban_v4 }} IPv4 · {{ n.ban_v6 }} IPv6 · {{ n.ban_auto }} auto / {{ n.ban_manual }} manual)</span></span>
+      <span><strong>{{ n.ban_total }}</strong> address{% if n.ban_total != 1 %}es{% endif %} banned
+        <span class="text-soft small">({{ n.ban_auto }} by Hyperion, {{ n.ban_manual }} by hand)</span></span>
       {% if !n.recent_bans.is_empty() %}
-        <span class="text-soft small">newest:
+        <span class="text-soft small">Newest:
           {% for b in n.recent_bans %}<code title="{{ b.reason }} ({{ b.source }})">{{ b.ip }}</code>{% if !loop.last %} {% endif %}{% endfor %}</span>
       {% endif %}
-      <a class="small" href="/protection#bans" style="margin-left:auto">All bans →</a>
+      <a class="row-link" href="/protection#bans" style="margin-left:auto">All banned addresses</a>
     </div>
   </div>
 
   {% if !n.view.raw.is_empty() %}
   <details class="item">
-    <summary class="text-soft small">Raw ruleset ({{ n.view.raw.lines().count() }} lines)</summary>
+    <summary class="text-soft small">The rules as the system holds them ({{ n.view.raw.lines().count() }} lines)</summary>
     <pre class="fw-pre" style="max-height:32rem;margin-top:0.6rem">{{ n.view.raw }}</pre>
   </details>
   {% endif %}
@@ -301,9 +294,9 @@
 {# Copy-paste reference for operators who would rather run it over SSH, and
    the one preset that needs a value from them first. #}
 <section class="group">
-  <div class="ghead">Commands for SSH</div>
+  <div class="ghead">Commands for the terminal</div>
   <details class="item">
-    <summary><h3 style="margin:0">Preset commands</h3>
+    <summary><h3 style="margin:0">The usual sets as commands</h3>
       <span class="text-soft small">The same rules the buttons add, to paste over SSH. Prefer the buttons: a rule pasted by hand survives a reboot only once the agent has adopted it, at its next start.</span></summary>
     {% for t in templates %}
     <div class="fw-snippet">
@@ -316,15 +309,14 @@
 </section>
 
 <style>
-  .fw-node .ghead { text-transform: none; letter-spacing: 0; font-size: 0.9rem; color: var(--text); }
+  .fw-node .ghead { text-transform: none; letter-spacing: 0; font-size: 14px; color: var(--text); }
   .fw-node .ghead .h-icon { width: 16px; height: 16px; flex: none; color: var(--text-dim); }
-  .fw-node .ghead .fw-nodeid { font-size: 0.75rem; color: var(--text-soft); font-weight: 400; }
+  .fw-node .ghead .fw-nodeid { font-size: 13px; color: var(--text-soft); font-weight: 400; }
   .fw-policy { display: flex; gap: 1rem; align-items: center; justify-content: space-between; flex-wrap: wrap; }
   .fw-policy-text { flex: 1 1 22rem; min-width: 0; }
   .fw-actions { display: flex; gap: 0.4rem; flex-wrap: wrap; margin-top: 0.6rem; }
-  .fw-note { margin-top: 0.8rem; padding: 0.6rem 0.8rem; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-2); font-size: 0.85rem; line-height: 1.6; }
+  .fw-note { margin-top: 0.8rem; padding: 0.6rem 0.8rem; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-2); font-size: 13px; line-height: 1.6; }
   .fw-table { margin: 0.4rem 0 0; }
-  .fw-table th, .fw-table td { padding: 0.45rem 0.6rem; font-size: 0.86rem; }
   .fw-port { font-weight: 600; }
   .fw-presets { list-style: none; margin: 0; padding: 0; }
   .fw-presets li { display: flex; align-items: center; gap: 0.6rem; padding: 0.5rem 0; border-top: 1px solid var(--border); }
@@ -332,8 +324,8 @@
   .fw-presets form { display: inline; }
   .fw-presets .btn { min-width: 5rem; }
   .fw-preset-main { flex: 1; min-width: 0; display: flex; gap: 0.5rem; align-items: baseline; flex-wrap: wrap; }
-  .fw-bans { display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: baseline; font-size: 0.88rem; }
-  .fw-pre { background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0.6rem 0.75rem; overflow: auto; font-size: 0.78rem; line-height: 1.45; margin: 0; white-space: pre; }
+  .fw-bans { display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: baseline; font-size: 14px; }
+  .fw-pre { background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0.6rem 0.75rem; overflow: auto; font-size: 13px; line-height: 1.45; margin: 0; white-space: pre; }
   .fw-snippet { margin-top: 1rem; }
   .fw-gen { display: grid; grid-template-columns: 8rem 7rem minmax(10rem, 16rem) auto; gap: 0.6rem; align-items: end; justify-content: start; margin-top: 0.9rem; padding-top: 0.9rem; border-top: 1px solid var(--border); }
   details.item > summary h3 { display: inline-flex; }

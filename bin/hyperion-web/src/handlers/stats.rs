@@ -104,10 +104,10 @@ impl SiteRow {
     /// The tooltip on a CPU cell: the share read as cores.
     pub fn cpu_hint(&self, pct_x100: &i64) -> String {
         if self.cpu_cores <= 0 {
-            return "Share of everything this site's node can do".into();
+            return "Share of everything this site's server can do".into();
         }
         format!(
-            "About {} of this node's {} cores",
+            "About {} of this server's {} cores",
             fmt_cores(&(pct_x100 * self.cpu_cores / 100)),
             self.cpu_cores
         )
@@ -437,7 +437,7 @@ pub async fn get_stats(
     };
 
     let current_label = if is_cluster_view {
-        "cluster (all nodes)".to_string()
+        "cluster (all servers)".to_string()
     } else {
         label_for_node(&query.node, &all_nodes)
     };
@@ -1072,9 +1072,9 @@ pub fn build_verdict(nodes: &[NodeView]) -> Verdict {
     }
     if parts.is_empty() {
         let text = match nodes.len() {
-            0 => "No node has reported yet".to_string(),
+            0 => "No server has reported yet".to_string(),
             1 => "Healthy — nothing running hot".to_string(),
-            n => format!("All {n} nodes healthy — nothing running hot"),
+            n => format!("All {n} servers healthy — nothing running hot"),
         };
         return Verdict {
             tone: if nodes.is_empty() { "" } else { "ok" },
@@ -1122,7 +1122,7 @@ async fn aggregate_cluster_stats(
             for n in &mut c.nodes {
                 n.node_id = crate::dispatcher::LOCAL_NODE_SENTINEL.to_string();
                 if n.label.is_empty() {
-                    n.label = "master (this node)".to_string();
+                    n.label = "main server".to_string();
                 }
             }
             merge_cluster(&mut total, &c);
@@ -1234,7 +1234,7 @@ fn merge_cluster(dst: &mut ClusterStats, src: &ClusterStats) {
 
 fn label_for_node(current: &str, nodes: &[hyperion_types::NodeSummary]) -> String {
     if current.is_empty() || current == crate::dispatcher::LOCAL_NODE_SENTINEL {
-        return "master (this node)".to_string();
+        return "main server".to_string();
     }
     nodes
         .iter()
@@ -1721,6 +1721,44 @@ pub fn fmt_ago(ts: &i64) -> String {
 /// negative deltas to 0, so it renders every future date as "just now";
 /// this one shows the calendar date, with an "in Nd" hint when it's
 /// close. `due now` / `overdue` when the date has passed.
+/// One slice of a server's disk for the "Where the disk space goes" bar.
+pub struct DiskPart {
+    pub label: &'static str,
+    pub viz: &'static str,
+    pub bytes: i64,
+}
+
+/// A server's disk as website files, backups kept on it, everything else
+/// that is used (the system, databases, logs) and what is free. The agent
+/// reports the first two and the totals; the third is what remains.
+pub fn disk_split(n: &NodeStats) -> Vec<DiskPart> {
+    let used = n.total_disk_bytes.max(0);
+    let sites = n.hostings_disk_bytes.clamp(0, used);
+    let backups = n.backup_bytes.clamp(0, used - sites);
+    vec![
+        DiskPart {
+            label: "Website files",
+            viz: "viz-blue",
+            bytes: sites,
+        },
+        DiskPart {
+            label: "Backups kept here",
+            viz: "viz-magenta",
+            bytes: backups,
+        },
+        DiskPart {
+            label: "System, databases and logs",
+            viz: "viz-grey",
+            bytes: used - sites - backups,
+        },
+        DiskPart {
+            label: "Free",
+            viz: "viz-free",
+            bytes: (n.node_disk_total_bytes - used).max(0),
+        },
+    ]
+}
+
 pub fn fmt_future(ts: &i64) -> String {
     if *ts <= 0 {
         return "—".into();
@@ -1782,8 +1820,8 @@ pub fn fmt_action_label(s: &str) -> String {
 
 fn fmt_action_label_inner(s: &str) -> String {
     match s {
-        "hosting.create" => "Created hosting",
-        "hosting.delete" => "Deleted hosting",
+        "hosting.create" => "Created website",
+        "hosting.delete" => "Deleted website",
         "hosting.suspend" => "Suspended",
         "hosting.resume" => "Resumed",
         "hosting.set_vhost_options" => "Vhost options",
@@ -1800,6 +1838,7 @@ fn fmt_action_label_inner(s: &str) -> String {
         "wp.plugin.action" => "WordPress plugin",
         "wp.theme.action" => "WordPress theme",
         "wp.reset_password" => "WP password reset",
+        "wordpress.login_link" => "WordPress one-time login",
         "db.reset_password" => "DB password reset",
         "ftp.set_password" => "FTP password set",
         "ftp.disable" => "FTP disabled",
@@ -1823,9 +1862,9 @@ fn fmt_action_label_inner(s: &str) -> String {
         "web.user.create" => "User created",
         "web.user.set_role" => "User role changed",
         "web.user.2fa_disabled" => "2FA disabled",
-        "node.enroll" => "Node enrolled",
-        "node.revoke" => "Node revoked",
-        "hosting.migration.move" => "Hosting migrated",
+        "node.enroll" => "Server enrolled",
+        "node.revoke" => "Server revoked",
+        "hosting.migration.move" => "Website migrated",
         "hosting.rotate_wp_debug_log" => "debug.log rotated",
         "php.mem_auto.raise" => "PHP memory limit raised",
         "php.mem_auto.restore" => "PHP memory limit lowered",
@@ -1915,7 +1954,7 @@ mod tests {
             "System read-only rootfs auto-repaired"
         );
         // Hand-mapped ones keep their natural labels.
-        assert_eq!(fmt_action_label("hosting.create"), "Created hosting");
+        assert_eq!(fmt_action_label("hosting.create"), "Created website");
         // No input renders as its raw dotted form.
         assert_ne!(fmt_action_label("geoip.creds.set"), "geoip.creds.set");
     }
@@ -2051,7 +2090,7 @@ mod tests {
         u.bw_in_bytes = 300;
         u.bw_out_bytes = 700;
         u.has_samples = true;
-        push_site_rows(&mut out, vec![u], "master (this node)");
+        push_site_rows(&mut out, vec![u], "main server");
         assert_eq!(out[0].bw_bytes, 1_000);
         assert!(out[0].has_samples);
     }
@@ -2521,7 +2560,9 @@ pub async fn post_backup_untracked_delete(
         // An agent from before this action cannot decode it.
         Err(e) => page(
             "flash_error",
-            &format!("the node could not do it ({e}) — update it first if it runs an older agent"),
+            &format!(
+                "the server could not do it ({e}) — update it first if it runs an older agent"
+            ),
         ),
     };
     Ok(Redirect::to(&dest).into_response())

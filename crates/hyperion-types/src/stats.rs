@@ -218,6 +218,11 @@ pub struct DashboardAlert {
     pub message: String,
     /// Optional hosting domain for jump-to-detail.
     pub hosting: Option<String>,
+    /// One plain sentence a person who does not run servers understands
+    /// ("The certificate runs out in 5 days"); `message` keeps the detail.
+    /// Empty from an older node: the row then shows the message alone.
+    #[serde(default)]
+    pub title: String,
 }
 
 /// One enrolled node as shown in admin lists (Install + Stats).
@@ -2271,6 +2276,156 @@ pub struct MonitorOverviewItem {
     /// operator can tell "which worker is the flaky site on".
     /// Empty = master / local.
     pub node_id: String,
+    /// The hours of the last day in which the check ran, oldest first. Hours
+    /// without a check are left out, and an older node sends none at all:
+    /// both read as "no data" (see [`monitor_hour_strip`]).
+    #[serde(default)]
+    pub hours: Vec<MonitorHour>,
+}
+
+/// Hours the Monitoring page draws per check: one bar each.
+pub const MONITOR_STRIP_HOURS: i64 = 24;
+
+/// A check that answered, but took this long on average over an hour, is
+/// drawn as slow. A page a visitor waits a second and a half for is one they
+/// notice.
+pub const MONITOR_SLOW_MS: i64 = 1500;
+
+/// One UTC hour of one check: how often it ran, how often the address
+/// answered, and how fast when it did.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct MonitorHour {
+    /// Unix seconds of the start of the hour (a multiple of 3600).
+    pub hour_start: i64,
+    pub samples: i64,
+    pub ok: i64,
+    /// Mean response of the checks that answered; 0 when none did.
+    pub avg_ms: i64,
+}
+
+/// What one hour of a check looked like.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MonitorHourState {
+    /// Every check answered, quickly.
+    Up,
+    /// Every check answered, but slowly ([`MONITOR_SLOW_MS`]).
+    Slow,
+    /// At least one check got no answer.
+    Down,
+    /// No check ran, or the node keeps no record of the hour.
+    NoData,
+}
+
+impl MonitorHour {
+    pub fn state(&self) -> MonitorHourState {
+        if self.samples <= 0 {
+            MonitorHourState::NoData
+        } else if self.ok < self.samples {
+            MonitorHourState::Down
+        } else if self.avg_ms >= MONITOR_SLOW_MS {
+            MonitorHourState::Slow
+        } else {
+            MonitorHourState::Up
+        }
+    }
+}
+
+/// Start of the oldest hour of a strip that ends with the hour `now` is in.
+/// Hour-aligned, so the oldest bar is a whole hour and not the tail of one.
+pub fn monitor_strip_since(now: i64) -> i64 {
+    (now.div_euclid(3600) - (MONITOR_STRIP_HOURS - 1)) * 3600
+}
+
+/// Lay the hours a node reported onto the strip: exactly
+/// [`MONITOR_STRIP_HOURS`] slots, oldest first, the last being the hour `now`
+/// is in. A slot nothing was reported for has no samples, which is "no data".
+/// Hours outside the strip are dropped.
+pub fn monitor_hour_strip(hours: &[MonitorHour], now: i64) -> Vec<MonitorHour> {
+    let since = monitor_strip_since(now);
+    (0..MONITOR_STRIP_HOURS)
+        .map(|i| {
+            let hour_start = since + i * 3600;
+            hours
+                .iter()
+                .find(|h| h.hour_start == hour_start)
+                .copied()
+                .unwrap_or(MonitorHour {
+                    hour_start,
+                    ..MonitorHour::default()
+                })
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod monitor_hour_tests {
+    use super::*;
+
+    fn hour(hour_start: i64, samples: i64, ok: i64, avg_ms: i64) -> MonitorHour {
+        MonitorHour {
+            hour_start,
+            samples,
+            ok,
+            avg_ms,
+        }
+    }
+
+    #[test]
+    fn an_hour_is_down_before_it_is_slow_and_empty_before_either() {
+        assert_eq!(hour(0, 0, 0, 0).state(), MonitorHourState::NoData);
+        assert_eq!(hour(0, 60, 60, 380).state(), MonitorHourState::Up);
+        assert_eq!(hour(0, 60, 60, 1499).state(), MonitorHourState::Up);
+        assert_eq!(hour(0, 60, 60, 1500).state(), MonitorHourState::Slow);
+        // One miss in sixty is still an hour somebody was turned away in.
+        assert_eq!(hour(0, 60, 59, 9000).state(), MonitorHourState::Down);
+        assert_eq!(hour(0, 3, 0, 0).state(), MonitorHourState::Down);
+    }
+
+    #[test]
+    fn the_strip_is_24_whole_utc_hours_ending_with_the_current_one() {
+        // 2026-12-09 10:20:30 UTC.
+        let now = 1_796_811_630;
+        let this_hour = now - now % 3600;
+        assert_eq!(monitor_strip_since(now), this_hour - 23 * 3600);
+        // On the boundary the new hour is the last slot at once.
+        assert_eq!(monitor_strip_since(this_hour), this_hour - 23 * 3600);
+        assert_eq!(monitor_strip_since(this_hour - 1), this_hour - 24 * 3600);
+
+        let reported = [
+            hour(this_hour, 5, 5, 200),
+            hour(this_hour - 3 * 3600, 60, 58, 300),
+            // Older than the strip: dropped.
+            hour(this_hour - 24 * 3600, 60, 0, 0),
+        ];
+        let strip = monitor_hour_strip(&reported, now);
+        assert_eq!(strip.len(), 24);
+        assert!(strip
+            .windows(2)
+            .all(|w| w[1].hour_start - w[0].hour_start == 3600));
+        assert_eq!(strip[23], reported[0]);
+        assert_eq!(strip[20], reported[1]);
+        assert_eq!(
+            strip
+                .iter()
+                .filter(|h| h.state() == MonitorHourState::NoData)
+                .count(),
+            22
+        );
+        assert_eq!(strip[0].hour_start, this_hour - 23 * 3600);
+    }
+
+    #[test]
+    fn an_older_node_sends_no_hours_and_reads_as_no_data() {
+        let old = r#"{"hosting_id":"h","domain":"example.com","url_path":"/","interval_secs":60,
+            "alert_state":"ok","consecutive_fails":0,"last_alert_at":null,"samples_24h":10,
+            "success_pct_24h":100,"avg_response_ms_24h":120,"last_sampled_at":5,"node_id":""}"#;
+        let item: MonitorOverviewItem = serde_json::from_str(old).expect("old node");
+        assert!(item.hours.is_empty());
+        assert!(monitor_hour_strip(&item.hours, 1_796_811_630)
+            .iter()
+            .all(|h| h.state() == MonitorHourState::NoData));
+    }
 }
 
 /// One package the OS would upgrade.

@@ -989,10 +989,10 @@ pub async fn post_reapply_all(
     ids.dedup();
     if ids.is_empty() {
         let msg = if unreachable.is_empty() {
-            "No hostings are on this profile yet — nothing to re-apply.".to_string()
+            "No websites are on this profile yet — nothing to re-apply.".to_string()
         } else {
             format!(
-                "No reachable hostings are on this profile — node(s) {} could not be asked. \
+                "No reachable websites are on this profile — node(s) {} could not be asked. \
                  Try again once they are back.",
                 unreachable.join(", ")
             )
@@ -1054,7 +1054,7 @@ pub async fn post_reapply_all(
                                 .step(
                                     &format!("Skipped {raw}"),
                                     base + span,
-                                    &format!("could not locate hosting {raw}: {e}\n"),
+                                    &format!("could not locate website {raw}: {e}\n"),
                                 )
                                 .await;
                             continue;
@@ -1223,10 +1223,59 @@ struct WpAssetsTpl<'a> {
     css_version: &'static str,
     htmx_version: &'static str,
     assets: Vec<WpAssetSummary>,
+    themes: Vec<AssetRow>,
+    plugins: Vec<AssetRow>,
     csrf_upload: String,
     csrf_delete: String,
     flash: Option<String>,
     error: Option<String>,
+}
+
+/// One library entry as its row shows it.
+struct AssetRow {
+    a: WpAssetSummary,
+    /// The file name without `.zip`.
+    title: String,
+    /// `1.2 MB`, `340 KB`.
+    size: String,
+    /// What uses it: plans and websites, in words.
+    used: String,
+}
+
+fn asset_row(a: WpAssetSummary) -> AssetRow {
+    let title = a
+        .original_name
+        .strip_suffix(".zip")
+        .or_else(|| a.original_name.strip_suffix(".ZIP"))
+        .unwrap_or(&a.original_name)
+        .to_string();
+    let size = if a.size_bytes >= 1_000_000 {
+        format!("{:.1} MB", a.size_bytes as f64 / 1_000_000.0)
+    } else {
+        format!("{} KB", (a.size_bytes + 999) / 1000)
+    };
+    let plans = match a.profile_refs {
+        0 => String::new(),
+        1 => "in 1 plan".to_string(),
+        n => format!("in {n} plans"),
+    };
+    let sites = match a.install_count {
+        0 => String::new(),
+        1 => "On 1 website".to_string(),
+        n => format!("On {n} websites"),
+    };
+    let used = match (sites.is_empty(), plans.is_empty()) {
+        (true, true) => "Not used yet".to_string(),
+        (false, true) => sites,
+        (true, false) => format!("Not on a website yet; {plans}"),
+        (false, false) => format!("{sites}; {plans}"),
+    };
+    AssetRow {
+        a,
+        title,
+        size,
+        used,
+    }
 }
 
 #[derive(Deserialize, Default)]
@@ -1251,13 +1300,20 @@ pub async fn get_wp_assets(
         RpcResponse::Error(e) => return Err(AppError::from(e)),
         _ => return Err(AppError::Internal("unexpected response".into())),
     };
+    let (themes, plugins): (Vec<AssetRow>, Vec<AssetRow>) = assets
+        .iter()
+        .cloned()
+        .map(asset_row)
+        .partition(|r| r.a.kind == "theme");
     let tpl = WpAssetsTpl {
         username: &ctx.username,
         user_initial: super::user_initial(&ctx.username),
-        active: "profiles",
+        active: "wp-assets",
         css_version: super::css_version(),
         htmx_version: super::htmx_version(),
         assets,
+        themes,
+        plugins,
         csrf_upload: super::session_csrf_token(&state, &ctx),
         csrf_delete: super::session_csrf_token(&state, &ctx),
         flash: q.flash,
@@ -1595,10 +1651,10 @@ pub async fn post_wp_asset_reinstall_all(
             failure_tail,
         } => {
             let msg = if installed_failed == 0 {
-                format!("Re-installed on {installed_ok} hosting(s).")
+                format!("Re-installed on {installed_ok} website(s).")
             } else {
                 format!(
-                    "Re-installed on {installed_ok} hosting(s); {installed_failed} failed. First failures: {}",
+                    "Re-installed on {installed_ok} website(s); {installed_failed} failed. First failures: {}",
                     failure_tail.lines().take(3).collect::<Vec<_>>().join(" | ")
                 )
             };

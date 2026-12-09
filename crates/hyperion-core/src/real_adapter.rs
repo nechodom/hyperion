@@ -1483,6 +1483,29 @@ impl AdapterPort for RealAdapter {
         hyperion_adapters::wpcli::registration_set(system_user, htdocs, open).await
     }
 
+    async fn wp_admin_users(
+        &self,
+        system_user: &str,
+        htdocs: &str,
+    ) -> Result<Vec<hyperion_types::wplogin::WpAdmin>, AdapterError> {
+        hyperion_adapters::wplogin::admin_users(system_user, htdocs).await
+    }
+
+    async fn wp_login_store(
+        &self,
+        root_dir: &str,
+        system_user: &str,
+        ticket: hyperion_adapters::wplogin::Ticket,
+    ) -> Result<(), AdapterError> {
+        // The site's PHP has to read the ticket and delete it; no other
+        // account may. Without the ids the file would stay root's, and the
+        // link would be dead on arrival.
+        let info = hyperion_adapters::users::lookup_raw(system_user)
+            .await?
+            .ok_or_else(|| AdapterError::Other(format!("no such user: {system_user}")))?;
+        hyperion_adapters::wplogin::store(root_dir, Some((info.uid, info.gid)), &ticket).await
+    }
+
     async fn wp_theme_list(
         &self,
         system_user: &str,

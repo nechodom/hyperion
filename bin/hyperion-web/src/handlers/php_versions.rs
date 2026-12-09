@@ -84,7 +84,7 @@ fn row_for(r: &PhpRuntime, others_with_fpm: bool) -> PhpRow {
             "err",
             "Not installed".to_string(),
             format!(
-                "Sites set to PHP {b} cannot run: the branch is not on this node. \
+                "Sites set to PHP {b} cannot run: the branch is not on this server. \
                  Install it from the list above, or switch the sites to another PHP."
             ),
         ),
@@ -102,7 +102,7 @@ fn row_for(r: &PhpRuntime, others_with_fpm: bool) -> PhpRow {
             format!("Update to {fix}"),
             format!(
                 "This build has known remote-code-execution holes, fixed in {fix}. Run the \
-                 operating-system update for this node (Nodes → Update) to install it."
+                 operating-system update for this server (Servers → Update) to install it."
             ),
         ),
         Some(PhpPatchState::DistroBuild) => (
@@ -153,7 +153,7 @@ fn row_for(r: &PhpRuntime, others_with_fpm: bool) -> PhpRow {
             if r.sites.len() == 1 { "it" } else { "them" },
         ))
     } else if r.fpm && !others_with_fpm {
-        Some("The only PHP on this node — install another first.".to_string())
+        Some("The only PHP on this server — install another first.".to_string())
     } else {
         None
     };
@@ -193,7 +193,7 @@ pub(crate) fn build_view(runtimes: &[PhpRuntime]) -> PhpView {
         return PhpView {
             rows,
             tone: "muted",
-            verdict: "No PHP installed on this node.".into(),
+            verdict: "No PHP installed on this server.".into(),
         };
     }
     let bad: Vec<String> = rows
@@ -272,13 +272,13 @@ pub async fn get_php_versions(
             Ok(RpcResponse::Error(e)) => (
                 PhpView::default(),
                 Some(format!(
-                    "The node could not list its PHP versions: {e}. An agent older than this \
-                     panel does not know how — update the node."
+                    "The server could not list its PHP versions: {e}. An agent older than this \
+                     panel does not know how — update the server."
                 )),
             ),
             Ok(_) => (
                 PhpView::default(),
-                Some("Unexpected answer from the node.".to_string()),
+                Some("Unexpected answer from the server.".to_string()),
             ),
             Err(e) => (
                 PhpView::default(),

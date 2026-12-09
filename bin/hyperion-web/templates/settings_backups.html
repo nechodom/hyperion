@@ -13,73 +13,6 @@
 </div>
 {% endif %}
 
-{# ── What is kept ───────────────────────────────────────────────────────── #}
-<fieldset class="group"{{ chrome.ro() }}{% if config_error.is_some() %} disabled{% endif %}>
-  <div class="ghead">What is kept{% if chrome.has_nodes %}<span class="scope-tag" title="Set here, copied to every node by the settings sync">All nodes</span>{% endif %}</div>
-  <div class="item" id="protection-mode">
-    {% if config_hidden %}
-    <h3>What is kept</h3>
-    <p class="text-soft small" style="margin:0">Shown to people with the Settings permission; you can manage the S3 targets on this page.</p>
-    {% else %}
-    <div class="row" style="align-items:center;gap:0.6rem;flex-wrap:wrap">
-      <h3 style="margin:0">What is kept</h3>
-      <span class="pill {{ protection.cls }}">{{ protection.word }}</span>
-    </div>
-    <p class="text-soft small" style="margin:0.4rem 0 0.8rem">
-      Archives bring a site back after a server is lost; snapshots undo a bad
-      update.
-    </p>
-    <form method="post" action="/settings/config" autocomplete="off">
-      <input type="hidden" name="_csrf" value="{{ csrf_token }}">
-      <input type="hidden" name="section" value="protection">
-      <input type="hidden" name="_return_tab" value="protection-mode">
-      <div class="field" style="max-width:34rem">
-        <label for="prot_mode">Keep</label>
-        <select id="prot_mode" name="mode">
-          <option value="both"{% if config.cluster.protection_mode == "both" %} selected{% endif %}>Both — archives for disaster recovery, snapshots for undo</option>
-          <option value="backups"{% if config.cluster.protection_mode == "backups" %} selected{% endif %}>Backup archives only — no snapshots are taken</option>
-          <option value="snapshots"{% if config.cluster.protection_mode == "snapshots" %} selected{% endif %}>Snapshots only — no scheduled archives, and no off-site copy</option>
-        </select>
-      </div>
-      {% if snapshots_only %}
-      <div class="flash warn" style="margin:0.2rem 0 0">
-        <svg class="flash-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-        <div class="flash-body">
-          Nothing is copied off-site in this mode: snapshots stay on the node
-          that holds the site, so losing a node loses its sites. Sites whose
-          care package sells backups still get them — a plan is a record that
-          somebody paid, and this setting does not cancel it.
-        </div>
-      </div>
-      {% endif %}
-      <div class="item-actions"><button type="submit" class="btn primary">Save</button></div>
-    </form>
-    <details class="howto">
-      <summary>Archives and snapshots</summary>
-      <p>
-        <strong>Backup archives</strong> are a tar of the site plus a database
-        dump, made on each site's schedule and copied off-site. They answer
-        <em>“the server is gone”</em>, and they are what a care package sells
-        to a customer.
-      </p>
-      <p>
-        <strong>Snapshots</strong> are taken by hand from a site's Backups tab.
-        Shared content is stored once, so thirty cost little more than one,
-        and they can show what changed. They never leave the node. Before
-        automatic updates Hyperion takes a full backup archive instead — see
-        <a href="#backup-retention">Archive retention</a> for how long it is
-        kept.
-      </p>
-      <p>
-        Switching one off stops new copies; it never deletes what is already
-        kept. Backups taken internally to undo a move, a copy or a staging push,
-        and the backup before automatic updates, run in every mode — that is how those features roll themselves back.
-      </p>
-    </details>
-    {% endif %}
-  </div>
-</fieldset>
-
 {# ── Off-site copies ────────────────────────────────────────────────────────
    One panel, two rights: the table, the S3 form and their buttons need
    BackupTargets (the group's fieldset); the FTP form writes agent.toml, so
@@ -87,7 +20,7 @@
    Owner holds every capability, so the outer fieldset never disables the
    inner one for somebody allowed to use it. #}
 <fieldset class="group"{% if !can_targets %} disabled{% endif %}>
-  <div class="ghead">Off-site copies{% if chrome.has_nodes %}<span class="scope-tag" title="Set here, copied to every node by the settings sync">All nodes</span>{% endif %}</div>
+  <div class="ghead">Where copies go outside the servers{% if chrome.has_nodes %}<span class="scope-tag" title="Set here, copied to every node by the settings sync">All servers</span>{% endif %}<span class="set-sec-note">A copy elsewhere is what saves you when a disk dies or a server is lost.</span></div>
 
   <div class="item" id="offsite-targets">
     <div class="row" style="align-items:center;gap:0.6rem;flex-wrap:wrap">
@@ -95,7 +28,7 @@
       <span class="pill {{ offsite.cls }}">{{ offsite.word }}</span>
     </div>
     <p class="text-soft small" style="margin:0.4rem 0 0.8rem">
-      Every backup is copied to each target in use as soon as it finishes{% if chrome.has_nodes %}, by the node that made it{% endif %}.
+      Every backup is copied to each target in use as soon as it finishes{% if chrome.has_nodes %}, by the server that made it{% endif %}.
     </p>
 
     {% if let Some(e) = targets_error %}
@@ -220,9 +153,9 @@
     <details class="howto">
       <summary>How off-site copies work</summary>
       <ul>
-        <li>Backups always land on local disk first. As soon as one finishes, the node{% if chrome.has_nodes %} that made it{% endif %} pushes it to the FTP / SFTP target and to every S3 target in use. A site pinned to one S3 target on its own Backups tab goes to that one only — and gets no S3 copy while that target cannot take it.</li>
+        <li>Backups always land on local disk first. As soon as one finishes, the server{% if chrome.has_nodes %} that made it{% endif %} pushes it to the FTP / SFTP target and to every S3 target in use. A site pinned to one S3 target on its own Backups tab goes to that one only — and gets no S3 copy while that target cannot take it.</li>
         <li>Each site picks its schedule on its own Backups tab.</li>
-        {% if chrome.has_nodes %}<li>The settings sync copies both kinds of target, credentials included, to every node, so every node must be able to reach them. Test runs from the master.</li>{% endif %}
+        {% if chrome.has_nodes %}<li>The settings sync copies both kinds of target, credentials included, to every server, so every server must be able to reach them. Test runs from the master.</li>{% endif %}
         <li>Each target keeps the newest copies per site set on it and prunes older ones after each upload; 0 keeps everything. A copy can also be deleted by hand from a site's Backups tab.</li>
         <li>To send backups made before a target was set up, use <a href="#offsite-backfill">Copy existing backups off-site</a>.</li>
       </ul>
@@ -236,7 +169,7 @@
     {% else %}
     <div class="row" style="align-items:center;gap:0.6rem;flex-wrap:wrap">
       <h3 style="margin:0">FTP / SFTP target</h3>
-      {% if ftp.shown %}<span class="pill {{ ftp.state.cls }}">{{ ftp.state.word }}</span>{% else %}<span class="pill muted">not set</span>{% endif %}
+      {% if ftp.shown %}<span class="pill {{ ftp.state.cls }}">{{ ftp.state.word }}</span>{% else %}<span class="pill muted">Not set</span>{% endif %}
     </div>
     <p class="text-soft small" style="margin:0.4rem 0 0.8rem">
       One FTP, FTPS or SFTP server that receives a copy of every backup, each
@@ -319,7 +252,7 @@
     {% if config.backup_remote.scheme == "sftp" %}
     <p class="text-soft small" style="margin:0.6rem 0 0">
       {% if config.backup_remote.host_key_sha256.is_empty() %}
-      Server host key: <strong>not pinned yet</strong> — the next successful Test pins the key the server presents, and every node then accepts only that key.
+      Server host key: <strong>not pinned yet</strong> — the next successful Test pins the key the server presents, and every server then accepts only that key.
       {% else %}
       Server host key: <code style="word-break:break-all">SHA256:{{ config.backup_remote.host_key_sha256 }}</code> (pinned). A server that presents another key is refused. Changing the host or port drops the pin.
       {% endif %}
@@ -362,10 +295,11 @@
     <div class="row" style="align-items:center;gap:0.6rem;flex-wrap:wrap">
       <h3 style="margin:0">S3 target</h3>
       <span class="pill info" id="s3-editing" hidden></span>
+      {% if s3_hidden == 0 %}{% if s3.is_empty() %}<span class="pill muted">None yet</span>{% else %}<span class="pill ok">{{ s3.len() }} bucket{% if s3.len() != 1 %}s{% endif %}</span>{% endif %}{% endif %}
     </div>
     <p class="text-soft small" style="margin:0.4rem 0 0.8rem">
       Add any S3-compatible bucket — AWS, Wasabi, Backblaze B2, MinIO.
-      With an encryption key, copies are encrypted before they leave the node.
+      With an encryption key, copies are encrypted before they leave the server.
     </p>
     <form method="post" action="/settings/backups/upsert" autocomplete="off" id="s3-form">
       <input type="hidden" name="_csrf" value="{{ csrf_token }}">
@@ -422,21 +356,86 @@
     <details class="howto">
       <summary>How S3 copies work</summary>
       <ul>
-        <li>After each backup the node uploads the archive, the database dump and the manifest. With an age key each file is encrypted on the node and streamed (<code>age → aws</code>), so it needs no extra local disk.</li>
+        <li>After each backup the server uploads the archive, the database dump and the manifest. With an age key each file is encrypted on the server and streamed (<code>age → aws</code>), so it needs no extra local disk.</li>
         <li>Only the age <em>public</em> key is stored. Keep the private key somewhere safe, off the servers: it is the only way to read these copies.</li>
         <li>After each upload the bucket is pruned to the newest copies per site set here; 0 keeps everything.</li>
-        <li>Every node needs the AWS CLI (<code>apt install awscli</code>), and <code>age</code> for encryption.</li>
-        <li>The secret key is kept in a 0600 file under <code>/etc/hyperion/secrets/</code>{% if chrome.has_nodes %} and handed to the other nodes by the settings sync{% endif %}. When editing, leave it blank to keep the stored one.</li>
+        <li>Every server needs the AWS CLI (<code>apt install awscli</code>), and <code>age</code> for encryption.</li>
+        <li>The secret key is kept in a 0600 file under <code>/etc/hyperion/secrets/</code>{% if chrome.has_nodes %} and handed to the other servers by the settings sync{% endif %}. When editing, leave it blank to keep the stored one.</li>
         <li>Test asks the bucket's address for an answer: it proves the endpoint and bucket name, not the keys.</li>
       </ul>
     </details>
   </div>
 </fieldset>
 
-{# ── How long things are kept ───────────────────────────────────────────── #}
+{# ── What is kept ───────────────────────────────────────────────────────── #}
 <fieldset class="group"{{ chrome.ro() }}{% if config_error.is_some() %} disabled{% endif %}>
-  <div class="ghead">How long things are kept{% if chrome.has_nodes %}<span class="scope-tag" title="Set here, copied to every node by the settings sync">All nodes</span>{% endif %}</div>
+  <div class="ghead">What is kept and for how long{% if chrome.has_nodes %}<span class="scope-tag" title="Set here, copied to every node by the settings sync">All servers</span>{% endif %}<span class="set-sec-note">Applies to every website; one can differ on its own Backups tab. Older backups are deleted, here and off-site.</span></div>
+  <div class="item" id="protection-mode">
+    {% if config_hidden %}
+    <h3>What is kept</h3>
+    <p class="text-soft small" style="margin:0">Shown to people with the Settings permission; you can manage the S3 targets on this page.</p>
+    {% else %}
+    <div class="row" style="align-items:center;gap:0.6rem;flex-wrap:wrap">
+      <h3 style="margin:0">What is kept</h3>
+      <span class="pill {{ protection.cls }}">{{ protection.word }}</span>
+    </div>
+    <p class="text-soft small" style="margin:0.4rem 0 0.8rem">
+      Archives bring a site back after a server is lost; snapshots undo a bad
+      update.
+    </p>
+    <form method="post" action="/settings/config" autocomplete="off">
+      <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+      <input type="hidden" name="section" value="protection">
+      <input type="hidden" name="_return_tab" value="protection-mode">
+      <div class="field" style="max-width:34rem">
+        <label for="prot_mode">Keep</label>
+        <select id="prot_mode" name="mode">
+          <option value="both"{% if config.cluster.protection_mode == "both" %} selected{% endif %}>Both — archives for disaster recovery, snapshots for undo</option>
+          <option value="backups"{% if config.cluster.protection_mode == "backups" %} selected{% endif %}>Backup archives only — no snapshots are taken</option>
+          <option value="snapshots"{% if config.cluster.protection_mode == "snapshots" %} selected{% endif %}>Snapshots only — no scheduled archives, and no off-site copy</option>
+        </select>
+      </div>
+      {% if snapshots_only %}
+      <div class="flash warn" style="margin:0.2rem 0 0">
+        <svg class="flash-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+        <div class="flash-body">
+          Nothing is copied off-site in this mode: snapshots stay on the server
+          that holds the site, so losing a server loses its sites. Sites whose
+          care package sells backups still get them — a plan is a record that
+          somebody paid, and this setting does not cancel it.
+        </div>
+      </div>
+      {% endif %}
+      <div class="item-actions"><button type="submit" class="btn primary">Save</button></div>
+    </form>
+    <details class="howto">
+      <summary>Archives and snapshots</summary>
+      <p>
+        <strong>Backup archives</strong> are a tar of the site plus a database
+        dump, made on each site's schedule and copied off-site. They answer
+        <em>“the server is gone”</em>, and they are what a care package sells
+        to a customer.
+      </p>
+      <p>
+        <strong>Snapshots</strong> are taken by hand from a site's Backups tab.
+        Shared content is stored once, so thirty cost little more than one,
+        and they can show what changed. They never leave the server. Before
+        automatic updates Hyperion takes a full backup archive instead — see
+        <a href="#backup-retention">Archive retention</a> for how long it is
+        kept.
+      </p>
+      <p>
+        Switching one off stops new copies; it never deletes what is already
+        kept. Backups taken internally to undo a move, a copy or a staging push,
+        and the backup before automatic updates, run in every mode — that is how those features roll themselves back.
+      </p>
+    </details>
+    {% endif %}
+  </div>
+</fieldset>
 
+{# ── How long things are kept ───────────────────────────────────────────── #}
+<fieldset class="group set-cont"{{ chrome.ro() }}{% if config_error.is_some() %} disabled{% endif %}>
   <div class="item" id="local-copies">
     {% if config_hidden %}
     <h3>Local copies</h3>
@@ -471,11 +470,11 @@
       <summary>When a local copy is deleted</summary>
       <ul>
         <li>After each backup of a site, its local archives and database dumps — this backup's and any older one already off-site, except the newest kept here — are deleted <strong>only once each off-site copy has been re-checked and confirmed present</strong>, never on a mere “upload finished”.</li>
-        <li>A copy that cannot be confirmed is kept, and the site's Backups tab says why. A node with no off-site destination never deletes anything.</li>
+        <li>A copy that cannot be confirmed is kept, and the site's Backups tab says why. A server with no off-site destination never deletes anything.</li>
         <li>A restore then comes from the off-site copy, through the Off-site copies card on the site's Backups tab.</li>
         <li><strong>Off by default</strong>: a local copy means a faster restore and a second copy, at the cost of disk.</li>
-        <li>Turning it on frees a site's existing copies after its next archive backup, on whichever node owns it. To free them now, use <a href="#offsite-backfill">Copy off-site &amp; delete local</a>; for one site, <em>Off-site &amp; drop</em> on its Backups tab.</li>
-        {% if chrome.has_nodes %}<li>A node on an older agent has no keep count: with deleting on, it keeps no local copy at all. So it is not given deleting with a count above 0 — it keeps its earlier setting until it is upgraded.</li>{% endif %}
+        <li>Turning it on frees a site's existing copies after its next archive backup, on whichever server owns it. To free them now, use <a href="#offsite-backfill">Copy off-site &amp; delete local</a>; for one site, <em>Off-site &amp; drop</em> on its Backups tab.</li>
+        {% if chrome.has_nodes %}<li>A server on an older agent has no keep count: with deleting on, it keeps no local copy at all. So it is not given deleting with a count above 0 — it keeps its earlier setting until it is upgraded.</li>{% endif %}
       </ul>
     </details>
     {% endif %}
@@ -515,7 +514,7 @@
     <details class="howto">
       <summary>How archive retention works</summary>
       <ul>
-        <li>When a backup of a site completes, its archives older than the set age are deleted from the node — but its newest successful ones are always kept, so a site nobody has touched for months still has its last few backups.</li>
+        <li>When a backup of a site completes, its archives older than the set age are deleted from the server — but its newest successful ones are always kept, so a site nobody has touched for months still has its last few backups.</li>
         <li>A site's profile or care plan can set a longer history for that site.</li>
         <li>Before automatic WordPress updates, a full backup of the site is taken. Once every update in that run went in cleanly it is kept for 24 hours and then deleted; if any update failed it stays until the next one replaces it. A site keeps only one such backup, and it is not counted among the site's newest ones. The site's backup list marks it and says when it goes.</li>
         <li>Snapshots follow this rule too until <a href="#snapshot-retention">Snapshot retention</a> has been saved once.</li>
@@ -530,7 +529,10 @@
     <h3>Snapshot retention</h3>
     <p class="text-soft small" style="margin:0">Shown to people with the Settings permission; you can manage the S3 targets on this page.</p>
     {% else %}
-    <h3>Snapshot retention</h3>
+    <div class="row" style="align-items:center;gap:0.6rem;flex-wrap:wrap">
+      <h3 style="margin:0">Snapshot retention</h3>
+      <span class="pill ok">{{ config.snapshot_retention.describe() }}</span>
+    </div>
     <p class="text-soft small" style="margin:0 0 0.8rem">
       Currently: snapshots are <strong>{{ config.snapshot_retention.describe() }}</strong>.
     </p>
@@ -556,7 +558,7 @@
       <summary>How snapshot retention works</summary>
       <ul>
         <li>Until this card is saved once, snapshots follow <a href="#backup-retention">Archive retention</a>.</li>
-        <li>Age is counted from today. Old snapshots are deleted once a day on every node, and straight after each new snapshot; deleting frees the disk space they used.</li>
+        <li>Age is counted from today. Old snapshots are deleted once a day on every server, and straight after each new snapshot; deleting frees the disk space they used.</li>
         <li>Single snapshots can be deleted by hand on each site's Backups tab.</li>
       </ul>
     </details>
@@ -568,7 +570,7 @@
    [cluster] is written by several cards on several pages: this form posts
    ONLY the two trash keys and declares only its own checkbox. #}
 <fieldset class="group"{{ chrome.ro() }}{% if config_error.is_some() %} disabled{% endif %}>
-  <div class="ghead">Deleted sites{% if chrome.has_nodes %}<span class="scope-tag" title="Set here, copied to every node by the settings sync">All nodes</span>{% endif %}</div>
+  <div class="ghead">Deleted websites{% if chrome.has_nodes %}<span class="scope-tag" title="Set here, copied to every node by the settings sync">All servers</span>{% endif %}<span class="set-sec-note">Whether a deleted website can still be brought back.</span></div>
   <div class="item" id="trash">
     {% if config_hidden %}
     <h3>Trash</h3>
@@ -605,7 +607,7 @@
         <li>A trashed site is offline: nginx answers 503, PHP-FPM stops, and its database and system users are locked. Its files, database, certificates and user are kept.</li>
         <li>Until the time is up you can restore it, or delete it for good, from <a href="/trash">Trash</a>. After that the scheduler runs the permanent delete on its own.</li>
         <li>Off (the default) means a delete is permanent at once.</li>
-        {% if chrome.has_nodes %}<li>A delete runs on the node that owns the site, and reads that node's copy of this setting.</li>{% endif %}
+        {% if chrome.has_nodes %}<li>A delete runs on the server that owns the site, and reads that server's copy of this setting.</li>{% endif %}
       </ul>
     </details>
     {% endif %}
@@ -616,15 +618,19 @@
    Last on the page on purpose: settings first, then this one-off action,
    whose second button deletes local copies. #}
 <fieldset class="group"{% if !can_backfill %} disabled{% endif %}>
-  <div class="ghead">Maintenance</div>
+  <div class="ghead">Space and leftovers<span class="set-sec-note">Older backups to send off-site, and backups no website claims any more.</span></div>
   <div class="item" id="offsite-backfill">
-    <h3>Copy existing backups off-site</h3>
+    <div class="row" style="align-items:center;gap:0.6rem;flex-wrap:wrap">
+      <h3 style="margin:0">Copy existing backups off-site</h3>
+      {% if active_targets == 0 && targets_error.is_none() %}<span class="pill warn">Nowhere to copy to yet</span>
+      {% else %}<span class="pill muted">Runs when you start it</span>{% endif %}
+    </div>
     <p class="text-soft small" style="margin:0 0 0.8rem">
       Sends the backups that never reached an off-site target, oldest first,
-      on every node — for example those made before a target was set up.
+      on every server — for example those made before a target was set up.
     </p>
     {% if active_targets == 0 && targets_error.is_none() %}
-    <p class="small" style="margin:0 0 0.8rem"><span class="pill warn">no target in use</span> <span class="text-soft">There is nowhere to copy to yet — see <a href="#offsite-targets">Off-site targets</a>.</span></p>
+    <p class="small" style="margin:0 0 0.8rem"><span class="pill warn">No target in use</span> <span class="text-soft">There is nowhere to copy to yet — see <a href="#offsite-targets">Off-site targets</a>.</span></p>
     {% endif %}
     <div class="row" style="gap:0.6rem;flex-wrap:wrap">
       <form method="post" action="/settings/backups/backfill" style="margin:0"
@@ -647,14 +653,17 @@
       <summary>What the two buttons do</summary>
       <ul>
         <li>Off-site copies are made as each backup runs, so anything already on local disk when a target was set up was never sent. The copy walks the backups with no off-site copy recorded — <strong>oldest first</strong>, because the oldest is closest to being pruned off local disk — and uploads them.</li>
-        <li>It runs as a background job on {% if chrome.has_nodes %}the master and every node at once, each over the backups of the sites it owns; the job log reports each node{% else %}this server{% endif %}. One run copies at most 200 backups per node: run it again to continue.</li>
+        <li>It runs as a background job on {% if chrome.has_nodes %}the master and every server at once, each over the backups of the sites it owns; the job log reports each server{% else %}this server{% endif %}. One run copies at most 200 backups per server: run it again to continue.</li>
         <li>Backups whose archive was already pruned are reported separately and counted as gone: nothing can retry those.</li>
         <li><strong>Copy off-site &amp; delete local</strong> also deletes each local copy once it has been independently re-verified off-site — including copies that were <strong>already off-site</strong>, which are re-checked where they are rather than uploaded again. Each site's newest copies set under <a href="#local-copies">Local copies</a> stay. A copy that cannot be confirmed (missing, wrong size, or the target unreachable) is <strong>kept</strong>, so this never deletes the only copy.</li>
       </ul>
     </details>
   </div>
   <div class="item" id="offsite-orphans">
-    <h3>Leftover backups</h3>
+    <div class="row" style="align-items:center;gap:0.6rem;flex-wrap:wrap">
+      <h3 style="margin:0">Leftover backups</h3>
+      <span class="pill muted">Searched when you ask</span>
+    </div>
     <p class="text-soft small" style="margin:0 0 0.8rem">
       Finds files on the FTP/SFTP target from sites that no longer exist, for you to go through.
       The search deletes nothing.

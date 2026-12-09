@@ -480,6 +480,29 @@ pub async fn stats_since(pool: &SqlitePool, id: i64, since: i64) -> Result<Stats
     })
 }
 
+/// One UTC hour of one check: `(monitor id, hour start, samples, ok, mean
+/// response of the successful ones)`.
+pub type HourRow = (i64, i64, i64, i64, i64);
+
+/// Every check's samples from `since` on, one row per check and UTC hour,
+/// ordered by check then hour. Hours are half-open; an hour without a sample
+/// has no row.
+pub async fn hours_since(pool: &SqlitePool, since: i64) -> Result<Vec<HourRow>, StateError> {
+    let rows: Vec<(i64, i64, i64, i64, Option<f64>)> = sqlx::query_as(
+        "SELECT monitor_id, (sampled_at / 3600) * 3600 AS hour_start, COUNT(*), \
+         COALESCE(SUM(success), 0), AVG(CASE WHEN success = 1 THEN response_ms END) \
+         FROM url_monitor_samples WHERE sampled_at >= ? \
+         GROUP BY monitor_id, hour_start ORDER BY monitor_id, hour_start",
+    )
+    .bind(since)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(id, hour, n, ok, avg)| (id, hour, n, ok, avg.map_or(0, |a| a.round() as i64)))
+        .collect())
+}
+
 /// The HTTP status of the newest sample, if it had one.
 pub async fn last_status(pool: &SqlitePool, id: i64) -> Result<Option<i64>, StateError> {
     let row: Option<(Option<i64>,)> = sqlx::query_as(

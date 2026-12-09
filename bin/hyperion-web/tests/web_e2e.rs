@@ -244,6 +244,30 @@ impl hyperion_core::AdapterPort for StubAdapters {
     async fn wp_registration_set(&self, _: &str, _: &str, _: bool) -> Result<(), AdapterError> {
         Ok(())
     }
+    async fn wp_admin_users(
+        &self,
+        _: &str,
+        _: &str,
+    ) -> Result<Vec<hyperion_types::wplogin::WpAdmin>, AdapterError> {
+        Ok(vec![
+            hyperion_types::wplogin::WpAdmin {
+                id: 1,
+                login: "admin".into(),
+            },
+            hyperion_types::wplogin::WpAdmin {
+                id: 5,
+                login: "second-admin".into(),
+            },
+        ])
+    }
+    async fn wp_login_store(
+        &self,
+        root_dir: &str,
+        _: &str,
+        ticket: hyperion_adapters::wplogin::Ticket,
+    ) -> Result<(), AdapterError> {
+        hyperion_adapters::wplogin::store(root_dir, None, &ticket).await
+    }
     async fn wp_theme_list(
         &self,
         _: &str,
@@ -343,6 +367,21 @@ async fn start_agent_full(
     toml: Option<&str>,
     snapshot: Option<hyperion_types::docker::DockerNodeStatus>,
 ) -> (PathBuf, tempfile::TempDir, sqlx::SqlitePool) {
+    start_agent_paths(toml, snapshot, false).await
+}
+
+/// [`start_agent`] whose websites live under the temp dir (`<dir>/home`), so
+/// the file manager has a real tree to work in.
+async fn start_agent_with_home() -> (PathBuf, tempfile::TempDir) {
+    let (sock, dir, _pool) = start_agent_paths(None, None, true).await;
+    (sock, dir)
+}
+
+async fn start_agent_paths(
+    toml: Option<&str>,
+    snapshot: Option<hyperion_types::docker::DockerNodeStatus>,
+    home_in_dir: bool,
+) -> (PathBuf, tempfile::TempDir, sqlx::SqlitePool) {
     let dir = tempfile::tempdir().expect("dir");
     let agent_config_path = toml.map(|t| {
         let p = dir.path().join("agent.toml");
@@ -356,7 +395,14 @@ async fn start_agent_full(
         pool,
         adapters: Arc::new(StubAdapters::new()),
         secrets,
-        paths: hyperion_core::HostingPaths::default(),
+        paths: if home_in_dir {
+            hyperion_core::HostingPaths {
+                home_root: dir.path().join("home").display().to_string(),
+                ..Default::default()
+            }
+        } else {
+            hyperion_core::HostingPaths::default()
+        },
         permissions_autoheal: true,
         snapshots_enabled: false,
         fpm_own_masters: false,
@@ -1874,7 +1920,7 @@ async fn emails_page_renders_with_filters() {
     };
 
     let body = get("/emails").await;
-    assert!(body.contains("Email log"), "missing page title");
+    assert!(body.contains("E-mail log"), "missing page title");
     assert!(body.contains("No emails sent yet"), "missing empty state");
 
     let now = hyperion_types::now_secs();
@@ -1942,8 +1988,8 @@ async fn emails_page_renders_with_filters() {
     let body = get("/emails?state=failed").await;
     assert!(body.contains("Site down: shop.example.cz"));
     assert!(!body.contains("Monthly care report"), "state filter leaked");
-    // Segment counts are taken before the outcome filter: Sent still says 2.
-    assert!(body.contains("Sent <span class=\"seg-count\">2</span>"));
+    // Segment counts are taken before the outcome filter: Accepted still says 2.
+    assert!(body.contains("Accepted <span class=\"seg-count\">2</span>"));
 
     let body = get("/emails?q=queued+as").await;
     assert!(
@@ -2047,7 +2093,7 @@ async fn migration_import_page_renders() {
         .expect("call");
     assert_eq!(resp.status(), StatusCode::OK);
     let body = body_string(resp).await;
-    assert!(body.contains("Import hosting from another node"));
+    assert!(body.contains("Paste the two values from the other panel"));
     // One Import page: all three sources are offered from this tab.
     assert!(body.contains("href=\"/import/ssh\""));
     assert!(body.contains("aria-current=\"page\""));
@@ -2310,9 +2356,9 @@ async fn transfer_wizard_renders_three_modes() {
     assert_eq!(resp.status(), StatusCode::OK, "wizard should render 200");
     let html = body_string(resp).await;
     assert!(html.contains("Move or copy move-test.cz"), "page heading");
-    assert!(html.contains("Move to another node"), "move mode");
-    assert!(html.contains("Copy to a new domain or node"), "copy mode");
-    assert!(html.contains("Export a transfer file"), "export mode");
+    assert!(html.contains("Move to another server"), "move mode");
+    assert!(html.contains("Make a copy"), "copy mode");
+    assert!(html.contains("Download it"), "export mode");
     // The three modes post to the existing, unchanged endpoints.
     assert!(html.contains("/hostings/migration/move"), "move action");
     assert!(html.contains("/hostings/clone"), "copy action");
@@ -3101,7 +3147,10 @@ async fn stats_page_lists_sites_and_honours_sort() {
         .expect("call");
     assert_eq!(resp.status(), StatusCode::OK);
     let empty = body_string(resp).await;
-    assert!(empty.contains("Per-site usage"), "breakdown card missing");
+    assert!(
+        empty.contains("Websites using the most"),
+        "breakdown card missing"
+    );
     assert!(
         empty.contains("No active sites here yet"),
         "empty state missing"
@@ -3155,7 +3204,7 @@ async fn stats_page_lists_sites_and_honours_sort() {
         "new site missing from the per-site table"
     );
     assert!(
-        page.contains("heaviest disk first"),
+        page.contains("most disk first"),
         "default sort should be disk"
     );
     assert!(
@@ -3169,7 +3218,9 @@ async fn stats_page_lists_sites_and_honours_sort() {
     // The table has to live INSIDE the live-refresh region, otherwise it
     // silently freezes while every other number on the page updates.
     let live_at = page.find("id=\"stats-live\"").expect("live region");
-    let table_at = page.find("Per-site usage").expect("breakdown card");
+    let table_at = page
+        .find("Websites using the most")
+        .expect("breakdown card");
     assert!(live_at < table_at, "breakdown must sit inside #stats-live");
 
     // Sorting is server-side: ?sort=cpu changes the rendered order.
@@ -3187,7 +3238,7 @@ async fn stats_page_lists_sites_and_honours_sort() {
     assert_eq!(resp.status(), StatusCode::OK);
     let sorted = body_string(resp).await;
     assert!(
-        sorted.contains("heaviest cpu first"),
+        sorted.contains("most processor first"),
         "?sort=cpu must be honoured server-side"
     );
     assert!(
@@ -3195,7 +3246,7 @@ async fn stats_page_lists_sites_and_honours_sort() {
         "active column header should be marked"
     );
     assert!(
-        sorted.contains("CPU now") && !sorted.contains("CPU peak"),
+        sorted.contains("Processor now") && !sorted.contains("Processor, peak"),
         "the default view is live, where a peak means nothing"
     );
 
@@ -3212,7 +3263,7 @@ async fn stats_page_lists_sites_and_honours_sort() {
         .expect("call");
     assert_eq!(resp.status(), StatusCode::OK);
     let ranged = body_string(resp).await;
-    assert!(ranged.contains("CPU avg") && ranged.contains("CPU peak"));
+    assert!(ranged.contains("Processor, average") && ranged.contains("Processor, peak"));
     assert!(ranged.contains("over the last 6 h"));
     assert!(
         ranged.contains("sort=cpu&amp;range=30m"),
@@ -4843,7 +4894,10 @@ async fn every_settings_page_renders_with_its_cards() {
 
     let (status, body) = get("/settings".into()).await;
     assert_eq!(status, StatusCode::OK, "/settings");
-    assert!(body.contains("svc-verdict"), "overview has no verdict line");
+    assert!(
+        body.contains(r#"id="settings-verdict""#),
+        "overview has no verdict line"
+    );
     for s in SECTIONS.iter().filter(|s| !s.cluster_only) {
         assert!(
             body.contains(&format!("href=\"/settings/{}\"", s.slug)),
@@ -4963,7 +5017,7 @@ async fn older_letter_templates_move_into_the_editor() {
     };
 
     let page = get().await;
-    assert!(page.contains("older template in force"), "no warning");
+    assert!(page.contains("Older template in force"), "no warning");
     assert!(
         page.contains("the care report body and the expiry warning subject"),
         "the warning does not name what is set"
@@ -6228,7 +6282,7 @@ async fn trash_page_warns_about_a_pending_ftp_delete() {
 /// way that goes; a trashed site that will take them says so on /trash.
 #[tokio::test]
 async fn delete_form_offers_local_backups_and_the_trash_warns_about_them() {
-    const WARNING: &str = "Backups on this node are deleted with it";
+    const WARNING: &str = "Backups on this server are deleted with it";
     let admin = admin_user::create("kevin", "good-pw").expect("create");
     let (sock, _d, pool) = start_agent_with(Some("[cluster]\ntrash_enabled = true\n")).await;
     let app = build_app(sock.clone(), admin);
@@ -6325,7 +6379,7 @@ async fn a_leftover_search_with_no_target_says_so_and_deletes_nothing() {
     assert!(to.starts_with("/jobs/"), "{to}");
     assert_eq!(acme_ssl_wait_job(&sock, &to).await, "done");
     let (_, page) = acme_dns_get(&app, &cookie, "/settings/backups/orphans").await;
-    assert!(page.contains("No node has an FTP/SFTP target"), "{page}");
+    assert!(page.contains("No server has an FTP/SFTP target"), "{page}");
 
     // Nothing ticked is not a job.
     let resp = acme_dns_post(
@@ -7690,7 +7744,10 @@ async fn monitoring_lists_both_kinds() {
         page.contains("hosted-e2e.cz"),
         "the per-hosting monitor: {page}"
     );
-    assert!(page.contains("URL checks"), "{page}");
+    assert!(
+        page.contains("Other addresses you asked to be watched"),
+        "{page}"
+    );
     assert!(page.contains("https://status.example.org/health"), "{page}");
     assert!(page.contains("expects 204"), "{page}");
     assert!(page.contains("URL check saved."), "{page}");
@@ -7699,16 +7756,7 @@ async fn monitoring_lists_both_kinds() {
         "the master's blind spot is stated: {page}"
     );
     // Both kinds are in the counts at the top: two monitors, no sample yet.
-    assert!(page.contains("No samples yet"), "{page}");
-    let unknown = page
-        .split("No samples yet")
-        .nth(1)
-        .and_then(|rest| rest.split("font-weight:700").nth(1))
-        .and_then(|rest| rest.split('>').nth(1))
-        .and_then(|rest| rest.split('<').next())
-        .map(str::trim)
-        .map(str::to_string);
-    assert_eq!(unknown.as_deref(), Some("2"), "{page}");
+    assert!(page.contains("2 not checked yet"), "{page}");
 }
 
 #[tokio::test]
@@ -7752,7 +7800,7 @@ async fn node_derived_on_save_and_override_wins() {
     assert!(m.node_manual);
     // The page says where it is pinned, by the node's label.
     let (_, page) = acme_dns_get(&app, &cookie, "/monitoring").await;
-    assert!(page.contains("node: Worker"), "{page}");
+    assert!(page.contains("server: Worker"), "{page}");
     // ...and keeps the choice on the form.
     let (_, edit) = acme_dns_get(&app, &cookie, &format!("/monitoring?edit={id}")).await;
     assert!(edit.contains("Change the URL check"), "{edit}");
@@ -7841,7 +7889,7 @@ async fn no_matching_hosting_is_allowed() {
     assert_eq!(m.node_id, None);
     assert!(!m.node_manual);
     let (_, page) = acme_dns_get(&app, &cookie, "/monitoring").await;
-    assert!(page.contains("node: no hosting"), "{page}");
+    assert!(page.contains("server: no website"), "{page}");
 
     // An address that is an IP has no host name to match either.
     let resp = url_save(
@@ -7889,7 +7937,7 @@ async fn a_refused_check_comes_back_in_the_form() {
         let page = body_string(resp).await;
         assert!(page.contains(wanted), "{fields:?}: {page}");
         assert!(
-            page.contains("Add a URL check"),
+            page.contains("Watch another address"),
             "the form is still open: {page}"
         );
         let typed = fields[0].1;
@@ -7995,7 +8043,7 @@ async fn url_checks_need_manage_and_scope_all() {
     assert_eq!(status, StatusCode::OK);
     assert!(page.contains("https://example.org/"), "{page}");
     assert!(
-        !page.contains("Add a URL check") && !page.contains("/delete"),
+        !page.contains("Watch another address") && !page.contains("/delete"),
         "{page}"
     );
     let (_, asked) = acme_dns_get(&app, &reader, "/monitoring?new=1").await;
@@ -8786,7 +8834,7 @@ async fn prefill_fills_the_wizard() {
     let page = wizard_page(&q).await;
     assert!(tag_at(
         &page,
-        "<label class=\"type-card selected\" data-site-type=\"reverse_proxy\""
+        "<label class=\"pick type-card selected\" data-site-type=\"reverse_proxy\""
     )
     .contains("selected"));
     assert!(tag_at(
@@ -9589,4 +9637,1097 @@ async fn the_plugin_zip_needs_a_session() {
         .await
         .unwrap();
     assert_ne!(r.status(), StatusCode::OK);
+}
+
+/// The Security overview repeats what its four pages say. With nothing on
+/// the server, nothing needs anybody, every area is listed, and the group in
+/// the sidebar opens on it.
+#[tokio::test]
+async fn security_overview_lists_every_area_and_its_verdict() {
+    let admin = admin_user::create("kevin", "good-pw").expect("create");
+    let (sock, _d) = start_agent().await;
+    let app = build_app(sock.clone(), admin);
+    let cookie = acme_dns_login(&app, "kevin", "good-pw").await;
+    let (status, page) = acme_dns_get(&app, &cookie, "/security").await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    assert!(page.contains("<h1>Security</h1>"), "{page}");
+    for area in [
+        "Certificates",
+        "WordPress updates",
+        "Protection",
+        "Antivirus",
+    ] {
+        assert!(
+            page.contains(&format!("<span class=\"set-title\">{area}</span>")),
+            "{area}: {page}"
+        );
+    }
+    assert!(page.contains("href=\"/firewall\""), "{page}");
+    assert!(
+        page.contains("No website has a certificate yet."),
+        "the certificate area says so on an empty server: {page}"
+    );
+    assert!(
+        page.contains("data-group=\"security\" open"),
+        "the sidebar group is open on its own page: {page}"
+    );
+}
+
+/// The "What changed" block of a website's Activity tab: the newest audit
+/// entries about one subject. No search is no block, and a subject nothing
+/// was recorded about says so instead of showing an empty frame.
+#[tokio::test]
+async fn recent_changes_fragment_answers_only_a_search() {
+    let admin = admin_user::create("kevin", "good-pw").expect("create");
+    let (sock, _d) = start_agent().await;
+    let app = build_app(sock.clone(), admin);
+    let cookie = acme_dns_login(&app, "kevin", "good-pw").await;
+
+    let (status, none) = acme_dns_get(&app, &cookie, "/audit/recent").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(none.trim().is_empty(), "no search, no block: {none}");
+
+    let (status, quiet) = acme_dns_get(&app, &cookie, "/audit/recent?q=nobody.example").await;
+    assert_eq!(status, StatusCode::OK, "{quiet}");
+    assert!(quiet.contains("What changed"), "{quiet}");
+    assert!(
+        quiet.contains("Nothing has been recorded about this website yet."),
+        "{quiet}"
+    );
+    assert!(!quiet.contains("<html"), "a fragment, not a page: {quiet}");
+}
+
+// ───────── File manager: copy, download as one file, unpack, permissions ─────────
+
+/// A website with a real web root under the agent's temp dir, an admin
+/// session, and the page's CSRF token.
+struct FilesSite {
+    app: axum::Router,
+    sock: PathBuf,
+    cookie: String,
+    csrf: String,
+    root: PathBuf,
+    _dir: tempfile::TempDir,
+}
+
+const FILES_DOMAIN: &str = "files-e2e.example.com";
+
+async fn files_site() -> FilesSite {
+    use hyperion_rpc::codec::{Request as RpcReq, Response as RpcResp};
+    use hyperion_rpc::wire::HostingCreateReq;
+    let admin = admin_user::create("kevin", "good-pw").expect("create");
+    let (sock, dir) = start_agent_with_home().await;
+    let app = build_app(sock.clone(), admin);
+    let cookie = acme_dns_login(&app, "kevin", "good-pw").await;
+    let root = match hyperion_rpc_client::call(
+        &sock,
+        RpcReq::HostingCreate(HostingCreateReq {
+            domain: hyperion_validate::Domain::parse(FILES_DOMAIN).expect("domain"),
+            aliases: vec![],
+            php_version: None,
+            database: None,
+            system_user: None,
+            kind: "php".into(),
+            proxy_upstream_url: None,
+        }),
+    )
+    .await
+    .expect("seed hosting")
+    {
+        RpcResp::HostingCreate(c) => PathBuf::from(c.root_dir),
+        other => panic!("unexpected create: {other:?}"),
+    };
+    assert!(root.starts_with(dir.path()), "{}", root.display());
+    std::fs::create_dir_all(root.join("folder/deep")).expect("mkdir");
+    std::fs::write(root.join("a.txt"), "alpha").expect("write");
+    std::fs::write(root.join("folder/inner.txt"), "inner").expect("write");
+    std::fs::write(root.join("folder/deep/leaf.php"), "<?php").expect("write");
+    let mut w = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    let o = zip::write::SimpleFileOptions::default();
+    {
+        use std::io::Write;
+        w.start_file("plugin/main.php", o).expect("start");
+        w.write_all(b"<?php // main").expect("body");
+        w.start_file("a.txt", o).expect("start");
+        w.write_all(b"from the archive").expect("body");
+    }
+    std::fs::write(
+        root.join("pack.zip"),
+        w.finish().expect("finish").into_inner(),
+    )
+    .expect("write");
+    let (status, page) =
+        acme_dns_get(&app, &cookie, &format!("/hostings/{FILES_DOMAIN}/files")).await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    let csrf = extract_csrf(&page);
+    FilesSite {
+        app,
+        sock,
+        cookie,
+        csrf,
+        root,
+        _dir: dir,
+    }
+}
+
+impl FilesSite {
+    async fn post(&self, uri: &str, fields: &[(&str, &str)]) -> axum::response::Response {
+        let mut body = format!("_csrf={}&selector={FILES_DOMAIN}", self.csrf);
+        for (k, v) in fields {
+            body.push_str(&format!("&{k}={}", enc(v)));
+        }
+        acme_dns_post(&self.app, &self.cookie, uri, body).await
+    }
+}
+
+fn flash_of(resp: &axum::response::Response) -> String {
+    let raw = resp
+        .headers()
+        .get(header::LOCATION)
+        .map(|v| v.to_str().unwrap().to_string())
+        .unwrap_or_default();
+    url::form_urlencoded::parse(raw.as_bytes())
+        .map(|(k, v)| format!("{k}={v}"))
+        .collect::<Vec<_>>()
+        .join("&")
+}
+
+/// A background job's work shows up on disk a moment after the redirect.
+async fn eventually(what: &str, check: impl Fn() -> bool) {
+    for _ in 0..200 {
+        if check() {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    }
+    panic!("never happened: {what}");
+}
+
+fn mode_on_disk(p: &std::path::Path) -> u32 {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::symlink_metadata(p)
+        .expect("stat")
+        .permissions()
+        .mode()
+        & 0o7777
+}
+
+#[tokio::test]
+async fn files_page_names_the_new_actions_where_they_apply() {
+    let s = files_site().await;
+    let (_, page) = acme_dns_get(
+        &s.app,
+        &s.cookie,
+        &format!("/hostings/{FILES_DOMAIN}/files"),
+    )
+    .await;
+    for words in [
+        "Make a copy",
+        "Copy to a folder",
+        "Download as one file",
+        "Who may change this",
+        ">Permissions</button>",
+    ] {
+        assert!(page.contains(words), "{words}: {page}");
+    }
+    assert_eq!(
+        page.matches("data-fm-unpack=").count(),
+        1,
+        "only the archive offers Unpack here: {page}"
+    );
+    assert!(page.contains("data-fm-unpack=\"pack.zip\""), "{page}");
+    assert!(
+        page.contains(&format!(
+            "/hostings/{FILES_DOMAIN}/files/zip?path=folder&dir="
+        )),
+        "a folder downloads as one file: {page}"
+    );
+    assert!(
+        !page.contains("files/zip?path=a.txt"),
+        "a plain file keeps its own download: {page}"
+    );
+
+    // A row names Edit / Download (and Unpack here on an archive); the rest
+    // waits behind one "More" per row, Delete last in the danger colour.
+    let rows = page.matches("class=\"fm-pick\"").count();
+    assert!(rows >= 3, "{page}");
+    assert_eq!(
+        page.matches("class=\"fm-btn fm-more-btn\"").count(),
+        rows,
+        "one More per row: {page}"
+    );
+    assert_eq!(page.matches("role=\"menu\"").count(), rows, "{page}");
+    for item in [
+        ">Rename</button>",
+        "role=\"menuitem\" data-fm-move=",
+        ">Make a copy</button>",
+    ] {
+        assert_eq!(page.matches(item).count(), rows, "{item}: {page}");
+    }
+    assert!(
+        !page.contains("class=\"fm-btn\" data-fm-name=\"rename\""),
+        "Rename is no longer a button on the row: {page}"
+    );
+    let menu = page
+        .split("id=\"fm-menu-1\"")
+        .nth(1)
+        .and_then(|m| m.split("</div>").next())
+        .expect("first row's menu");
+    let del = menu.find(">Delete</button>").expect("Delete in the menu");
+    for other in [">Rename<", ">Move<", ">Make a copy<"] {
+        assert!(
+            menu.find(other).expect(other) < del,
+            "Delete is last: {menu}"
+        );
+    }
+    assert!(menu.contains("class=\"fm-menu-item is-danger\""), "{menu}");
+    // The delete of a row asks in the page's panel, not the small modal.
+    assert!(!page.contains("data-confirm-title=\"Delete"), "{page}");
+    assert!(page.contains("data-fm-del-title=\"Delete the folder folder?\""));
+
+    // Delete, move, unpack and permissions ask in the same full-width panel:
+    // no small centred dialog is left for them.
+    for id in [
+        "fm-del-panel",
+        "fm-move-panel",
+        "fm-unpack-panel",
+        "fm-perm-panel",
+    ] {
+        assert!(
+            page.contains(&format!("<section class=\"fm-ask\" id=\"{id}\"")),
+            "{id}: {page}"
+        );
+    }
+    for gone in ["fm-move-dialog", "fm-unpack-dialog", "fm-perm-dialog"] {
+        assert!(!page.contains(gone), "{gone}: {page}");
+    }
+    assert_eq!(page.matches("class=\"fm-ask-foot\"").count(), 4);
+    assert_eq!(page.matches("class=\"fm-ask-acts\"").count(), 4);
+
+    // The website's own tab strip, the same seven as on its page.
+    let strip = page
+        .split("<nav class=\"tabs site-nav site-tabs\"")
+        .nth(1)
+        .and_then(|n| n.split("</nav>").next())
+        .expect("tab strip");
+    for gone in [">E-mail<", ">Access<"] {
+        assert!(!strip.contains(gone), "{gone}: {strip}");
+    }
+    assert!(strip.contains("aria-current=\"page\">Files</a>"), "{strip}");
+}
+
+#[tokio::test]
+async fn files_copy_of_a_file_is_made_at_once_and_a_folder_in_the_background() {
+    let s = files_site().await;
+    // A file, into the folder it is in: done before the page comes back,
+    // under a name that says it is a copy.
+    let r = s
+        .post(
+            "/hostings/files/bulk",
+            &[
+                ("action", "copy"),
+                ("paths", r#"["a.txt"]"#),
+                ("dest", "/"),
+                ("dir", ""),
+            ],
+        )
+        .await;
+    assert_eq!(r.status(), StatusCode::SEE_OTHER);
+    let loc = flash_of(&r);
+    assert!(loc.contains("ok=Copied 1 item here"), "{loc}");
+    assert_eq!(
+        std::fs::read_to_string(s.root.join("a copy.txt")).expect("the copy"),
+        "alpha"
+    );
+    // Again: the next free name, never over the first copy.
+    s.post(
+        "/hostings/files/bulk",
+        &[
+            ("action", "copy"),
+            ("paths", r#"["a.txt"]"#),
+            ("dest", ""),
+            ("dir", ""),
+        ],
+    )
+    .await;
+    assert!(s.root.join("a copy 2.txt").exists());
+
+    // Into another folder where the name is free.
+    let r = s
+        .post(
+            "/hostings/files/bulk",
+            &[
+                ("action", "copy"),
+                ("paths", r#"["a.txt"]"#),
+                ("dest", "folder"),
+                ("dir", ""),
+            ],
+        )
+        .await;
+    assert!(
+        flash_of(&r).contains("ok=Copied 1 item to folder"),
+        "{}",
+        flash_of(&r)
+    );
+    assert!(s.root.join("folder/a.txt").exists());
+    // And where it is taken: refused, said so, nothing replaced.
+    std::fs::write(s.root.join("folder/a.txt"), "theirs").expect("write");
+    let r = s
+        .post(
+            "/hostings/files/bulk",
+            &[
+                ("action", "copy"),
+                ("paths", r#"["a.txt"]"#),
+                ("dest", "folder"),
+                ("dir", ""),
+            ],
+        )
+        .await;
+    let loc = flash_of(&r);
+    assert!(
+        loc.contains("error=") && loc.contains("already exists"),
+        "{loc}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(s.root.join("folder/a.txt")).expect("read"),
+        "theirs"
+    );
+
+    // A folder is a background job.
+    let r = s
+        .post(
+            "/hostings/files/bulk",
+            &[
+                ("action", "copy"),
+                ("paths", r#"["folder"]"#),
+                ("dest", ""),
+                ("dir", ""),
+            ],
+        )
+        .await;
+    assert_eq!(r.status(), StatusCode::SEE_OTHER);
+    let job = r.headers()[header::LOCATION].to_str().unwrap().to_string();
+    assert!(job.starts_with("/jobs/"), "{job}");
+    let leaf = s.root.join("folder copy/deep/leaf.php");
+    eventually("the folder copy", || leaf.exists()).await;
+    assert_eq!(std::fs::read_to_string(&leaf).expect("read"), "<?php");
+    let (status, page) = acme_dns_get(&s.app, &s.cookie, &job).await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    assert!(page.contains("Copy files"), "{page}");
+    assert!(
+        page.contains(&format!("href=\"/hostings/{FILES_DOMAIN}/files\"")),
+        "the job page leads back to the files: {page}"
+    );
+
+    // A destination that climbs is refused before anything is asked.
+    let r = s
+        .post(
+            "/hostings/files/bulk",
+            &[
+                ("action", "copy"),
+                ("paths", r#"["a.txt"]"#),
+                ("dest", "../up"),
+                ("dir", ""),
+            ],
+        )
+        .await;
+    assert!(
+        flash_of(&r).contains("error=That folder will not work"),
+        "{}",
+        flash_of(&r)
+    );
+    // A source that climbs is refused by the website's server.
+    let r = s
+        .post(
+            "/hostings/files/bulk",
+            &[
+                ("action", "copy"),
+                ("paths", r#"["../../etc/passwd"]"#),
+                ("dest", "folder"),
+                ("dir", ""),
+            ],
+        )
+        .await;
+    assert!(r.status().is_redirection());
+    assert!(!s.root.join("folder/passwd").exists());
+}
+
+#[tokio::test]
+async fn files_download_a_folder_or_ticked_rows_as_one_zip() {
+    let s = files_site().await;
+    let r = get_with(
+        &s.app,
+        &format!("/hostings/{FILES_DOMAIN}/files/zip?path=folder&dir="),
+        &s.cookie,
+    )
+    .await;
+    assert_eq!(r.status(), StatusCode::OK);
+    assert_eq!(r.headers()[header::CONTENT_TYPE], "application/zip");
+    let disp = r.headers()[header::CONTENT_DISPOSITION]
+        .to_str()
+        .unwrap()
+        .to_string();
+    assert!(disp.contains("filename=\"folder.zip\""), "{disp}");
+    let bytes = r.into_body().collect().await.expect("body").to_bytes();
+    let mut ar = zip::ZipArchive::new(std::io::Cursor::new(bytes.to_vec())).expect("a zip");
+    let mut body = String::new();
+    {
+        use std::io::Read;
+        ar.by_name("folder/deep/leaf.php")
+            .expect("entry")
+            .read_to_string(&mut body)
+            .expect("read");
+    }
+    assert_eq!(body, "<?php");
+
+    // Ticked rows: a POST, because the list of paths does not fit a URL.
+    let r = s
+        .post(
+            &format!("/hostings/{FILES_DOMAIN}/files/zip"),
+            &[("paths", r#"["a.txt","folder"]"#), ("dir", "")],
+        )
+        .await;
+    assert_eq!(r.status(), StatusCode::OK);
+    let disp = r.headers()[header::CONTENT_DISPOSITION]
+        .to_str()
+        .unwrap()
+        .to_string();
+    assert!(
+        disp.contains(&format!("{FILES_DOMAIN}-files.zip")),
+        "{disp}"
+    );
+    let bytes = r.into_body().collect().await.expect("body").to_bytes();
+    let ar = zip::ZipArchive::new(std::io::Cursor::new(bytes.to_vec())).expect("a zip");
+    let names: Vec<&str> = ar.file_names().collect();
+    assert!(
+        names.contains(&"a.txt") && names.contains(&"folder/inner.txt"),
+        "{names:?}"
+    );
+
+    // What cannot be packed comes back as a sentence on the page.
+    for bad in ["..%2F..%2Fetc", "nope"] {
+        let r = get_with(
+            &s.app,
+            &format!("/hostings/{FILES_DOMAIN}/files/zip?path={bad}&dir="),
+            &s.cookie,
+        )
+        .await;
+        assert_eq!(r.status(), StatusCode::SEE_OTHER, "{bad}");
+        assert!(
+            flash_of(&r).contains("error=Not downloaded"),
+            "{}",
+            flash_of(&r)
+        );
+    }
+    // Not signed in: no archive.
+    let r = get_with(
+        &s.app,
+        &format!("/hostings/{FILES_DOMAIN}/files/zip?path=folder"),
+        "",
+    )
+    .await;
+    assert_ne!(r.status(), StatusCode::OK);
+}
+
+#[tokio::test]
+async fn files_unpack_runs_in_the_background_and_keeps_what_is_there() {
+    let s = files_site().await;
+    let r = s
+        .post(
+            "/hostings/files/unpack",
+            &[("rel_path", "pack.zip"), ("dir", "")],
+        )
+        .await;
+    assert_eq!(r.status(), StatusCode::SEE_OTHER);
+    let job = r.headers()[header::LOCATION].to_str().unwrap().to_string();
+    assert!(job.starts_with("/jobs/"), "{job}");
+    let main = s.root.join("plugin/main.php");
+    eventually("the archive's file", || main.exists()).await;
+    assert_eq!(
+        std::fs::read_to_string(&main).expect("read"),
+        "<?php // main"
+    );
+    assert_eq!(
+        std::fs::read_to_string(s.root.join("a.txt")).expect("read"),
+        "alpha",
+        "a file that was already there is kept"
+    );
+    assert!(s.root.join("pack.zip").exists(), "the archive stays");
+
+    // Asked to replace: the archive's version wins.
+    s.post(
+        "/hostings/files/unpack",
+        &[("rel_path", "pack.zip"), ("dir", ""), ("overwrite", "1")],
+    )
+    .await;
+    let a = s.root.join("a.txt");
+    eventually("the replaced file", || {
+        std::fs::read_to_string(&a).is_ok_and(|t| t == "from the archive")
+    })
+    .await;
+
+    // Not an archive: said at once, no job.
+    let r = s
+        .post(
+            "/hostings/files/unpack",
+            &[("rel_path", "folder/inner.txt"), ("dir", "folder")],
+        )
+        .await;
+    let loc = flash_of(&r);
+    assert!(
+        loc.contains("path=folder") && loc.contains("is not an archive"),
+        "{loc}"
+    );
+
+    // An archive that tries to leave its folder fails its job and writes
+    // nothing, inside or outside.
+    let mut w = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    let o = zip::write::SimpleFileOptions::default();
+    {
+        use std::io::Write;
+        w.start_file("harmless.txt", o).expect("start");
+        w.write_all(b"x").expect("body");
+        w.start_file("../../escaped.txt", o).expect("start");
+        w.write_all(b"x").expect("body");
+    }
+    std::fs::write(
+        s.root.join("folder/evil.zip"),
+        w.finish().expect("finish").into_inner(),
+    )
+    .expect("write");
+    let r = s
+        .post(
+            "/hostings/files/unpack",
+            &[("rel_path", "folder/evil.zip"), ("dir", "folder")],
+        )
+        .await;
+    let job = r.headers()[header::LOCATION].to_str().unwrap().to_string();
+    let mut page = String::new();
+    for _ in 0..200 {
+        page = acme_dns_get(&s.app, &s.cookie, &job).await.1;
+        if page.contains("climbs out of its folder") {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    }
+    assert!(page.contains("climbs out of its folder"), "{page}");
+    assert!(!s.root.join("folder/harmless.txt").exists());
+    assert!(!s.root.join("escaped.txt").exists());
+    assert!(!s
+        .root
+        .parent()
+        .expect("parent")
+        .join("escaped.txt")
+        .exists());
+}
+
+#[tokio::test]
+async fn files_permissions_are_set_at_once_or_for_a_whole_folder_in_the_background() {
+    let s = files_site().await;
+    let r = s
+        .post(
+            "/hostings/files/chmod",
+            &[
+                ("rel_path", "a.txt"),
+                ("kind", "file"),
+                ("preset", "private"),
+                ("dir", ""),
+            ],
+        )
+        .await;
+    assert_eq!(r.status(), StatusCode::SEE_OTHER);
+    assert!(
+        flash_of(&r).contains("ok=Permissions of a.txt are now 600"),
+        "{}",
+        flash_of(&r)
+    );
+    assert_eq!(mode_on_disk(&s.root.join("a.txt")), 0o600);
+
+    let r = s
+        .post(
+            "/hostings/files/chmod",
+            &[
+                ("rel_path", "a.txt"),
+                ("kind", "file"),
+                ("preset", "custom"),
+                ("mode", "0640"),
+                ("dir", ""),
+            ],
+        )
+        .await;
+    assert!(flash_of(&r).contains("are now 640"), "{}", flash_of(&r));
+    assert_eq!(mode_on_disk(&s.root.join("a.txt")), 0o640);
+
+    // setuid, setgid, sticky and nonsense: refused in words, nothing changes.
+    for bad in ["4755", "2755", "1777", "999", "rw", ""] {
+        let r = s
+            .post(
+                "/hostings/files/chmod",
+                &[
+                    ("rel_path", "a.txt"),
+                    ("kind", "file"),
+                    ("preset", "custom"),
+                    ("mode", bad),
+                    ("dir", ""),
+                ],
+            )
+            .await;
+        assert!(flash_of(&r).contains("error="), "{bad:?}: {}", flash_of(&r));
+        assert_eq!(mode_on_disk(&s.root.join("a.txt")), 0o640, "{bad:?}");
+    }
+    // Outside the website: the server refuses.
+    let r = s
+        .post(
+            "/hostings/files/chmod",
+            &[
+                ("rel_path", "../../x"),
+                ("kind", "file"),
+                ("preset", "standard"),
+                ("dir", ""),
+            ],
+        )
+        .await;
+    assert!(
+        flash_of(&r).contains("error=Permissions of x were not changed"),
+        "{}",
+        flash_of(&r)
+    );
+
+    // A folder alone: at once, and its contents stay.
+    let r = s
+        .post(
+            "/hostings/files/chmod",
+            &[
+                ("rel_path", "folder"),
+                ("kind", "dir"),
+                ("preset", "private"),
+                ("dir", ""),
+            ],
+        )
+        .await;
+    assert!(flash_of(&r).contains("are now 700"), "{}", flash_of(&r));
+    assert_eq!(mode_on_disk(&s.root.join("folder")), 0o700);
+    assert_eq!(mode_on_disk(&s.root.join("folder/inner.txt")), 0o644);
+
+    // With everything inside: a background job; folders and files each get
+    // their own half of the choice.
+    let r = s
+        .post(
+            "/hostings/files/chmod",
+            &[
+                ("rel_path", "folder"),
+                ("kind", "dir"),
+                ("preset", "custom"),
+                ("mode", "750"),
+                ("recursive", "1"),
+                ("dir", ""),
+            ],
+        )
+        .await;
+    let job = r.headers()[header::LOCATION].to_str().unwrap().to_string();
+    assert!(job.starts_with("/jobs/"), "{job}");
+    let leaf = s.root.join("folder/deep/leaf.php");
+    eventually("the folder's contents", || mode_on_disk(&leaf) == 0o640).await;
+    eventually("the folder itself", || {
+        mode_on_disk(&s.root.join("folder")) == 0o750
+    })
+    .await;
+    assert_eq!(mode_on_disk(&s.root.join("folder/deep")), 0o750);
+}
+
+#[tokio::test]
+async fn files_new_actions_are_closed_to_viewers_and_to_forged_posts() {
+    let s = files_site().await;
+    // No CSRF token: refused whoever asks.
+    for (uri, body) in [
+        (
+            "/hostings/files/unpack",
+            format!("selector={FILES_DOMAIN}&rel_path=pack.zip"),
+        ),
+        (
+            "/hostings/files/chmod",
+            format!("selector={FILES_DOMAIN}&rel_path=a.txt&preset=private"),
+        ),
+        (
+            "/hostings/files/bulk",
+            format!("selector={FILES_DOMAIN}&action=copy&paths=%5B%22a.txt%22%5D&dest="),
+        ),
+    ] {
+        let r = acme_dns_post(&s.app, &s.cookie, uri, body).await;
+        assert_eq!(r.status(), StatusCode::FORBIDDEN, "{uri}");
+    }
+    assert!(!s.root.join("plugin").exists());
+    assert!(!s.root.join("a copy.txt").exists());
+
+    // A viewer changes nothing, with a token of their own that is good.
+    let viewer = docker_user(&s.app, &s.sock, "files-viewer", "viewer").await;
+    let (status, page) = acme_dns_get(&s.app, &viewer, "/profile").await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    let csrf = extract_csrf(&page);
+    assert!(!csrf.is_empty(), "the viewer's own token: {page}");
+    // Nor do they get the archive of a website they were not given.
+    let r = get_with(
+        &s.app,
+        &format!("/hostings/{FILES_DOMAIN}/files/zip?path=folder"),
+        &viewer,
+    )
+    .await;
+    assert_ne!(r.status(), StatusCode::OK);
+    for (uri, rest) in [
+        ("/hostings/files/unpack", "rel_path=pack.zip"),
+        (
+            "/hostings/files/chmod",
+            "rel_path=a.txt&preset=private&kind=file",
+        ),
+        (
+            "/hostings/files/bulk",
+            "action=copy&paths=%5B%22a.txt%22%5D&dest=",
+        ),
+    ] {
+        let r = acme_dns_post(
+            &s.app,
+            &viewer,
+            uri,
+            format!("_csrf={csrf}&selector={FILES_DOMAIN}&{rest}"),
+        )
+        .await;
+        assert_eq!(r.status(), StatusCode::FORBIDDEN, "{uri}");
+    }
+    assert!(!s.root.join("plugin").exists());
+    assert!(!s.root.join("a copy.txt").exists());
+    assert_eq!(mode_on_disk(&s.root.join("a.txt")), 0o644);
+}
+
+// ───────────────────────── Log in to WordPress ─────────────────────────
+
+const WPLOGIN_DOMAIN: &str = "login-e2e.example.com";
+
+/// A WordPress-shaped site carrying the Hyperion plugin, with the admin
+/// signed in. `site` is the directory beside the docroot.
+struct WpLoginSite {
+    app: axum::Router,
+    sock: PathBuf,
+    pool: sqlx::SqlitePool,
+    cookie: String,
+    id: String,
+    root: PathBuf,
+    site: PathBuf,
+    _dir: tempfile::TempDir,
+}
+
+async fn wplogin_site() -> WpLoginSite {
+    use hyperion_rpc::codec::{Request as RpcReq, Response as RpcResp};
+    let admin = admin_user::create("kevin", "good-pw").expect("create");
+    let (sock, dir, pool) = start_agent_paths(None, None, true).await;
+    let app = build_app(sock.clone(), admin);
+    let cookie = acme_dns_login(&app, "kevin", "good-pw").await;
+    let id = acme_ssl_hosting(&sock, WPLOGIN_DOMAIN).await;
+    let root = match hyperion_rpc_client::call(
+        &sock,
+        RpcReq::HostingGet(hyperion_rpc::wire::HostingSelector::Id(HostingId(
+            id.clone(),
+        ))),
+    )
+    .await
+    .expect("get")
+    {
+        RpcResp::HostingGet(d) => PathBuf::from(d.root_dir),
+        other => panic!("unexpected get: {other:?}"),
+    };
+    assert!(root.starts_with(dir.path()), "{}", root.display());
+    let site = root.parent().expect("site dir").to_path_buf();
+    std::fs::create_dir_all(root.join("wp-content")).expect("docroot");
+    std::fs::create_dir_all(site.join("tmp")).expect("tmp");
+    hyperion_adapters::wpplugin::ensure_loader(root.to_str().expect("utf8"), "")
+        .await
+        .expect("loader");
+    WpLoginSite {
+        app,
+        sock,
+        pool,
+        cookie,
+        id,
+        root,
+        site,
+        _dir: dir,
+    }
+}
+
+impl WpLoginSite {
+    async fn panel(&self, cookie: &str, place: &str) -> (StatusCode, String) {
+        acme_dns_get(
+            &self.app,
+            cookie,
+            &format!("/hostings/{}/wp-login-panel?place={place}", self.id),
+        )
+        .await
+    }
+
+    async fn login(&self, cookie: &str, csrf: &str, extra: &str) -> axum::response::Response {
+        acme_dns_post(
+            &self.app,
+            cookie,
+            "/hostings/wp/login",
+            format!("_csrf={}&selector={}{extra}", enc(csrf), self.id),
+        )
+        .await
+    }
+
+    fn ticket(&self) -> Option<serde_json::Value> {
+        let raw = std::fs::read_to_string(self.site.join("tmp/hyperion-login.json")).ok()?;
+        serde_json::from_str(&raw).ok()
+    }
+
+    async fn audit(&self) -> Vec<hyperion_state::audit::AuditEntry> {
+        hyperion_state::audit::list(&self.pool, 1000)
+            .await
+            .expect("audit")
+    }
+}
+
+/// The token in the page that opens the link, after checking the link is on
+/// the site's own address.
+fn wplogin_token(page: &str) -> String {
+    let at = page
+        .find("http-equiv=\"refresh\" content=\"0;url=")
+        .unwrap_or_else(|| panic!("no forward in the page: {page}"));
+    let url = &page[at + "http-equiv=\"refresh\" content=\"0;url=".len()..];
+    let url = &url[..url.find('"').expect("quote")];
+    let rest = url
+        .strip_prefix(&format!("https://{WPLOGIN_DOMAIN}/"))
+        .or_else(|| url.strip_prefix(&format!("http://{WPLOGIN_DOMAIN}/")))
+        .unwrap_or_else(|| panic!("the link is not on the website's own address"));
+    let token = rest
+        .strip_prefix("wp-admin/admin-ajax.php?action=hyperion_login&amp;hyperion_login=")
+        .unwrap_or_else(|| panic!("unexpected path in the link"));
+    assert_eq!(token.len(), 64, "token length");
+    assert!(token.bytes().all(|b| b.is_ascii_hexdigit()));
+    token.to_string()
+}
+
+/// The whole path: the button on the page, the POST behind it, the ticket on
+/// disk, and what the audit log keeps.
+#[tokio::test]
+async fn wp_login_opens_a_one_time_link_on_the_sites_own_address() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let s = wplogin_site().await;
+
+    // The Overview entry: a form that opens a new tab.
+    let (status, task) = s.panel(&s.cookie, "task").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(task.contains("Log in to WordPress"), "{task}");
+    assert!(task.contains(r#"action="/hostings/wp/login""#) && task.contains(r#"target="_blank""#));
+    // The tool: the stub site has two administrators, so there is a choice.
+    let (_, tool) = s.panel(&s.cookie, "tool").await;
+    assert!(
+        tool.contains("<select") && tool.contains(">admin</option>"),
+        "{tool}"
+    );
+    assert!(tool.contains(">second-admin</option>"));
+    assert!(tool.contains("The link works once and for one minute."));
+    let csrf = extract_csrf_named(&tool, "/hostings/wp/login");
+
+    // No token, no link.
+    let resp = s.login(&s.cookie, "", "").await;
+    assert_eq!(resp.status(), StatusCode::FORBIDDEN);
+    assert!(s.ticket().is_none());
+
+    // The click.
+    let resp = s.login(&s.cookie, &csrf, "").await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    let h = resp.headers();
+    assert!(h.get(header::LOCATION).is_none());
+    assert!(h
+        .get(header::CACHE_CONTROL)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.contains("no-store")));
+    let page = body_string(resp).await;
+    assert!(page.contains(r#"<meta name="referrer" content="no-referrer">"#));
+    let token = wplogin_token(&page);
+    assert!(page.contains("as admin"), "{page}");
+
+    // On disk: the hash, the first administrator, a minute — and 0600.
+    let ticket = s.ticket().expect("ticket");
+    assert_eq!(ticket["h"], sha256_hex(token.as_bytes()));
+    assert_eq!(ticket["u"], 1);
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("clock")
+        .as_secs() as i64;
+    let left = ticket["e"].as_i64().expect("expiry") - now;
+    assert!((50..=60).contains(&left), "{left}");
+    let path = s.site.join("tmp/hyperion-login.json");
+    assert_eq!(
+        std::fs::metadata(&path).expect("md").permissions().mode() & 0o7777,
+        0o600
+    );
+    assert!(!std::fs::read_to_string(&path)
+        .expect("read")
+        .contains(&token));
+    assert!(hyperion_adapters::wplogin::is_installed(s.root.to_str().expect("utf8")).await);
+
+    // The operator's pick.
+    let resp = s.login(&s.cookie, &csrf, "&wp_user_id=5").await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    let page = body_string(resp).await;
+    let second = wplogin_token(&page);
+    assert_ne!(second, token);
+    assert!(page.contains("as second-admin"));
+    assert_eq!(s.ticket().expect("ticket")["u"], 5);
+    // Somebody who is not an administrator of the site.
+    let resp = s.login(&s.cookie, &csrf, "&wp_user_id=77").await;
+    assert_eq!(resp.status(), StatusCode::CONFLICT);
+    assert!(body_string(resp).await.contains("not an administrator"));
+    assert_eq!(
+        s.ticket().expect("ticket")["u"],
+        5,
+        "the refusal stored nothing"
+    );
+    let resp = s.login(&s.cookie, &csrf, "&wp_user_id=abc").await;
+    assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+
+    // The audit log names who, where and as whom. Nothing in it is a link.
+    let rows = s.audit().await;
+    let made: Vec<_> = rows
+        .iter()
+        .filter(|r| r.action == "wordpress.login_link")
+        .collect();
+    assert_eq!(made.len(), 3, "two links and one refusal");
+    assert!(made.iter().all(|r| r.actor_label == "kevin"));
+    assert!(made
+        .iter()
+        .all(|r| r.target.as_deref() == Some(s.id.as_str())));
+    assert!(made
+        .iter()
+        .any(|r| r.result == "ok" && r.payload_json.contains("second-admin")));
+    assert!(made.iter().any(|r| r.result == "refused"));
+    for r in &rows {
+        let all = format!("{} {:?} {}", r.action, r.target, r.payload_json);
+        assert!(
+            !all.contains(&token) && !all.contains(&second) && !all.contains("hyperion_login="),
+            "{all}"
+        );
+    }
+}
+
+/// `WpManage` on a site the caller may manage, exactly as for the other
+/// WordPress actions: a customer on their own site yes, a viewer never,
+/// an operator without the site no.
+#[tokio::test]
+async fn wp_login_follows_the_wordpress_capability() {
+    let s = wplogin_site().await;
+    let customer = acme_ssl_user(&s.app, &s.sock, "customer", Some(&s.id)).await;
+    let viewer = acme_ssl_user(&s.app, &s.sock, "viewer", Some(&s.id)).await;
+    let stranger = acme_ssl_user(&s.app, &s.sock, "operator", None).await;
+
+    let (_, task) = s.panel(&customer, "task").await;
+    assert!(task.contains(r#"action="/hostings/wp/login""#), "{task}");
+    let csrf = extract_csrf_named(&task, "/hostings/wp/login");
+    let resp = s.login(&customer, &csrf, "").await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    wplogin_token(&body_string(resp).await);
+    assert!(s
+        .audit()
+        .await
+        .iter()
+        .any(|r| r.action == "wordpress.login_link" && r.actor_label == "ssl-customer"));
+    std::fs::remove_file(s.site.join("tmp/hyperion-login.json")).expect("rm ticket");
+
+    for (who, cookie) in [
+        ("viewer", &viewer),
+        ("operator without the site", &stranger),
+    ] {
+        // No row on the Overview, a line instead of a button on the tab.
+        let (status, task) = s.panel(cookie, "task").await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(task.trim(), "", "{who}");
+        let (_, tool) = s.panel(cookie, "tool").await;
+        assert!(!tool.contains("<form"), "{who}: {tool}");
+        assert!(tool.contains("may not manage WordPress"), "{who}: {tool}");
+        // And the POST itself, with a token that would otherwise do.
+        let csrf = acme_ssl_csrf(&s.app, cookie).await;
+        let resp = s.login(cookie, &csrf, "").await;
+        assert_eq!(resp.status(), StatusCode::FORBIDDEN, "{who}");
+        assert!(s.ticket().is_none(), "{who}");
+    }
+    // Signed out.
+    let resp = s.login("", "", "").await;
+    assert_ne!(resp.status(), StatusCode::OK);
+    assert!(s.ticket().is_none());
+}
+
+/// No plugin, no WordPress, suspended: a line that says so, and a POST that
+/// makes nothing.
+#[tokio::test]
+async fn wp_login_is_not_offered_where_it_cannot_work() {
+    use hyperion_rpc::codec::{Request as RpcReq, Response as RpcResp};
+    let s = wplogin_site().await;
+    let csrf = acme_ssl_csrf(&s.app, &s.cookie).await;
+    let root = s.root.to_str().expect("utf8").to_string();
+
+    // The plugin is not on the site.
+    std::fs::remove_file(hyperion_adapters::wpplugin::loader_path(&root)).expect("rm loader");
+    for place in ["task", "tool"] {
+        let (_, html) = s.panel(&s.cookie, place).await;
+        assert!(!html.contains("<form"), "{place}: {html}");
+        assert!(
+            html.contains("The Hyperion plugin is not on this website"),
+            "{place}: {html}"
+        );
+    }
+    let resp = s.login(&s.cookie, &csrf, "").await;
+    assert_eq!(resp.status(), StatusCode::CONFLICT);
+    assert!(body_string(resp)
+        .await
+        .contains("Hyperion plugin is not on this website"));
+    assert!(s.ticket().is_none());
+    assert!(!hyperion_adapters::wplogin::is_present(&root).await);
+    hyperion_adapters::wpplugin::ensure_loader(&root, "")
+        .await
+        .expect("loader");
+
+    // Suspended.
+    match hyperion_rpc_client::call(
+        &s.sock,
+        RpcReq::HostingSuspend {
+            sel: hyperion_rpc::wire::HostingSelector::Id(HostingId(s.id.clone())),
+            reason: hyperion_types::SuspendReason::Manual { message: None },
+        },
+    )
+    .await
+    .expect("suspend")
+    {
+        RpcResp::HostingSuspend => {}
+        other => panic!("unexpected suspend: {other:?}"),
+    }
+    let (_, tool) = s.panel(&s.cookie, "tool").await;
+    assert!(
+        !tool.contains("<form") && tool.contains("suspended"),
+        "{tool}"
+    );
+    let resp = s.login(&s.cookie, &csrf, "").await;
+    assert_eq!(resp.status(), StatusCode::CONFLICT);
+    assert!(s.ticket().is_none());
+    match hyperion_rpc_client::call(
+        &s.sock,
+        RpcReq::HostingResume(hyperion_rpc::wire::HostingSelector::Id(HostingId(
+            s.id.clone(),
+        ))),
+    )
+    .await
+    .expect("resume")
+    {
+        RpcResp::HostingResume => {}
+        other => panic!("unexpected resume: {other:?}"),
+    }
+
+    // Not WordPress: no entry among the tasks at all.
+    std::fs::remove_dir_all(s.root.join("wp-content")).expect("rm wp");
+    let (_, task) = s.panel(&s.cookie, "task").await;
+    assert_eq!(task.trim(), "");
+    let (_, tool) = s.panel(&s.cookie, "tool").await;
+    assert!(tool.contains("does not run WordPress"), "{tool}");
+    let resp = s.login(&s.cookie, &csrf, "").await;
+    assert_eq!(resp.status(), StatusCode::CONFLICT);
+    assert!(s.ticket().is_none());
 }

@@ -23,8 +23,9 @@
   </div>
 {% endif %}
 
+<div class="wz imp-body">
+<p class="wz-lead imp-lead">A small plugin on the old website sends it here. You need to be able to log in to that WordPress as an administrator, nothing else.</p>
 <div class="group wpm">
-  <div class="ghead">Move a WordPress site from any host</div>
 
   <div class="item wpm-step{% if minted.is_some() %} is-done{% endif %}" data-wpm-step>
     <span class="wpm-num" aria-hidden="true">
@@ -32,13 +33,13 @@
       <svg class="wpm-tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
     </span>
     <div class="wpm-body">
-      <h3>Install the plugin on the source site</h3>
-      <p>In its wp-admin: <em>Plugins → Add New → Upload Plugin</em>, then activate it. Installing it changes nothing on the site.</p>
-      <p class="wpm-meta">hyperion-migrate.zip · version {{ plugin_version }} · WordPress 4.7+ · PHP 5.6+</p>
+      <h3>Install the plugin on the old website</h3>
+      <p>In its administration go to <em>Plugins → Add New → Upload Plugin</em>, then activate it. Installing it changes nothing on the website.</p>
+      <p class="wpm-meta">hyperion-migrate.zip · version {{ plugin_version }} · works on WordPress 4.7 and newer, PHP 5.6 and newer</p>
     </div>
     <a class="btn wpm-download{% if minted.is_none() %} primary{% endif %}" href="/import/wordpress/hyperion-migrate.zip" download data-wpm-download>
       <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-      Download plugin
+      Download the plugin
     </a>
   </div>
 
@@ -48,30 +49,30 @@
       <svg class="wpm-tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
     </span>
     <div class="wpm-body wpm-wide">
-      <h3>Generate a code for this transfer</h3>
+      <h3>{% if minted.is_some() %}This is the code for this transfer{% else %}Make a code for this transfer{% endif %}</h3>
       {% if let Some(m) = minted %}
       <div id="import-code">
-        <pre class="code-block import-oneliner"><code>{{ m.code }}</code></pre>
-        <div class="wpm-code-actions">
-          <button class="btn primary" type="button" data-copy="{{ m.code }}">Copy code</button>
-          <span class="text-soft small">Valid for 4 hours, extended automatically while a transfer runs. It lets its holder upload a site to this panel, so treat it like a password.</span>
+        <div class="cmd-block is-code">
+          <code>{{ m.code }}</code>
+          <button class="btn small" type="button" data-copy="{{ m.code }}">Copy code</button>
         </div>
+        <p class="wpm-landing">Works for 4 hours, and longer while a transfer is running. Whoever has it can send a website to this panel, so treat it like a password.</p>
         {% if !m.target_domain.is_empty() %}
-        <p class="text-soft small wpm-landing">The site will land as <strong>{{ m.target_domain }}</strong>, with its URLs rewritten to match.</p>
+        <p class="wpm-landing">The website will land as <strong>{{ m.target_domain }}</strong>, with its links rewritten to match.</p>
         {% endif %}
       </div>
       {% else %}
-      <p>Leave “Import as” empty to keep the site's own domain.</p>
+      <p>Leave “Import as” empty to keep the website's own address.</p>
       {% endif %}
       <form method="post" action="/import/wordpress/mint" class="import-mint wpm-mint">
         <input type="hidden" name="_csrf" value="{{ csrf_token }}">
         <div class="field">
           <label for="target_domain">Import as <span class="text-soft">(optional)</span></label>
-          <input id="target_domain" name="target_domain" type="text" placeholder="keep the site's domain" autocomplete="off" spellcheck="false">
+          <input id="target_domain" name="target_domain" type="text" placeholder="keep the website's own address" autocomplete="off" spellcheck="false">
         </div>
         {% if !profiles.is_empty() %}
         <div class="field">
-          <label for="profile_id">Profile <span class="text-soft">(optional)</span></label>
+          <label for="profile_id">Plan <span class="text-soft">(optional)</span></label>
           <select id="profile_id" name="profile_id">
             <option value="">None</option>
             {% for p in profiles %}
@@ -81,7 +82,7 @@
         </div>
         {% endif %}
         <button class="btn" type="submit" data-wpm-mint>
-          {% if minted.is_some() %}Generate another code{% else %}Generate code{% endif %}
+          {% if minted.is_some() %}Make another code{% else %}Make the code{% endif %}
         </button>
       </form>
     </div>
@@ -90,19 +91,19 @@
   <div class="item wpm-step">
     <span class="wpm-num" aria-hidden="true"><span class="wpm-digit">3</span></span>
     <div class="wpm-body">
-      <h3>Paste it in the plugin and start</h3>
-      <p>Under <em>Tools → Hyperion Migration</em>. Keep that tab open while it transfers. If it closes, open the page again and the transfer carries on where it stopped. The site stays online throughout.</p>
+      <h3>Paste it in the plugin and press Start</h3>
+      <p>In the old website open <em>Tools → Hyperion Migration</em>. Keep that tab open while it sends. If it closes, open the page again and it carries on where it stopped. The old website stays online the whole time.</p>
     </div>
   </div>
 
   <div class="item muted wpm-scope">
     <div>
       <h4>Comes across</h4>
-      <p>Files, the database and wp-config.php, with URLs and database settings adapted to the new home. Works on any host, with no SSH and no panel access.</p>
+      <p>Files, the database and the WordPress settings, adapted to their new home. Works from any hosting company, with no SSH and no access to their panel.</p>
     </div>
     <div>
       <h4>Stays behind</h4>
-      <p>Mailboxes and DNS records, plus caches and old backups. The site lands on this node; use <a href="/hostings/transfer">Move</a> afterwards to put it on another.</p>
+      <p>Mailboxes and DNS records, caches and old backups. The website lands on this server; use Move or copy on its page afterwards to put it on another.</p>
     </div>
   </div>
 </div>
@@ -112,6 +113,7 @@
      data-poll-visible data-poll-ms="3000">
   <div class="ghead">Transfers</div>
   <div class="item text-soft small">Loading…</div>
+</div>
 </div>
 
 {% endblock %}

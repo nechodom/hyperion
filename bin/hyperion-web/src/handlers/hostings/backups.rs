@@ -98,7 +98,7 @@ pub(crate) async fn configured_backup_targets(
             match r.secret_key_id.as_deref() {
                 None => "missing its secret key".to_string(),
                 Some(p) if tokio::fs::metadata(p).await.is_err() => {
-                    "missing its secret key file on this node".to_string()
+                    "missing its secret key file on this server".to_string()
                 }
                 Some(_) => String::new(),
             }
@@ -855,11 +855,13 @@ pub async fn post_set_backup_cadence(
         let err = match saved {
             Ok(RpcResponse::HostingKvSet) => continue,
             Ok(RpcResponse::Error(e)) => {
-                format!("The schedule was not saved — the owning node refused it: {e}")
+                format!("The schedule was not saved — the server it lives on refused it: {e}")
             }
             Ok(_) => "The schedule was not saved — unexpected response.".into(),
             Err(e) => {
-                format!("The schedule was not saved — the owning node could not be reached: {e}")
+                format!(
+                    "The schedule was not saved — the server it lives on could not be reached: {e}"
+                )
             }
         };
         return back("flash_error", &err);
@@ -956,7 +958,7 @@ pub async fn post_set_backup_target(
             "/hostings/{}?flash_error={}#backups",
             sel_url,
             urlencoding(&format!(
-                "The off-site destination was not saved — the owning node refused it: {e}"
+                "The off-site destination was not saved — the server it lives on refused it: {e}"
             ))
         ))
         .into_response()),
@@ -965,7 +967,7 @@ pub async fn post_set_backup_target(
             "/hostings/{}?flash_error={}#backups",
             sel_url,
             urlencoding(&format!(
-                "The off-site destination was not saved — the owning node could not be reached: {e}"
+                "The off-site destination was not saved — the server it lives on could not be reached: {e}"
             ))
         ))
         .into_response()),

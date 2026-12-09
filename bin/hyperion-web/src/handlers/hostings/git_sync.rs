@@ -172,9 +172,9 @@ pub(super) async fn gitsync_load(
     match crate::dispatcher::dispatch_to_node(state, owner, Request::GitSyncView { sel }).await {
         Ok(RpcResponse::GitSyncView(v)) => Ok(v),
         Ok(RpcResponse::Error(e)) => Err(e.to_string()),
-        Ok(_) => Err("unexpected response from the node".into()),
+        Ok(_) => Err("unexpected response from the server".into()),
         Err(e) => Err(format!(
-            "Could not read the deploy settings from the node ({e})."
+            "Could not read the deploy settings from the server ({e})."
         )),
     }
 }
@@ -260,7 +260,7 @@ pub async fn get_gitsync_panel(
     .await
     .is_err()
     {
-        return Ok(fail("You do not have access to this hosting.".into()));
+        return Ok(fail("You do not have access to this website.".into()));
     }
     match gitsync_load(&state, owner.as_deref(), sel).await {
         Ok(mut view) => {
@@ -375,12 +375,12 @@ pub async fn post_gitsync_config(
             ..Default::default()
         },
         Ok(_) => GitSyncCardExtras {
-            error: Some("unexpected response from the node".into()),
+            error: Some("unexpected response from the server".into()),
             form: Some(config),
             ..Default::default()
         },
         Err(e) => GitSyncCardExtras {
-            error: Some(format!("Could not save on the node ({e}).")),
+            error: Some(format!("Could not save on the server ({e}).")),
             form: Some(config),
             ..Default::default()
         },
@@ -435,11 +435,11 @@ pub async fn post_gitsync_genkey(
             ..Default::default()
         },
         Ok(_) => GitSyncCardExtras {
-            error: Some("unexpected response from the node".into()),
+            error: Some("unexpected response from the server".into()),
             ..Default::default()
         },
         Err(e) => GitSyncCardExtras {
-            error: Some(format!("Could not make a key on the node ({e}).")),
+            error: Some(format!("Could not make a key on the server ({e}).")),
             ..Default::default()
         },
     };
@@ -491,11 +491,11 @@ pub async fn post_gitsync_check(
             ..Default::default()
         },
         Ok(_) => GitSyncCardExtras {
-            error: Some("unexpected response from the node".into()),
+            error: Some("unexpected response from the server".into()),
             ..Default::default()
         },
         Err(e) => GitSyncCardExtras {
-            error: Some(format!("Could not test access from the node ({e}).")),
+            error: Some(format!("Could not test access from the server ({e}).")),
             ..Default::default()
         },
     };
@@ -550,11 +550,11 @@ pub async fn post_gitsync_disconnect(
             ..Default::default()
         },
         Ok(_) => GitSyncCardExtras {
-            error: Some("unexpected response from the node".into()),
+            error: Some("unexpected response from the server".into()),
             ..Default::default()
         },
         Err(e) => GitSyncCardExtras {
-            error: Some(format!("Could not disconnect on the node ({e}).")),
+            error: Some(format!("Could not disconnect on the server ({e}).")),
             ..Default::default()
         },
     };
@@ -655,10 +655,10 @@ pub async fn post_git_webhook(
     use axum::http::StatusCode;
     let sel = match parse_selector(&id) {
         Ok(s) => s,
-        Err(_) => return (StatusCode::NOT_FOUND, "no such hosting").into_response(),
+        Err(_) => return (StatusCode::NOT_FOUND, "no such website").into_response(),
     };
     let Ok((_, owner)) = find_hosting_anywhere(&state, sel.clone()).await else {
-        return (StatusCode::NOT_FOUND, "no such hosting").into_response();
+        return (StatusCode::NOT_FOUND, "no such website").into_response();
     };
     let view = match crate::dispatcher::dispatch_to_node(
         &state,
@@ -668,7 +668,7 @@ pub async fn post_git_webhook(
     .await
     {
         Ok(RpcResponse::GitSyncView(v)) => v,
-        _ => return (StatusCode::NOT_FOUND, "no such hosting").into_response(),
+        _ => return (StatusCode::NOT_FOUND, "no such website").into_response(),
     };
     if !view.config.webhook_enabled || view.webhook_secret.is_empty() {
         return (StatusCode::NOT_FOUND, "auto-deploy is off").into_response();
@@ -836,7 +836,7 @@ mod gitsync_card_tests {
                 check: Some(GitSyncCheck {
                     ok: true,
                     commit: "def5678".into(),
-                    message: "This node can read acme/site and its branch main.".into(),
+                    message: "This server can read acme/site and its branch main.".into(),
                     detail: String::new(),
                 }),
                 ..Default::default()

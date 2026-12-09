@@ -9,9 +9,9 @@
         {% if job.state == "running" %}
           <span class="spinner-inline"></span>
         {% else if job.state == "done" %}
-          <span class="pill ok">DONE</span>
+          <span class="pill ok">Done</span>
         {% else if job.state == "failed" %}
-          <span class="pill err">FAILED</span>
+          <span class="pill err">Failed</span>
         {% else %}
           <span class="pill">{{ job.state }}</span>
         {% endif %}
@@ -42,7 +42,7 @@
         {% if s.state == "running" %}
           <span class="spinner-inline" style="flex:none"></span>
         {% else %}
-          <span class="{{ s.pill_class() }}" style="font-size:0.58rem;min-width:3.6rem;text-align:center;flex:none">{{ s.state }}</span>
+          <span class="{{ s.pill_class() }}" style="font-size:13px;min-width:4.5rem;flex:none">{{ s.state }}</span>
         {% endif %}
         <div style="flex:1;min-width:0">
           <div class="small">{{ s.label }}{% if !s.note.is_empty() %} <span class="text-soft">· {{ s.note }}</span>{% endif %}</div>

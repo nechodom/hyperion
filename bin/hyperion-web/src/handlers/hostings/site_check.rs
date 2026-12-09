@@ -66,7 +66,7 @@ pub async fn get_sitecheck_panel(
     {
         return Ok(card(
             None,
-            Some("You do not have access to this hosting.".into()),
+            Some("You do not have access to this website.".into()),
         ));
     }
     match crate::dispatcher::dispatch_to_node(
@@ -78,7 +78,10 @@ pub async fn get_sitecheck_panel(
     {
         Ok(RpcResponse::SiteCheckLast(r)) => Ok(card(r, None)),
         Ok(RpcResponse::Error(e)) => Ok(card(None, Some(e.to_string()))),
-        Ok(_) => Ok(card(None, Some("unexpected response from the node".into()))),
+        Ok(_) => Ok(card(
+            None,
+            Some("unexpected response from the server".into()),
+        )),
         Err(e) => Ok(card(None, Some(e.to_string()))),
     }
 }
@@ -157,7 +160,7 @@ pub async fn post_site_check(
                 Ok(RpcResponse::Error(e)) => reporter.finish(false, Some(e.to_string())).await,
                 Ok(_) => {
                     reporter
-                        .finish(false, Some("unexpected response from the node".into()))
+                        .finish(false, Some("unexpected response from the server".into()))
                         .await
                 }
                 Err(e) => reporter.finish(false, Some(e.to_string())).await,

@@ -114,28 +114,28 @@ pub const RETRYABLE_KINDS: &[&str] = &["migration", "hosting_clone", "profile_ap
 /// now leads with this and keeps the identifier for the filter only.
 pub fn job_kind_label(kind: &str) -> String {
     match kind {
-        "migration" => "Move hosting",
-        "hosting_clone" => "Copy hosting",
-        "hosting_import_url" => "Import hosting from a bundle URL",
-        "hosting_delete" => "Delete hosting",
+        "migration" => "Move website",
+        "hosting_clone" => "Copy website",
+        "hosting_import_url" => "Import website from a bundle URL",
+        "hosting_delete" => "Delete website",
         "hosting_restore" | "restore" => "Restore backup",
         "backup" | "hosting_backup" => "Backup",
         "install" => "Install service",
         "acme_issue" => "Issue certificate",
         "cert_renew" => "Renew certificate",
         "cert_renew_all" => "Renew all certificates",
-        "node_update" => "Update node",
-        "post_create_setup" => "Set up new hosting",
+        "node_update" => "Update server",
+        "post_create_setup" => "Set up new website",
         "wp_install" => "Install WordPress",
         "modsec_install" => "Install ModSecurity + OWASP CRS",
-        "docker_node_install" => "Turn on the Docker module for a node",
-        "docker_node_remove" => "Remove the Docker module from a node",
+        "docker_node_install" => "Turn on the Docker module for a server",
+        "docker_node_remove" => "Remove the Docker module from a server",
         "docker_cluster_remove" => "Remove the Docker module",
         "wp_reinstall" => "Reinstall WordPress core",
         "wp_reinstall_all" => "Reinstall WordPress core everywhere",
         "wp_core_update" => "Update WordPress core",
         "profile_apply" => "Apply profile",
-        "profile_reapply_all" => "Re-apply profile to all hostings",
+        "profile_reapply_all" => "Apply the plan again to all its websites",
         "rofs_fix" => "Fix read-only filesystem",
         "db_reset" => "Reset database",
         "panel_import" => "Import from another panel",
@@ -147,6 +147,9 @@ pub fn job_kind_label(kind: &str) -> String {
         "cwv_measure" => "Measure Core Web Vitals",
         "normalize_www" => "Normalize www redirect",
         "bulk" => "Bulk action",
+        "files_copy" => "Copy files",
+        "files_unpack" => "Unpack an archive",
+        "files_chmod" => "Change file permissions",
         "offsite-orphan-scan" => "Search for leftover backups",
         "offsite-orphan-delete" => "Delete leftover backups",
         other => return crate::handlers::stats::fmt_action_label(other),
@@ -1134,6 +1137,7 @@ mod tests {
             avg_response_ms_24h: 0,
             last_sampled_at: 0,
             node_id: node.into(),
+            hours: Vec::new(),
         };
         let cert = |node: &str, days: i64, issuer: &str| hyperion_types::CertOverviewItem {
             days_left: days,
@@ -1166,7 +1170,7 @@ mod tests {
             "01a0f15b-b22e-750c-b871-6b348ee5ad1c"
         ));
         assert!(!looks_like_hosting_id("example.cz"));
-        assert!(!looks_like_hosting_id("3 hostings"));
+        assert!(!looks_like_hosting_id("3 websites"));
         assert!(!looks_like_hosting_id(
             "01a0f15b-b22e-750c-b871-6b348ee5ad1"
         ));

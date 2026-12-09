@@ -6,11 +6,11 @@
     <svg class="h-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
     <h2>SFTP (SSH keys)</h2>
     <span class="acc-meta">
-    {% if sftp.enabled %}<span class="pill ok" style="font-size:0.65rem">enabled</span>
-    {% else %}<span class="pill" style="font-size:0.65rem">disabled</span>{% endif %}
+    {% if sftp.enabled %}<span class="pill ok" style="font-size:12px">enabled</span>
+    {% else %}<span class="pill" style="font-size:12px">disabled</span>{% endif %}
     <svg class="acc-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></span>
   </summary>
-  <p class="muted" style="margin:-0.3rem 0 0.75rem;font-size:0.85rem">
+  <p class="muted" style="margin:-0.3rem 0 0.75rem;font-size:13px">
     Key-only, chrooted SFTP — no password, no shell. The customer lands in
     their site root and can upload to <code>htdocs</code>. Safer than FTP:
     nothing crosses the wire in plain text.
@@ -23,7 +23,7 @@
   {% if sftp.enabled %}
   <dl class="kv" style="margin-bottom:0.75rem">
     <dt>Connect</dt>
-    <dd><code style="font-size:0.82rem">sftp {{ sftp.system_user }}@{{ sftp.host_hint }}</code> <span class="text-soft">(port 22)</span></dd>
+    <dd><code style="font-size:13px">sftp {{ sftp.system_user }}@{{ sftp.host_hint }}</code> <span class="text-soft">(port 22)</span></dd>
     <dt>Lands in</dt>
     <dd><span class="text-soft">site root — run <code>cd htdocs</code> to reach the web files</span></dd>
   </dl>

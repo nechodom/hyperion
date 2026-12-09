@@ -22,10 +22,10 @@
       <summary>What counts as left over</summary>
       <ul>
         <li>A site deleted without ticking &ldquo;Also delete this site's backups from the off-site FTP target&rdquo; leaves its files on the target, and nothing in the panel points at them any more.</li>
-        <li>A file counts when <strong>no hosting on any node</strong> uses its domain as its name or an alias, sites in the trash included. If any node does not answer, nothing counts: that node could be hosting the site.</li>
+        <li>A file counts when <strong>no website on any server</strong> uses its domain as its name or an alias, sites in the trash included. If any server does not answer, nothing counts: that server could be website the site.</li>
         <li>The domain is read from the file name, which a backup run writes as <code>&lt;domain&gt;-&lt;time&gt;.tar.gz</code>, <code>.tgz</code> or <code>.sql</code>. Anything else is listed as unknown and cannot be deleted from here.</li>
         <li>Nothing goes unless you tick it. These can be the only copy of a site that is gone, and a delete cannot be undone. An archive and its database dump are two files: tick both.</li>
-        <li>Every node is asked again when you delete, and a file whose domain has come back since is left alone.</li>
+        <li>Every server is asked again when you delete, and a file whose domain has come back since is left alone.</li>
       </ul>
     </details>
   </div>
@@ -36,8 +36,8 @@
 <div class="flash error" id="orphan-refused">
   <svg class="flash-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
   <div class="flash-body">
-    <strong>Nothing is called left over, because not every node answered.</strong>
-    A node that did not answer could be hosting any of these sites. Bring it back, or remove it from Nodes if it is gone for good, then search again.
+    <strong>Nothing is called left over, because not every server answered.</strong>
+    A server that did not answer could be website any of these sites. Bring it back, or remove it from Servers if it is gone for good, then search again.
     <ul style="margin:0.4rem 0 0">
       {% for why in r.refused %}<li>{{ why }}</li>{% endfor %}
     </ul>
@@ -47,7 +47,7 @@
 <div class="group">
   <div class="ghead">Result</div>
   <div class="item" id="orphan-no-target">
-    <p class="small" style="margin:0">No node has an FTP/SFTP target, so there is nothing to search. S3 targets are not covered here.</p>
+    <p class="small" style="margin:0">No server has an FTP/SFTP target, so there is nothing to search. S3 targets are not covered here.</p>
   </div>
 </div>
 {% endif %}
@@ -65,9 +65,9 @@
   {# The heading style capitalises; a login and a path are case-sensitive. #}
   <div class="ghead"><code style="word-break:break-all;text-transform:none">{{ t.key }}</code></div>
   {% if let Some(p) = t.problem %}
-  <div class="item"><span class="pill err">could not list</span> <span class="text-soft small">{{ p }}</span></div>
+  <div class="item"><span class="pill err">Could not list</span> <span class="text-soft small">{{ p }}</span></div>
   {% else if t.folders.is_empty() %}
-  <div class="item"><p class="small" style="margin:0"><span class="pill ok">nothing left over</span> <span class="text-soft">{{ t.in_use }} file(s) here belong to sites that exist.</span></p></div>
+  <div class="item"><p class="small" style="margin:0"><span class="pill ok">Nothing left over</span> <span class="text-soft">{{ t.in_use }} file(s) here belong to sites that exist.</span></p></div>
   {% else %}
   <div class="item">
     <div class="row" style="gap:0.8rem;flex-wrap:wrap;align-items:center">
@@ -81,7 +81,7 @@
   <details class="item" open>
     <summary><code>{{ f.name }}</code> <span class="text-soft small">{{ f.file_count() }} file(s), {{ f.size() }}</span></summary>
     {% if let Some(e) = f.error %}
-    <p class="small" style="margin:0.5rem 0 0"><span class="pill warn">could not list this folder</span> <span class="text-soft">{{ e }}</span></p>
+    <p class="small" style="margin:0.5rem 0 0"><span class="pill warn">Could not list this folder</span> <span class="text-soft">{{ e }}</span></p>
     {% endif %}
     {% for d in f.domains %}
     <div style="margin-top:0.7rem">
@@ -114,7 +114,7 @@
     {% endfor %}
     {% if !f.unknown.is_empty() %}
     <div style="margin-top:0.7rem" class="orphan-unknown">
-      <p class="small" style="margin:0 0 0.3rem"><span class="pill muted">unknown</span> <span class="text-soft">Not named the way a backup run names its files, so these cannot be deleted from here.</span></p>
+      <p class="small" style="margin:0 0 0.3rem"><span class="pill muted">Unknown</span> <span class="text-soft">Not named the way a backup run names its files, so these cannot be deleted from here.</span></p>
       <ul class="small" style="margin:0">
         {% for u in f.unknown %}<li><code style="word-break:break-all">{{ u.name }}</code> <span class="text-soft">{{ u.size() }}</span></li>{% endfor %}
       </ul>

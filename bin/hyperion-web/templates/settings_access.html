@@ -11,12 +11,12 @@
     POST is written as false, so listing the hardening switches here would
     turn them off on every 2FA save. -#}
 <fieldset class="group"{{ chrome.ro() }}{% if config_error.is_some() %} disabled{% endif %}>
-  <div class="ghead">Sign-in{% if chrome.has_nodes %}<span class="scope-tag" title="Used by the master only">Master</span>{% endif %}</div>
+  <div class="ghead">Two-step login{% if chrome.has_nodes %}<span class="scope-tag" title="Used by the master only">Master</span>{% endif %}<span class="set-sec-note">A code from a phone on top of the password.</span></div>
   <div class="item" id="sign-in">
     <div class="row" style="align-items:center;gap:0.6rem;flex-wrap:wrap">
       <h3 style="margin:0">Two-factor sign-in</h3>
-      {% if config.cluster.enforce_admin_2fa %}<span class="pill ok">required</span>
-      {% else %}<span class="pill warn">optional</span>{% endif %}
+      {% if config.cluster.enforce_admin_2fa %}<span class="pill ok">Required</span>
+      {% else %}<span class="pill warn">Optional</span>{% endif %}
     </div>
     <p class="text-soft small" style="margin:0.4rem 0 0">
       {% if config.cluster.enforce_admin_2fa %}
@@ -55,9 +55,12 @@
 </fieldset>
 
 <div class="group">
-  <div class="ghead">People and keys</div>
+  <div class="ghead">People, roles and keys<span class="set-sec-note">Who may sign in, what each of them may do, and keys for your own scripts.</span></div>
   <div class="item muted" id="users-roles">
-    <h3>Users, roles and keys</h3>
+    <div class="row" style="align-items:center;gap:0.6rem;flex-wrap:wrap">
+      <h3 style="margin:0">Users, roles and keys</h3>
+      <span class="pill muted">Under Administration</span>
+    </div>
     <p class="text-soft small" style="margin:0 0 0.8rem">
       Accounts, permissions and API keys have pages of their own, under Administration.
     </p>

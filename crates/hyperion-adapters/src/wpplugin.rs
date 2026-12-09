@@ -10,6 +10,7 @@
 //! wp-content/mu-plugins/hyperion/formmath.php  a sum to solve on the forms
 //! wp-content/mu-plugins/hyperion/preview.php  preview-host support
 //! wp-content/mu-plugins/hyperion/cron.php     cron run by the node, not visitors
+//! wp-content/mu-plugins/hyperion/login.php    one-time login from the panel
 //! wp-content/mu-plugins/hyperion/status.php   what the agent last saw
 //! ```
 //!
@@ -57,7 +58,7 @@ use crate::AdapterError;
 /// Bumped whenever [`LOADER_TEMPLATE`] changes; the file is compared byte for
 /// byte, so any change relands on the next tick anyway — the number is for a
 /// person reading the plugin list.
-pub const LOADER_VERSION: u32 = 4;
+pub const LOADER_VERSION: u32 = 5;
 
 /// `wp-content/mu-plugins/<this>`.
 pub const LOADER_FILE: &str = "hyperion.php";
@@ -77,16 +78,18 @@ pub enum Module {
     FormMath,
     Preview,
     Cron,
+    Login,
 }
 
 impl Module {
-    pub const ALL: [Module; 6] = [
+    pub const ALL: [Module; 7] = [
         Module::Mail,
         Module::RegGuard,
         Module::FormGuard,
         Module::FormMath,
         Module::Preview,
         Module::Cron,
+        Module::Login,
     ];
 
     /// File name inside [`MODULE_DIR`]. The loader's list must match.
@@ -98,6 +101,7 @@ impl Module {
             Module::FormMath => "formmath.php",
             Module::Preview => "preview.php",
             Module::Cron => "cron.php",
+            Module::Login => "login.php",
         }
     }
 
@@ -113,6 +117,8 @@ impl Module {
             Module::Preview => "hyperion-preview.php",
             // Never existed as a single file; the name is only ever looked up.
             Module::Cron => "hyperion-cron.php",
+            // Never existed as a single file; the name is only ever looked up.
+            Module::Login => "hyperion-login.php",
         }
     }
 }
@@ -279,6 +285,7 @@ foreach (array(
     'formmath' => 'hyperion-formmath.php',
     'preview'  => 'hyperion-preview.php',
     'cron'     => 'hyperion-cron.php',
+    'login'    => 'hyperion-login.php',
 ) as $hyperion_mod => $hyperion_legacy) {
     if (is_file(__DIR__ . '/' . $hyperion_legacy)) {
         $GLOBALS['hyperion_modules'][$hyperion_mod] = 'legacy';
@@ -458,6 +465,14 @@ function hyperion_render_page() {
         );
     }
 
+    if (!empty($mods['login'])) {
+        $rows[] = array(
+            hyperion_t('Login from the hosting panel', 'Přihlášení z hostingového panelu'),
+            $on,
+            hyperion_t('Whoever manages this site in the Hyperion panel can open this admin as an administrator, through a link that works once and for one minute.', 'Kdo tento web spravuje v panelu Hyperion, může otevřít tuto administraci jako administrátor, a to odkazem, který platí jednou a jednu minutu.'),
+        );
+    }
+
     if (!empty($mods['preview'])) {
         $rows[] = array(
             hyperion_t('Preview address', 'Náhledová adresa'),
@@ -562,6 +577,7 @@ pub fn managed_files() -> Vec<ManagedFile> {
             Module::FormMath => ManagedContent::Fixed(crate::formmath::render_module()),
             Module::Preview => ManagedContent::Fixed(PREVIEW_MODULE.to_string()),
             Module::Cron => ManagedContent::Fixed(CRON_MODULE.to_string()),
+            Module::Login => ManagedContent::Fixed(crate::wplogin::render_module()),
         };
         out.push(file(format!("{}/{}", module_dir_rel(), m.file()), content));
     }

@@ -308,7 +308,7 @@ async fn gather<B: Backend>(b: &B) -> Vec<(Option<String>, CertOverviewItem)> {
         Err(e) => tracing::warn!(error = %e, "acme-dns: local cert overview failed"),
     }
     let nodes = b.remote_nodes().await.unwrap_or_else(|e| {
-        tracing::warn!(error = e, "acme-dns: node list failed");
+        tracing::warn!(error = e, "acme-dns: server list failed");
         Vec::new()
     });
     for id in nodes {
@@ -413,7 +413,7 @@ async fn sweep_orphans<B: Backend>(b: &B, labels: Vec<AcmeDnsLabel>) -> Vec<Acme
         Err(e) => {
             tracing::debug!(
                 error = e,
-                "acme-dns: orphan sweep skipped, node list failed"
+                "acme-dns: orphan sweep skipped, server list failed"
             );
             return labels;
         }
@@ -463,7 +463,7 @@ async fn forget_labels_with<B: Backend>(b: &B, hosting_id: &str) {
             tracing::warn!(
                 hosting_id,
                 error = e,
-                "acme-dns: labels kept, node list failed"
+                "acme-dns: labels kept, server list failed"
             );
             return;
         }
@@ -508,7 +508,7 @@ async fn settle_orphan<B: Backend>(b: &B, nodes: &[Option<String>], label: &Acme
                             base = label.base,
                             from = ?label.hosting_id,
                             to,
-                            "acme-dns: label follows its base to another hosting"
+                            "acme-dns: label follows its base to another website"
                         );
                         Fate::Moved(to)
                     }
@@ -521,7 +521,7 @@ async fn settle_orphan<B: Backend>(b: &B, nodes: &[Option<String>], label: &Acme
                     ?node,
                     base = label.base,
                     ?other,
-                    "acme-dns: label kept, node gave no definite answer"
+                    "acme-dns: label kept, server gave no definite answer"
                 );
                 definite = false;
             }
@@ -539,7 +539,7 @@ async fn settle_orphan<B: Backend>(b: &B, nodes: &[Option<String>], label: &Acme
             tracing::info!(
                 base = label.base,
                 hosting_id = ?label.hosting_id,
-                "acme-dns: label of a deleted hosting dropped"
+                "acme-dns: label of a deleted website dropped"
             );
             Fate::Dropped
         }
@@ -563,7 +563,7 @@ async fn hosting_gone_everywhere<B: Backend>(
                         ?node,
                         hosting_id,
                         ?other,
-                        "acme-dns: label kept, node gave no definite answer"
+                        "acme-dns: label kept, server gave no definite answer"
                     );
                 }
                 return false;
@@ -856,7 +856,7 @@ async fn publish_and_finish<B: Backend>(
         Ok(Response::Error(e)) => Err(format!("finishing the order: {e}")),
         Ok(other) => Err(format!("finishing the order: unexpected answer {other:?}")),
         Err(e) if refused_as_unknown(&e) => Err(format!(
-            "node {} needs an update for automatic wildcard renewal",
+            "server {} needs an update for automatic wildcard renewal",
             node.unwrap_or("master")
         )),
         Err(e) => Err(format!("finishing the order: {e}")),
@@ -1259,7 +1259,7 @@ mod tests {
         let err = out[0].1.clone().unwrap_err();
         assert_eq!(
             err,
-            "node node_1 needs an update for automatic wildcard renewal"
+            "server node_1 needs an update for automatic wildcard renewal"
         );
         let kinds = fake.kinds();
         assert!(!kinds.contains(&"CertDns01Finish"));

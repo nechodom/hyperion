@@ -139,7 +139,7 @@ impl WildcardRow {
     /// The line under the pill.
     pub fn note(&self) -> String {
         match &self.cert {
-            CertState::Unknown => "the node did not answer".into(),
+            CertState::Unknown => "the server did not answer".into(),
             CertState::Missing => String::new(),
             CertState::Present {
                 band,
@@ -450,20 +450,20 @@ pub fn render_preview_dns(base: &str, dns: &PreviewDns) -> String {
             esc(base),
             ip.as_deref()
                 .map(|ip| format!("<code>{}</code>", esc(ip)))
-                .unwrap_or_else(|| "pointing at this node".into())
+                .unwrap_or_else(|| "pointing at this server".into())
         ),
         PreviewDns::Proxied => {
             "<span class=\"cell-sub\">Cloudflare proxy on — set the record to DNS only</span>"
                 .to_string()
         }
         PreviewDns::Elsewhere { seen, ours } => format!(
-            "<span class=\"cell-sub\">{} — this node is <code>{}</code></span>",
+            "<span class=\"cell-sub\">{} — this server is <code>{}</code></span>",
             esc(&seen.join(", ")),
             esc(ours)
         ),
         PreviewDns::Here { ip } => format!("<span class=\"cell-sub\">{}</span>", esc(ip)),
         PreviewDns::Resolves { seen } => format!(
-            "<span class=\"cell-sub\">{} · this node's IP unknown</span>",
+            "<span class=\"cell-sub\">{} · this server's IP unknown</span>",
             esc(&seen.join(", "))
         ),
     };
@@ -512,7 +512,7 @@ pub async fn get_preview_dns(
     {
         return html(
             axum::http::StatusCode::BAD_REQUEST,
-            "<span class=\"pill err\">invalid node id</span>".into(),
+            "<span class=\"pill err\">invalid server id</span>".into(),
         );
     }
     // The base comes from the config, never from the query string.
@@ -538,7 +538,7 @@ pub async fn get_preview_dns(
             Ok(Ok(RpcResponse::Error(e))) => PreviewDns::Unknown(e.to_string()),
             Ok(Ok(_)) => PreviewDns::Unknown("unexpected response".into()),
             Ok(Err(e)) => PreviewDns::Unknown(e.to_string()),
-            Err(_) => PreviewDns::Unknown("the node did not answer in time".into()),
+            Err(_) => PreviewDns::Unknown("the server did not answer in time".into()),
         },
     };
     html(axum::http::StatusCode::OK, render_preview_dns(&base, &dns))
@@ -784,7 +784,7 @@ mod tests {
         let html = render_preview_dns("hos-1.digitalka.cz", &d);
         assert!(html.contains("<code>*.hos-1.digitalka.cz</code> A <code>37.27.109.116</code>"));
         let unknown_ip = render_preview_dns("a.example.com", &PreviewDns::Missing { ip: None });
-        assert!(unknown_ip.contains("pointing at this node"));
+        assert!(unknown_ip.contains("pointing at this server"));
     }
 
     #[test]

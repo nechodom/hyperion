@@ -252,6 +252,25 @@ pub enum Request {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         math: Option<bool>,
     },
+    /// Can somebody be signed in to this site's WordPress from the panel?
+    /// `admins` also lists the site's administrators, which boots WordPress,
+    /// so a caller that only draws a button leaves it off. Owning node.
+    WpLoginView {
+        sel: HostingSelector,
+        #[serde(default)]
+        admins: bool,
+    },
+    /// Make a link that signs its opener in to the site's wp-admin once,
+    /// within a minute. `user_id` picks the administrator; absent means the
+    /// one with the lowest id. `actor` is the panel user the audit row
+    /// names. Owning node.
+    WpLoginLink {
+        sel: HostingSelector,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        user_id: Option<u64>,
+        #[serde(default)]
+        actor: String,
+    },
     HostingRotateRedisPassword {
         sel: HostingSelector,
     },
@@ -1539,6 +1558,40 @@ pub enum Request {
         from: String,
         to: String,
     },
+    /// Copy a file, folder or link to a name that is not taken. A link is
+    /// copied as a link; the copy belongs to the site user.
+    HostingFileCopy {
+        sel: HostingSelector,
+        from: String,
+        to: String,
+    },
+    /// Pack files and folders (each a path from the web root) into one
+    /// .zip, returned whole. Capped like a single download.
+    HostingFileZip {
+        sel: HostingSelector,
+        paths: Vec<String>,
+    },
+    /// Unpack a .zip, .tar.gz, .tgz or .tar into the folder it sits in.
+    HostingFileUnpack {
+        sel: HostingSelector,
+        rel_path: String,
+        /// Replace files whose name is taken; otherwise they are left alone.
+        #[serde(default)]
+        overwrite: bool,
+    },
+    /// Set permissions (the nine read/write/run bits only).
+    HostingFileChmod {
+        sel: HostingSelector,
+        rel_path: String,
+        /// For a file.
+        mode: u32,
+        /// For a folder; `mode` when absent.
+        #[serde(default)]
+        dir_mode: Option<u32>,
+        /// A folder's contents too, all the way down.
+        #[serde(default)]
+        recursive: bool,
+    },
 
     /// Cluster-wide monitor list — every enabled monitor on this
     /// node with computed 24h success rate + avg latency.
@@ -2544,6 +2597,9 @@ pub enum Response {
     RegGuardSet(hyperion_types::regguard::RegGuardView),
     FormGuardView(hyperion_types::formguard::FormGuardView),
     FormGuardSet(hyperion_types::formguard::FormGuardView),
+    WpLoginView(hyperion_types::wplogin::WpLoginView),
+    /// The link is a credential for a minute; the type's `Debug` hides it.
+    WpLoginLink(hyperion_types::wplogin::WpLoginLink),
     HostingRotateRedisPassword(hyperion_types::WpExtras),
     HostingRotateWpDebugLog,
     HostingUsage(Vec<HostingUsageBucket>),
@@ -2930,6 +2986,29 @@ pub enum Response {
     HostingFileDelete,
     HostingFileMkdir,
     HostingFileRename,
+    HostingFileCopy {
+        #[serde(default)]
+        copied: u64,
+        #[serde(default)]
+        skipped: u64,
+    },
+    HostingFileZip {
+        bytes_b64: String,
+    },
+    HostingFileUnpack {
+        #[serde(default)]
+        files: u64,
+        #[serde(default)]
+        dirs: u64,
+        #[serde(default)]
+        skipped: u64,
+    },
+    HostingFileChmod {
+        #[serde(default)]
+        changed: u64,
+        #[serde(default)]
+        skipped: u64,
+    },
     MonitorOverview(Vec<hyperion_types::MonitorOverviewItem>),
     /// Answer to every Docker module call but `DockerNodeRegister`.
     DockerModule(hyperion_types::docker::DockerModuleState),
@@ -3384,6 +3463,49 @@ mod tests {
         )
         .expect("old content");
         assert!(c.version.is_empty() && !c.lossy && !c.crlf);
+    }
+
+    /// The file manager's tree actions: optional fields may be left out,
+    /// and a node that has never heard of the method refuses it by name
+    /// instead of mistaking it for another.
+    #[test]
+    fn file_tree_rpcs_decode_without_their_optional_fields() {
+        let unpack: Request = serde_json::from_str(
+            r#"{"method":"hosting_file_unpack","params":{"sel":{"kind":"domain","value":"ex.cz"},"rel_path":"a.zip"}}"#,
+        )
+        .expect("unpack");
+        assert!(matches!(
+            unpack,
+            Request::HostingFileUnpack {
+                overwrite: false,
+                ..
+            }
+        ));
+        let chmod: Request = serde_json::from_str(
+            r#"{"method":"hosting_file_chmod","params":{"sel":{"kind":"domain","value":"ex.cz"},"rel_path":"a","mode":420}}"#,
+        )
+        .expect("chmod");
+        assert!(matches!(
+            chmod,
+            Request::HostingFileChmod {
+                mode: 0o644,
+                dir_mode: None,
+                recursive: false,
+                ..
+            }
+        ));
+        // An answer survives the trip, counts included.
+        let answer = Response::HostingFileUnpack {
+            files: 3,
+            dirs: 1,
+            skipped: 2,
+        };
+        let wire = serde_json::to_string(&answer).expect("ser");
+        assert_eq!(serde_json::from_str::<Response>(&wire).expect("de"), answer);
+        let unknown =
+            serde_json::from_str::<Request>(r#"{"method":"hosting_file_teleport","params":{}}"#)
+                .expect_err("an unknown method");
+        assert!(unknown.to_string().contains("unknown variant"), "{unknown}");
     }
 
     #[test]

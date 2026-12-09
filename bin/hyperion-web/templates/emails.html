@@ -1,30 +1,17 @@
 {% extends "base.html" %}
-{% block title %}Email log · Hyperion{% endblock %}
+{% block title %}E-mail log · Hyperion{% endblock %}
 {% macro mail_row(r) %}
 <details class="mail-row">
-  <summary>
-    <span class="mail-state">
-      {% if r.ok %}<span class="pill ok">Sent</span>{% else %}<span class="pill err">Failed</span>{% endif %}
+  <summary class="list-row">
+    <span class="list-row-main">
+      <strong>{{ r.subject }}</strong>
+      <span class="list-row-sub">To {{ r.to_address }}{% if let Some(s) = r.site_label %} · from {{ s }}{% endif %} · {{ r.kind_label }} · <span title="{{ r.sent_abs }}">{{ r.sent_ago }}</span>{% if let Some(n) = r.node %} · {{ n }}{% endif %}</span>
     </span>
-    <span class="mail-main">
-      <span class="mail-title">
-        <strong>{{ r.subject }}</strong>
-        <span class="tag">{{ r.kind_label }}</span>
-      </span>
-      <span class="mail-sub">
-        <span class="mail-to">{{ r.to_address }}</span>
-        {% if let Some(s) = r.site_label %}<span>· {{ s }}</span>{% endif %}
-      </span>
-      {% if !r.error_line.is_empty() %}
-        <span class="mail-line mail-err">{{ r.error_line }}</span>
-      {% else if !r.preview.is_empty() %}
-        <span class="mail-line">{{ r.preview }}</span>
-      {% endif %}
+    <span class="list-row-mid">
+      {% if r.ok %}<span class="svc-cell ok"><span class="dot"></span>Accepted{% if !r.reply_code.is_empty() %} <span class="mail-code">{{ r.reply_code }}</span>{% endif %}</span>
+      {% else %}<span class="svc-cell err"><span class="dot"></span>Not sent{% if !r.error_line.is_empty() %}: {{ r.error_line }}{% endif %}</span>{% endif %}
     </span>
-    <span class="mail-meta">
-      <span title="{{ r.sent_abs }}">{{ r.sent_ago }}</span>
-      <span>{% if let Some(n) = r.node %}{{ n }}{% endif %}{% if !r.reply_code.is_empty() %} · {{ r.reply_code }}{% endif %}</span>
-    </span>
+    <span class="list-row-end"><span class="btn mail-open">Details</span></span>
   </summary>
   <dl class="mail-detail">
     <dt>Sent</dt><dd>{{ r.sent_abs }}{% if let Some(n) = r.node %} from <strong>{{ n }}</strong>{% endif %}</dd>
@@ -60,13 +47,13 @@
 <div class="flash error" style="margin-bottom:1rem">
   <svg class="flash-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
   <div class="flash-body">
-    <strong>Couldn't read this node's email log:</strong> <code>{{ err }}</code>
+    <strong>The e-mail log of this server could not be read:</strong> <code>{{ err }}</code>
     {% if err.contains("no such table") || err.contains("email_log") %}
     <div style="margin-top:0.4rem">
-      The <code>email_log</code> table doesn't exist on this node yet —
+      The <code>email_log</code> table doesn't exist on this server yet —
       migration 017 hasn't been applied. This usually means
       <code>update.sh</code> ran without restarting the agent. Restart it on
-      the node:
+      the server:
       <code style="display:block;padding:0.4rem 0.6rem;margin-top:0.3rem;background:var(--bg-2);border-radius:var(--radius-xs)">sudo systemctl restart hyperion-agent</code>
       Then reload this page. The table is created automatically at startup.
     </div>
@@ -77,16 +64,15 @@
 
 <div class="page-header">
   <div>
-    <h1>Email log</h1>
+    <h1>E-mail log</h1>
     <div class="subtitle">
-      Every email Hyperion sent from any node — alerts to you, letters to
-      customers, test sends — and whether the relay took it.
+      Every e-mail Hyperion itself tried to send from any server: alerts to you, letters to customers, test messages. Use it to answer "did my customer get the e-mail?".
     </div>
   </div>
   <span class="grow"></span>
   <div class="actions">
-    <a href="/settings/mail#mail-test" class="btn">Send a test email</a>
-    <a href="/settings/mail#smtp-relay" class="btn ghost">Mail settings</a>
+    <a href="/settings/mail#mail-test" class="btn">Send a test e-mail</a>
+    <a href="/settings/mail#smtp-relay" class="btn">Mail settings</a>
   </div>
 </div>
 
@@ -118,7 +104,7 @@
     <div class="search-input">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
       <input type="search" name="q" value="{{ q }}"
-             placeholder="Search — recipient, subject, site, error, queue id…"
+             placeholder="Recipient, subject or website"
              autocomplete="off" spellcheck="false">
       {% if !q.is_empty() %}
         <a href="{{ seg_hrefs.all }}" class="search-clear" title="Clear search" aria-label="Clear search"
@@ -128,7 +114,7 @@
       {% endif %}
     </div>
     <select name="kind" aria-label="Email type" onchange="this.form.submit()">
-      <option value="" {% if kind_filter.is_empty() %}selected{% endif %}>All email types</option>
+      <option value="" {% if kind_filter.is_empty() %}selected{% endif %}>Any kind</option>
       {% for (k, label) in kinds %}
         <option value="{{ k }}" {% if kind_filter == k.as_str() %}selected{% endif %}>{{ label }}</option>
       {% endfor %}
@@ -143,19 +129,19 @@
       All <span class="seg-count">{{ counts.all }}</span>
     </a>
     <a class="seg {% if state_filter == "ok" %}active{% endif %}" href="{{ seg_hrefs.ok }}">
-      <span class="seg-dot ok"></span>Sent <span class="seg-count">{{ counts.ok }}</span>
+      <span class="seg-dot ok"></span>Accepted <span class="seg-count">{{ counts.ok }}</span>
     </a>
     <a class="seg {% if state_filter == "failed" %}active{% endif %}" href="{{ seg_hrefs.failed }}">
-      <span class="seg-dot err"></span>Failed{% if counts.failed > 0 %} <span class="seg-count">{{ counts.failed }}</span>{% endif %}
+      <span class="seg-dot err"></span>Not sent{% if counts.failed > 0 %} <span class="seg-count">{{ counts.failed }}</span>{% endif %}
     </a>
   </nav>
 </div>
 
 {% if !hosting_filter.is_empty() %}
 <div class="mail-scope">
-  <span class="text-soft">Showing one site:</span>
-  <a class="chip chip-on" href="{{ clear_site_href }}" title="Show every site's mail">{{ hosting_label }} <span aria-hidden="true">×</span></a>
-  <a href="/hostings/{{ hosting_filter }}">Open site →</a>
+  <span class="text-soft">Showing one website:</span>
+  <a class="chip chip-on" href="{{ clear_site_href }}" title="Show the mail of every website">{{ hosting_label }} <span aria-hidden="true">×</span></a>
+  <a href="/hostings/{{ hosting_filter }}">Open the website</a>
 </div>
 {% endif %}
 
@@ -163,11 +149,11 @@
   <div class="group">
     <div class="item text-soft">
       {% if window_empty %}
-        No email sent for this site yet.
+        No e-mail was sent for this website yet.
       {% else %}
-        No emails match these filters.
+        No e-mail matches these filters.
       {% endif %}
-      <a href="/emails">Show every email</a>
+      <a href="/emails">Show every e-mail</a>
     </div>
   </div>
 {% endif %}
@@ -181,12 +167,11 @@
 {% endfor %}
 </div>
 
-<p class="text-soft small" style="margin-top:1rem">
-  {% if truncated %}Showing the most recent matching emails only — narrow the filter to reach older ones.{% endif %}
-  Each node keeps its own log; this page merges them. Only the first 200
-  characters of a message are stored, so passwords and reset links further
-  down never reach the log. Mail a website sends itself is on that site's
-  Emails tab.
+<p class="list-foot">
+  {% if truncated %}Only the newest matching e-mails are shown. Narrow the filter to reach older ones.{% endif %}
+  Open a line for the answer of the receiving server. Only the first 200 characters of a
+  message are kept, so passwords and reset links further down never reach the log.
+  Mail a website sends itself is on that website's E-mail tab.
 </p>
 {% endif %}
 {% endblock %}

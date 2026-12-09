@@ -15,7 +15,7 @@
     [letters] from three separate forms; AgentConfigUpdate only touches the
     keys a form posts, so each form owns its own keys. -#}
 <fieldset class="group"{{ chrome.ro() }}{% if config_error.is_some() || toml_error.is_some() %} disabled{% endif %}>
-  <div class="ghead">Language &amp; wording{% if chrome.has_nodes %}<span class="scope-tag" title="Set here, copied to every node by the settings sync">All nodes</span>{% endif %}</div>
+  <div class="ghead">The letters{% if chrome.has_nodes %}<span class="scope-tag" title="Set here, copied to every node by the settings sync">All servers</span>{% endif %}<span class="set-sec-note">What goes out to customers, and in which language.</span></div>
 
   <div class="item" id="letter-language">
     <div class="row" style="align-items:center;gap:0.6rem;flex-wrap:wrap">
@@ -85,12 +85,12 @@
   <div class="item" id="customer-letters">
     <div class="row" style="align-items:center;gap:0.6rem;flex-wrap:wrap">
       <h3 style="margin:0">Letters</h3>
-      {% if !legacy.is_empty() %}<span class="pill warn">older template in force</span>
-      {% else if care_set || expiry_set %}<span class="pill ok">your wording</span>
-      {% else %}<span class="pill muted">built-in</span>{% endif %}
+      {% if !legacy.is_empty() %}<span class="pill warn">Older template in force</span>
+      {% else if care_set || expiry_set %}<span class="pill ok">Your wording</span>
+      {% else %}<span class="pill muted">Built-in</span>{% endif %}
     </div>
     <p class="text-soft small" style="margin:0.4rem 0 0.9rem">
-      The care report and the warning before a hosting expires, as site owners
+      The care report and the warning before a website expires, as site owners
       receive them. An empty field sends the built-in wording, shown as the field's placeholder.
     </p>
 
@@ -140,19 +140,19 @@
           <div class="field">
             <label for="lt_care_subject">Subject</label>
             <input id="lt_care_subject" name="care.subject" type="text" data-letter="care"
-                   style="font-family:var(--font-mono);font-size:0.85rem"
+                   style="font-family:var(--font-mono);font-size:13px"
                    placeholder="{{ care_subject.built_in }}" value="{{ care_subject.current }}">
           </div>
           <div class="field">
             <label for="lt_care_body">Body</label>
             <textarea id="lt_care_body" name="care.body" rows="16" data-letter="care"
-                      style="font-family:var(--font-mono);font-size:0.82rem"
+                      style="font-family:var(--font-mono);font-size:13px"
                       placeholder="{{ care_body.built_in }}">{{ care_body.current }}</textarea>
           </div>
         </div>
         <div style="flex:1 1 32rem;min-width:0">
           <div class="text-soft small" style="margin:0 0 0.35rem">Preview — a sample site whose availability is not monitored</div>
-          <div style="background:var(--surface-2);border-radius:var(--radius-xs);padding:0.55rem 0.7rem;font-size:0.85rem;max-height:30rem;overflow:auto">
+          <div style="background:var(--surface-2);border-radius:var(--radius-xs);padding:0.55rem 0.7rem;font-size:13px;max-height:30rem;overflow:auto">
             <div id="lt_care_subject_preview" style="font-weight:600;margin:0 0 0.5rem"></div>
             <div id="lt_care_body_preview" style="white-space:pre-wrap;overflow-wrap:anywhere"></div>
           </div>
@@ -196,25 +196,25 @@
           <div class="field">
             <label for="lt_expiry_subject">Subject</label>
             <input id="lt_expiry_subject" name="expiry.subject.days" type="text" data-letter="expiry"
-                   style="font-family:var(--font-mono);font-size:0.85rem"
+                   style="font-family:var(--font-mono);font-size:13px"
                    placeholder="{{ expiry_subject.built_in }}" value="{{ expiry_subject.current }}">
           </div>
           <div class="field">
             <label for="lt_expiry_subject_today">Subject on the day it expires</label>
             <input id="lt_expiry_subject_today" name="expiry.subject.today" type="text" data-letter="expiry"
-                   style="font-family:var(--font-mono);font-size:0.85rem"
+                   style="font-family:var(--font-mono);font-size:13px"
                    placeholder="{{ expiry_subject_today.built_in }}" value="{{ expiry_subject_today.current }}">
           </div>
           <div class="field">
             <label for="lt_expiry_body">Body</label>
             <textarea id="lt_expiry_body" name="expiry.body" rows="12" data-letter="expiry"
-                      style="font-family:var(--font-mono);font-size:0.82rem"
+                      style="font-family:var(--font-mono);font-size:13px"
                       placeholder="{{ expiry_body.built_in }}">{{ expiry_body.current }}</textarea>
           </div>
         </div>
         <div style="flex:1 1 32rem;min-width:0">
           <div class="text-soft small" style="margin:0 0 0.35rem">Preview — a sample site, 7 days before it expires</div>
-          <div style="background:var(--surface-2);border-radius:var(--radius-xs);padding:0.55rem 0.7rem;font-size:0.85rem;max-height:30rem;overflow:auto">
+          <div style="background:var(--surface-2);border-radius:var(--radius-xs);padding:0.55rem 0.7rem;font-size:13px;max-height:30rem;overflow:auto">
             <div id="lt_expiry_subject_preview" style="font-weight:600;margin:0 0 0.5rem"></div>
             <div id="lt_expiry_body_preview" style="white-space:pre-wrap;overflow-wrap:anywhere"></div>
           </div>
@@ -232,7 +232,7 @@
           <code>{delete_at_iso}</code>. The subjects also take
           <code>{days}</code> and <code>{unit}</code> — the count and its
           word.</p>
-        <p>The last warning goes out on the day the hosting expires, hence its
+        <p>The last warning goes out on the day the website expires, hence its
           own subject. The dates are the ones the scheduler really queued:
           suspension on expiry, deletion after the grace period.</p>
       </details>
@@ -242,10 +242,10 @@
     <p class="text-soft small" style="margin:0.6rem 0 0">
       To see what one specific customer receives — their language, their
       plan's sections — use <strong>Preview</strong> on that site's Care
-      packages card.{% if chrome.has_nodes %} Each node writes the letters for
+      packages card.{% if chrome.has_nodes %} Each server writes the letters for
       its own sites from this wording;
       <a href="/settings/cluster#settings-sync">Settings sync</a> shows any
-      node that is behind.{% endif %}
+      server that is behind.{% endif %}
     </p>
   </div>
 
@@ -253,7 +253,7 @@
     <div class="row" style="align-items:center;gap:0.6rem;flex-wrap:wrap">
       <h3 style="margin:0">Sentences</h3>
       {% if sentences_rewritten > 0 %}<span class="pill ok">{{ sentences_rewritten }} rewritten</span>
-      {% else %}<span class="pill muted">built-in</span>{% endif %}
+      {% else %}<span class="pill muted">Built-in</span>{% endif %}
     </div>
     <p class="text-soft small" style="margin:0.4rem 0 0.9rem">
       Every other sentence Hyperion writes: the report's sections, the
@@ -274,14 +274,14 @@
         <div style="padding:0.2rem 0.7rem 0.7rem">
           {% for s in g.strings %}
           <div class="field" style="margin-bottom:0.7rem">
-            <label for="{{ s.dom_id }}"><code style="font-size:0.8rem">{{ s.id }}</code><span class="hint">{{ s.note }}</span></label>
+            <label for="{{ s.dom_id }}"><code style="font-size:13px">{{ s.id }}</code><span class="hint">{{ s.note }}</span></label>
             {% if s.multiline %}
             <textarea id="{{ s.dom_id }}" name="{{ s.id }}" rows="4"
-                      style="font-family:var(--font-mono);font-size:0.82rem"
+                      style="font-family:var(--font-mono);font-size:13px"
                       placeholder="{{ s.built_in }}">{{ s.current }}</textarea>
             {% else %}
             <input id="{{ s.dom_id }}" type="text" name="{{ s.id }}"
-                   style="font-family:var(--font-mono);font-size:0.82rem"
+                   style="font-family:var(--font-mono);font-size:13px"
                    placeholder="{{ s.built_in }}" value="{{ s.current }}">
             {% endif %}
           </div>
@@ -308,7 +308,7 @@
         <div class="field">
           <label for="lt_import">File contents</label>
           <textarea id="lt_import" name="toml" rows="10" required
-                    style="font-family:var(--font-mono);font-size:0.82rem"
+                    style="font-family:var(--font-mono);font-size:13px"
                     placeholder="[letters]&#10;lang = &quot;cs&quot;&#10;&quot;care.subject&quot; = &quot;…&quot;"></textarea>
         </div>
         <div class="item-actions" style="margin-top:0"><button type="submit" class="btn">Replace wording</button></div>
@@ -328,16 +328,16 @@
 </fieldset>
 
 <fieldset class="group"{{ chrome.ro() }}>
-  <div class="ghead">Email logo{% if chrome.has_nodes %}<span class="scope-tag" title="Used by the master only">Master</span>{% endif %}</div>
+  <div class="ghead">How they look{% if chrome.has_nodes %}<span class="scope-tag" title="Used by the master only">Master</span>{% endif %}<span class="set-sec-note">Your logo at the top of every letter.</span></div>
   <div class="item" id="email-branding">
     <div class="row" style="align-items:center;gap:0.6rem;flex-wrap:wrap">
       <h3 style="margin:0">Logo</h3>
-      {% if email_logo_set %}<span class="pill ok">set</span>{% else %}<span class="pill muted">not set</span>{% endif %}
+      {% if email_logo_set %}<span class="pill ok">Set</span>{% else %}<span class="pill muted">Not set</span>{% endif %}
     </div>
     <p class="text-soft small" style="margin:0.4rem 0 0.9rem">
       Heads every notification email, to customers and to you. Without one,
       the panel hostname is the heading.{% if chrome.has_nodes %} Mail sent by
-      worker nodes does not carry it yet.{% endif %}
+      other servers does not carry it yet.{% endif %}
     </p>
     {% if email_logo_set %}
     <div style="margin:0 0 0.9rem;padding:0.8rem;background:#fff;border:1px solid var(--border);border-radius:var(--radius-xs);display:inline-block">
@@ -381,13 +381,13 @@
 </fieldset>
 
 <fieldset class="group"{{ chrome.ro() }}{% if config_error.is_some() %} disabled{% endif %}>
-  <div class="ghead">Care report measurements{% if chrome.has_nodes %}<span class="scope-tag" title="Set here, copied to every node by the settings sync">All nodes</span>{% endif %}</div>
+  <div class="ghead">Care report{% if chrome.has_nodes %}<span class="scope-tag" title="Set here, copied to every node by the settings sync">All servers</span>{% endif %}<span class="set-sec-note">How page speed is measured for the monthly report.</span></div>
   <div class="item" id="performance">
     <div class="row" style="align-items:center;gap:0.6rem;flex-wrap:wrap">
       <h3 style="margin:0">Core Web Vitals</h3>
       {% if config.performance.cwv_source == "psi" %}<span class="pill ok">PageSpeed Insights</span>
       {% else if config.performance.cwv_source == "lighthouse" %}{% if config.performance.lighthouse_available %}<span class="pill ok">Lighthouse</span>{% else %}<span class="pill warn">Lighthouse not installed</span>{% endif %}
-      {% else %}<span class="pill muted">off</span>{% endif %}
+      {% else %}<span class="pill muted">Off</span>{% endif %}
     </div>
     <p class="text-soft small" style="margin:0.4rem 0 0.9rem">
       Where the care report's Core Web Vitals come from: loading speed (LCP),
@@ -403,7 +403,7 @@
         <select id="cwv_source" name="cwv_source">
           <option value="off"{% if config.performance.cwv_source == "off" %} selected{% endif %}>Off — no Core Web Vitals</option>
           <option value="psi"{% if config.performance.cwv_source == "psi" %} selected{% endif %}>Google PageSpeed Insights — real-visitor and lab data</option>
-          <option value="lighthouse"{% if config.performance.cwv_source == "lighthouse" %} selected{% endif %}>Local Lighthouse — lab data, measured on each node</option>
+          <option value="lighthouse"{% if config.performance.cwv_source == "lighthouse" %} selected{% endif %}>Local Lighthouse — lab data, measured on each server</option>
         </select>
       </div>
       <div class="field" style="max-width:34rem" id="cwv-psi"{% if config.performance.cwv_source != "psi" %} hidden{% endif %}>
@@ -415,14 +415,14 @@
         <div class="flash-body">
           {% if config.performance.lighthouse_available %}
           {% if chrome.has_nodes %}
-          Lighthouse is installed on this master. Each node measures its own
-          sites, so install it on every node that owns care-plan sites too.
+          Lighthouse is installed on this master. Each server measures its own
+          sites, so install it on every server that owns care-plan sites too.
           {% else %}
           Lighthouse is installed on this server.
           {% endif %}
           {% else %}
           Lighthouse is <strong>not</strong> installed on this {% if chrome.has_nodes %}master{% else %}server{% endif %}.
-          Install it{% if chrome.has_nodes %} on each node that owns care-plan sites{% endif %} — for example
+          Install it{% if chrome.has_nodes %} on each server that owns care-plan sites{% endif %} — for example
           <code>apt-get install -y chromium &amp;&amp; npm install -g lighthouse</code>
           — or use PageSpeed Insights instead.
           {% endif %}
@@ -451,13 +451,13 @@
     <details class="howto">
       <summary>How it is measured</summary>
       <ul>
-        <li>Core Web Vitals need a browser to render the page, which a node
+        <li>Core Web Vitals need a browser to render the page, which a server
           does not have — hence the source. The render and speed half of the
-          report comes from the node's own site check either way.</li>
+          report comes from the server's own site check either way.</li>
         <li><strong>PageSpeed Insights</strong> works without a key at a low
           rate limit, enough for a weekly check per site; a free key comes
           from the Google Cloud console (enable the PageSpeed Insights API).
-          The key is {% if chrome.has_nodes %}copied to every node by the
+          The key is {% if chrome.has_nodes %}copied to every server by the
           settings sync and {% endif %}sent only to Google; the site's address
           goes to Google when it is measured.</li>
         <li><strong>Lighthouse</strong> gives lab data only, and the headless

@@ -26,7 +26,8 @@ pub(super) struct ListTpl<'a> {
     /// "asc" | "desc" — passed through the URL so the operator can
     /// flip the direction by re-clicking the same column.
     pub(super) sort_dir: String,
-    pub(super) csrf_token: String,
+    /// How many servers the visible websites live on.
+    pub(super) server_count: usize,
     pub(super) csrf_bulk: String,
     pub(super) error: Option<String>,
     pub(super) flash: Option<String>,
@@ -94,17 +95,18 @@ impl ListRow {
         };
         let cert_label = match cert_days {
             None => String::new(),
-            Some(d) if d < 0 => "expired".to_string(),
-            Some(_) if self_signed => "self-signed".to_string(),
-            Some(1) => "1 day left".to_string(),
-            Some(d) => format!("{d} days left"),
+            Some(d) if d < 0 => "Expired".to_string(),
+            Some(_) if self_signed => "Self-signed".to_string(),
+            Some(1) => "Expires tomorrow".to_string(),
+            Some(d) if d < CERT_ATTENTION_DAYS => format!("Expires in {d} days"),
+            Some(d) => format!("Valid, {d} days"),
         };
         let mut attention = Vec::new();
         if s.state == hyperion_types::HostingState::Failed {
             attention.push("provisioning failed");
         }
         if is_unreachable {
-            attention.push("node offline");
+            attention.push("server offline");
         }
         match cert_days {
             Some(d) if d < 0 => attention.push("certificate expired"),
@@ -136,9 +138,43 @@ impl ListRow {
         !self.attention.is_empty()
     }
 
-    /// Joined reasons for the template ("node offline · last backup failed").
-    pub(super) fn attention_text(&self) -> String {
-        self.attention.join(" · ")
+    /// The Status cell: what is wrong when something is, else the state in
+    /// one word. The first reason leads; the rest follow after a comma.
+    pub(super) fn status_label(&self) -> String {
+        if self.attention.is_empty() {
+            return match self.s.state {
+                hyperion_types::HostingState::Active => "Up".to_string(),
+                hyperion_types::HostingState::Suspended => "Suspended".to_string(),
+                ref other => capitalize(other.as_str()),
+            };
+        }
+        capitalize(&self.attention.join(", "))
+    }
+
+    /// `ok` | `idle` | `warn` | `err` for the Status cell. A site that is
+    /// not serving (failed, server offline, certificate expired) is an
+    /// error; anything else that needs a look is a warning.
+    pub(super) fn status_class(&self) -> &'static str {
+        let hard = self.s.state == hyperion_types::HostingState::Failed
+            || self.is_unreachable
+            || self.attention.contains(&"certificate expired");
+        if hard {
+            "err"
+        } else if !self.attention.is_empty() {
+            "warn"
+        } else if self.s.state == hyperion_types::HostingState::Active {
+            "ok"
+        } else {
+            "idle"
+        }
+    }
+}
+
+fn capitalize(s: &str) -> String {
+    let mut c = s.chars();
+    match c.next() {
+        Some(f) => f.to_uppercase().collect::<String>() + c.as_str(),
+        None => String::new(),
     }
 }
 
@@ -185,6 +221,11 @@ pub async fn get_list(
     // their own sites, not the whole cluster's.
     let rows = filter_by_access(&state, &ctx, rows).await;
     let total_count = rows.len();
+    let server_count = rows
+        .iter()
+        .map(|r| r.node_id.as_deref().unwrap_or(""))
+        .collect::<std::collections::BTreeSet<_>>()
+        .len();
     let needle = q.q.trim().to_lowercase();
     let state_filter = q.state.trim().to_lowercase();
 
@@ -300,13 +341,13 @@ pub async fn get_list(
         "disk" => rows.sort_by_key(|r| r.s.disk_bytes),
         "cert" => rows.sort_by_key(|r| r.s.cert_not_after),
         "backup" => rows.sort_by_key(|r| r.s.last_backup_at),
-        // Default + "domain" both fall here.
-        _ => rows.sort_by_key(|a| a.s.domain.to_lowercase()),
+        "domain" => rows.sort_by_key(|a| a.s.domain.to_lowercase()),
+        // No column picked: what needs a look first, then by name.
+        _ => rows.sort_by_key(|a| (!a.needs_attention(), a.s.domain.to_lowercase())),
     }
     if desc {
         rows.reverse();
     }
-    let csrf_token = csrf_token_for(&state, &ctx, "/hostings/delete");
     let csrf_bulk = csrf_token_for(&state, &ctx, "/hostings/bulk");
     let tpl = ListTpl {
         username: &ctx.username,
@@ -319,13 +360,9 @@ pub async fn get_list(
         total_count,
         q: q.q,
         state_filter,
-        sort_key: if sort_key.is_empty() {
-            "domain".to_string()
-        } else {
-            sort_key
-        },
+        sort_key,
         sort_dir: if desc { "desc".into() } else { "asc".into() },
-        csrf_token,
+        server_count,
         csrf_bulk,
         error: None,
         flash: q.bulk_flash,
@@ -391,7 +428,7 @@ mod list_row_tests {
         let r = ListRow::new(summary(), false, false, NOW);
         assert!(!r.needs_attention());
         assert_eq!(r.cert_class, "ok");
-        assert_eq!(r.cert_label, "60 days left");
+        assert_eq!(r.cert_label, "Valid, 60 days");
     }
 
     #[test]
@@ -402,11 +439,12 @@ mod list_row_tests {
         s.last_backup_ok = Some(false);
         let r = ListRow::new(s, false, true, NOW);
         assert_eq!(
-            r.attention_text(),
-            "provisioning failed · node offline · certificate expired · last backup failed"
+            r.status_label(),
+            "Provisioning failed, server offline, certificate expired, last backup failed"
         );
+        assert_eq!(r.status_class(), "err");
         assert_eq!(r.cert_class, "err");
-        assert_eq!(r.cert_label, "expired");
+        assert_eq!(r.cert_label, "Expired");
     }
 
     #[test]
@@ -424,7 +462,7 @@ mod list_row_tests {
         let r = ListRow::new(s, false, false, NOW);
         assert_eq!(r.attention, vec!["certificate expiring"]);
         assert_eq!(r.cert_class, "warn");
-        assert_eq!(r.cert_label, "3 days left");
+        assert_eq!(r.cert_label, "Expires in 3 days");
     }
 
     #[test]
@@ -433,7 +471,7 @@ mod list_row_tests {
         s.cert_issuer = Some("self-signed".into());
         let r = ListRow::new(s, false, false, NOW);
         assert_eq!(r.cert_class, "warn");
-        assert_eq!(r.cert_label, "self-signed");
+        assert_eq!(r.cert_label, "Self-signed");
         assert!(!r.needs_attention());
     }
 }

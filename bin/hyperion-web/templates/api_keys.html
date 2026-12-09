@@ -1,15 +1,17 @@
 {% extends "base.html" %}
-{% block title %}API keys · Hyperion{% endblock %}
+{% block title %}Keys for scripts · Hyperion{% endblock %}
 {% block main %}
 <div class="page-header">
   <div>
-    <h1>API keys</h1>
+    <h1>Keys for scripts</h1>
     <div class="subtitle">
-      Keys for scripts using the <code>/api/v1</code> API, sent as
-      <code>Authorization: Bearer hyp_…</code>. A key can never do more than
-      the person who created it. <a href="/api/v1/docs">API docs</a> ·
-      <a href="/api/v1/openapi.json">OpenAPI</a>
+      A key lets your own tool do things in Hyperion without a person signing in: create a website from an order form, read states into a dashboard. A key can never do more than the person who made it.
     </div>
+  </div>
+  <span class="grow"></span>
+  <div class="actions">
+    <a class="btn" href="/api/v1/docs">API documentation</a>
+    <a class="btn primary" href="#create-key">Create a key</a>
   </div>
 </div>
 
@@ -28,80 +30,75 @@
 
 {% if let Some(k) = new_key %}
 <div class="group" id="new-key">
-  <div class="ghead">New key</div>
+  <div class="ghead">Your new key</div>
   <div class="item">
-    <h3>Copy this key now — it is not shown again</h3>
-    <pre style="background:var(--surface-1);border-radius:6px;padding:0.7rem 0.9rem;margin:0.5rem 0 0;font-size:0.85rem;word-break:break-all;user-select:all">{{ k }}</pre>
+    <h3>Copy this key now. It is not shown again.</h3>
+    <pre style="background:var(--surface-1);border-radius:6px;padding:0.7rem 0.9rem;margin:0.5rem 0 0;font-size:13px;word-break:break-all;user-select:all">{{ k }}</pre>
   </div>
 </div>
 {% endif %}
 
 <div class="group" id="keys">
-  <div class="ghead">Keys</div>
+  <div class="ghead">Keys in use</div>
   {% if keys.is_empty() %}
-  <div class="item muted"><p class="text-soft small" style="margin:0">No API keys yet. <a href="#create-key">Create one</a>.</p></div>
-  {% else %}
-  <div class="scroll-x">
-  <table class="data-table" style="width:100%">
-    <thead>
-      <tr>
-        <th>Prefix</th><th>Label</th><th>Capabilities</th><th>Restrictions</th><th>Last used</th><th>Expires</th><th><span class="sr-only">Actions</span></th>
-      </tr>
-    </thead>
-    <tbody>
-      {% for k in keys %}
-      <tr{% if k.is_revoked %} class="text-soft" style="opacity:0.55"{% endif %}>
-        <td><code>{{ k.key_prefix }}…</code></td>
-        <td>{{ k.label }}</td>
-        <td class="text-soft small">{{ k.caps_summary }}</td>
-        <td class="text-soft small">{{ k.restrictions }}</td>
-        <td class="text-soft small">{{ k.last_used }}</td>
-        <td class="text-soft small">{{ k.expires }}</td>
-        <td style="text-align:right">
-          {% if k.is_revoked %}
-          <span class="pill muted">revoked</span>
-          {% else %}
-          <form method="post" action="/admin/api-keys/revoke" style="margin:0;display:inline"
-                data-confirm-title="Revoke this API key"
-                data-confirm-body="Any client using it stops working immediately."
-                data-confirm-confirm-label="Revoke"
-                data-confirm-variant="danger">
-            <input type="hidden" name="_csrf" value="{{ csrf_token }}">
-            <input type="hidden" name="id" value="{{ k.id }}">
-            <button type="submit" class="btn small danger">Revoke</button>
-          </form>
-          {% endif %}
-        </td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
-  </div>
+  <div class="item text-soft">No key has been made yet.</div>
   {% endif %}
+  {% for k in keys %}
+  <div class="item list-row{% if k.is_revoked %} muted{% endif %}">
+    <span class="list-row-main">
+      <strong>{{ k.label }} <code class="svc-unit">{{ k.key_prefix }}…</code></strong>
+      <span class="list-row-sub">May: {{ k.caps_summary }}</span>
+      <span class="list-row-sub">{{ k.restrictions }} · stops working: {{ k.expires }}</span>
+    </span>
+    <span class="list-row-mid">
+      {% if k.is_revoked %}<span class="svc-cell muted"><span class="dot"></span>Revoked</span>
+      {% else %}<span class="svc-cell ok"><span class="dot"></span>Last used: {{ k.last_used }}</span>{% endif %}
+    </span>
+    <span class="list-row-end">
+      {% if !k.is_revoked %}
+      <form method="post" action="/admin/api-keys/revoke" class="inline-form"
+            data-confirm-title="Revoke the key {{ k.label }}"
+            data-confirm-body="Any tool that uses this key stops working at once. This cannot be undone; make a new key instead."
+            data-confirm-confirm-label="Revoke the key"
+            data-confirm-variant="danger">
+        <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+        <input type="hidden" name="id" value="{{ k.id }}">
+        <button type="submit" class="btn danger-text">Revoke</button>
+      </form>
+      {% endif %}
+    </span>
+  </div>
+  {% endfor %}
 </div>
+<p class="list-foot">The key itself is shown once, when you make it. Hyperion keeps only a fingerprint, so a lost key cannot be shown again; revoke it and make a new one.</p>
 
-<div class="group" id="create-key">
-  <div class="ghead">Create a key</div>
+<h2 class="site-h sec-h">Try it</h2>
+<p class="site-note sec-note">A key goes into the Authorization header. This lists your websites. There is also a machine-readable description at <a href="/api/v1/openapi.json">/api/v1/openapi.json</a>.</p>
+<pre class="key-try"><code>curl {{ "https://your-panel.example" }}/api/v1/hostings \
+  -H "Authorization: Bearer hyp_YOUR_KEY"</code></pre>
+
+<h2 class="site-h sec-h" id="create-key">Create a key</h2>
+<div class="group">
   <div class="item">
     <form method="post" action="/admin/api-keys" autocomplete="off">
       <input type="hidden" name="_csrf" value="{{ csrf_token }}">
       <div class="field-row" style="display:flex;gap:1rem;flex-wrap:wrap;align-items:flex-end">
         <div class="field" style="flex:1;min-width:14rem">
-          <label for="api_key_label">Label <span class="hint">what uses it, e.g. ci-deploy</span></label>
-          <input id="api_key_label" name="label" type="text" required placeholder="ci-deploy" maxlength="120">
+          <label for="api_key_label">Name <span class="hint">what uses it, for example Order form</span></label>
+          <input id="api_key_label" name="label" type="text" required placeholder="Order form" maxlength="120">
         </div>
         <div class="field">
-          <label for="api_key_expires">Expires <span class="hint">optional</span></label>
+          <label for="api_key_expires">Stops working on <span class="hint">may stay empty</span></label>
           <input id="api_key_expires" name="expires" type="date">
         </div>
       </div>
       <div class="field-row" style="display:flex;gap:1rem;flex-wrap:wrap;align-items:flex-end;margin-top:0.6rem">
         <div class="field" style="flex:1;min-width:14rem">
-          <label for="api_key_ips">Allowed addresses <span class="hint">IPs or CIDRs, comma-separated · empty = any</span></label>
+          <label for="api_key_ips">Only from these addresses <span class="hint">addresses or ranges with commas between; empty means anywhere</span></label>
           <input id="api_key_ips" name="ip_allowlist" type="text" placeholder="203.0.113.0/24, 198.51.100.7" autocomplete="off">
         </div>
         <div class="field">
-          <label for="api_key_rate">Requests per minute <span class="hint">0 = unlimited</span></label>
+          <label for="api_key_rate">Requests a minute <span class="hint">0 means no limit</span></label>
           <input id="api_key_rate" name="rate_limit" type="number" min="0" step="1" placeholder="0" style="width:9rem">
         </div>
       </div>
@@ -121,7 +118,7 @@
           {% endfor %}
         </div>
       </fieldset>
-      <div class="item-actions"><button type="submit" class="btn primary">Create key</button></div>
+      <div class="item-actions"><button type="submit" class="btn primary">Create the key</button></div>
     </form>
   </div>
 </div>

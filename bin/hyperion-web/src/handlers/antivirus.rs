@@ -51,6 +51,15 @@ pub struct NodeRow {
     pub can_run: bool,
     pub sites: usize,
     pub covered: usize,
+    /// The row's second line: websites, files, how long the last scan took.
+    pub sub: String,
+    /// What the row says in its middle: a state word and its tone.
+    pub state: String,
+    pub state_tone: &'static str,
+    /// `now` adds something the state does not already say.
+    pub now_shown: bool,
+    /// ClamAV is on this server (an old server counts as unknown, not missing).
+    pub missing: bool,
 }
 
 /// One detection.
@@ -103,6 +112,25 @@ pub struct Page {
     pub sites_covered: usize,
     pub any_clamav: bool,
     pub old_nodes: Vec<String>,
+    /// The page's sentence in its box, the line under it and its tone
+    /// (`ok`, `warn`, `err`, or `run` while a scan goes on).
+    pub headline: String,
+    pub headline_sub: String,
+    pub headline_tone: &'static str,
+    /// The box's own button, when it has one: where it goes and its words.
+    pub headline_href: String,
+    pub headline_action: String,
+    /// A scan runs or was asked for somewhere.
+    pub running: bool,
+    /// The header's "Scan now": the only server, when it can take one.
+    pub header_run: Option<String>,
+    /// Files the file scan says differ from their release, and on how many
+    /// websites.
+    pub file_findings: u64,
+    pub file_sites: usize,
+    /// Detections sit on exactly one website: its id and changed files.
+    pub one_site: Option<String>,
+    pub one_site_findings: u32,
 }
 
 fn plural(n: u64, one: &str, many: &str) -> String {
@@ -123,6 +151,18 @@ fn fmt_in(ts: i64, now: i64) -> String {
     }
 }
 
+/// `14 minutes`, `2 hours`: how long a scan took.
+fn took(secs: i64) -> String {
+    let m = (secs.max(0) + 30) / 60;
+    if m < 1 {
+        "under a minute".into()
+    } else if m < 90 {
+        plural(m as u64, "minute", "minutes")
+    } else {
+        plural(((m + 30) / 60) as u64, "hour", "hours")
+    }
+}
+
 fn end_words(end: &str) -> (&'static str, &'static str) {
     match end {
         pass_end::COMPLETE => ("complete", "ok"),
@@ -140,17 +180,22 @@ fn node_row(n: &NodeData, now: i64) -> NodeRow {
         return NodeRow {
             node_id: n.node_id.clone(),
             label: n.label.clone(),
-            clamav: "update the node",
+            clamav: "update the server",
             clamav_tone: "muted",
             last: "—".into(),
             last_tone: "muted",
             last_detail: String::new(),
-            now: "This node runs an older version and can't report its passes.".into(),
+            now: "This server runs an older version and can't report its passes.".into(),
             now_tone: "muted",
             free: "—".into(),
             can_run: false,
             sites: 0,
             covered: 0,
+            sub: "Runs an older version of Hyperion".into(),
+            state: "Cannot report its scans".into(),
+            state_tone: "muted",
+            now_shown: false,
+            missing: false,
         };
     };
     let (clamav, clamav_tone) = match (o.installed, o.db_present) {
@@ -220,9 +265,78 @@ fn node_row(n: &NodeData, now: i64) -> NodeRow {
     } else {
         ("No pass scheduled.".to_string(), "muted")
     };
+    let sites = o.sites.len();
+    let covered = o.sites.iter().filter(|s| s.covered_at > 0).count();
+    let mut sub = if !o.installed || covered == sites {
+        plural(sites as u64, "website", "websites")
+    } else {
+        format!(
+            "{covered} of {}",
+            plural(sites as u64, "website", "websites")
+        )
+    };
+    if o.last_finished == 0 && covered == 0 {
+        sub.push_str(" · never scanned");
+    } else if o.last_finished > 0 {
+        sub.push_str(&format!(
+            " · {} · took {}",
+            plural(o.last_files, "file", "files"),
+            took(o.last_finished - o.last_started)
+        ));
+    }
+    sub.push_str(&format!(
+        " · {:.1} GiB free",
+        o.mem_available as f64 / f64::from(1u32 << 30)
+    ));
+    let (state, state_tone, now_shown) = if !o.installed {
+        ("Antivirus is not installed".to_string(), "err", false)
+    } else if !o.db_present {
+        (
+            "Virus definitions are downloading".to_string(),
+            "warn",
+            true,
+        )
+    } else if o.running_since > 0 {
+        (
+            format!(
+                "Scanning, started {}",
+                super::stats::fmt_ago(&o.running_since)
+            ),
+            "muted",
+            false,
+        )
+    } else if o.run_requested {
+        ("Starts within minutes".to_string(), "muted", false)
+    } else if o.held.is_some() {
+        ("Waiting".to_string(), "warn", true)
+    } else if o.last_finished > 0 {
+        let ago = super::stats::fmt_ago(&o.last_finished);
+        if o.last_hits > 0 {
+            (
+                format!(
+                    "{} found {ago}",
+                    plural(u64::from(o.last_hits), "file", "files")
+                ),
+                "err",
+                true,
+            )
+        } else if o.last_end == pass_end::COMPLETE {
+            (format!("Nothing found {ago}"), "ok", true)
+        } else {
+            let (words, tone) = end_words(&o.last_end);
+            (format!("Nothing found, but {words} {ago}"), tone, true)
+        }
+    } else {
+        ("Not scanned yet".to_string(), "muted", true)
+    };
     NodeRow {
         node_id: n.node_id.clone(),
         label: n.label.clone(),
+        sub,
+        state,
+        state_tone,
+        now_shown,
+        missing: !o.installed,
         clamav,
         clamav_tone,
         last,
@@ -232,8 +346,8 @@ fn node_row(n: &NodeData, now: i64) -> NodeRow {
         now_tone,
         free: format!("{:.1} GiB", o.mem_available as f64 / f64::from(1u32 << 30)),
         can_run: o.installed && o.db_present && o.running_since == 0 && !o.run_requested,
-        sites: o.sites.len(),
-        covered: o.sites.iter().filter(|s| s.covered_at > 0).count(),
+        sites,
+        covered,
     }
 }
 
@@ -296,6 +410,21 @@ pub fn build(nodes: &[NodeData], now: i64) -> Page {
             });
         }
     }
+    let file_findings: u64 = sites.iter().map(|s| u64::from(s.file_findings)).sum();
+    let file_sites = sites.iter().filter(|s| s.file_findings > 0).count();
+    let hit_sites: Vec<&SiteRow> = sites.iter().filter(|s| s.hits > 0).collect();
+    let (one_site, one_site_findings) = match hit_sites.as_slice() {
+        [one] => (Some(one.hosting_id.clone()), one.file_findings),
+        _ => (None, 0),
+    };
+    let first_hit = hits.first().map(|h| {
+        (
+            h.hosting_id.clone(),
+            h.domain.clone(),
+            h.node_label.clone(),
+            h.found.clone(),
+        )
+    });
     hits.truncate(DETECTION_ROWS);
     sites.sort_by(|a, b| b.hits.cmp(&a.hits).then(a.domain.cmp(&b.domain)));
     gaps.sort_by(|a, b| a.domain.cmp(&b.domain));
@@ -313,7 +442,7 @@ pub fn build(nodes: &[NodeData], now: i64) -> Page {
         )
     } else if !any_clamav {
         (
-            "ClamAV isn't installed on any node, so no file has been checked against its signatures.".to_string(),
+            "ClamAV isn't installed on any server, so no file has been checked against its signatures.".to_string(),
             "warn",
         )
     } else if sites_covered < sites_total {
@@ -333,6 +462,137 @@ pub fn build(nodes: &[NodeData], now: i64) -> Page {
             "ok",
         )
     };
+    let rows: Vec<NodeRow> = nodes.iter().map(|n| node_row(n, now)).collect();
+    let running_row = nodes.iter().find_map(|n| {
+        let o = n.overview.as_ref()?;
+        (o.running_since > 0 || o.run_requested).then_some((n.label.clone(), o.running_since))
+    });
+    let missing: Vec<&NodeRow> = rows.iter().filter(|r| r.missing).collect();
+    let missing_sites: usize = missing.iter().map(|r| r.sites).sum();
+    let next_due = nodes
+        .iter()
+        .filter_map(|n| n.overview.as_ref())
+        .filter(|o| o.installed && o.next_due_at > 0)
+        .map(|o| o.next_due_at)
+        .min();
+    let next_line = match next_due {
+        Some(t) if t <= now => {
+            "The next scan is due now and starts within ten minutes.".to_string()
+        }
+        Some(t) => format!("Next scan {}.", fmt_in(t, now)),
+        None => "The scheduled scan is off; it runs only when you start it.".to_string(),
+    };
+    let mut headline_href = String::new();
+    let mut headline_action = String::new();
+    let (headline, headline_sub, headline_tone) = if hits_total > 0 {
+        let files = plural(hits_total, "file", "files");
+        let looks = if hits_total == 1 { "looks" } else { "look" };
+        match (&one_site, &first_hit) {
+            (Some(id), Some((_, domain, node, found))) => {
+                headline_href = format!("/hostings/{id}#integrity-card");
+                headline_action = "Open the website".into();
+                let others = sites_covered.saturating_sub(1);
+                let rest = if others > 0 {
+                    format!(
+                        " Nothing was found on the other {} checked.",
+                        plural(others as u64, "website", "websites")
+                    )
+                } else {
+                    String::new()
+                };
+                (
+                    format!("{files} that {looks} like malware on {domain}"),
+                    format!("Found by the scan {found} on {node}.{rest}"),
+                    "err",
+                )
+            }
+            _ => (
+                format!(
+                    "{files} that {looks} like malware on {}",
+                    plural(sites_hit as u64, "website", "websites")
+                ),
+                "Open each website below to see its files and decide what happens to them."
+                    .to_string(),
+                "err",
+            ),
+        }
+    } else if !any_clamav {
+        headline_href = "/services".into();
+        headline_action = "Open Services".into();
+        (
+            "The antivirus is not installed on any server".to_string(),
+            "So no file has been checked for malware. ClamAV is added on the Services page."
+                .to_string(),
+            "warn",
+        )
+    } else if missing_sites > 0 {
+        headline_href = "/services".into();
+        headline_action = "Open Services".into();
+        let (title, sub) = match missing.as_slice() {
+            [one] => (
+                format!(
+                    "{} on {} {} not being checked",
+                    plural(missing_sites as u64, "website", "websites"),
+                    one.label,
+                    if missing_sites == 1 { "is" } else { "are" }
+                ),
+                "The antivirus is not installed on that server.".to_string(),
+            ),
+            many => (
+                format!(
+                    "{} on {} servers {} not being checked",
+                    plural(missing_sites as u64, "website", "websites"),
+                    many.len(),
+                    if missing_sites == 1 { "is" } else { "are" }
+                ),
+                "The antivirus is not installed on those servers.".to_string(),
+            ),
+        };
+        (title, sub, "warn")
+    } else if let Some((label, since)) = &running_row {
+        let started = if *since > 0 {
+            format!(", started {}", super::stats::fmt_ago(since))
+        } else {
+            ", starting within minutes".to_string()
+        };
+        (
+            format!("Scanning {label}{started}"),
+            "You can leave this page; what it finds shows here when it ends.".to_string(),
+            "run",
+        )
+    } else if sites_covered < sites_total {
+        (
+            format!(
+                "Nothing found, but only {sites_covered} of {} {} been checked",
+                plural(sites_total as u64, "website", "websites"),
+                if sites_covered == 1 { "has" } else { "have" }
+            ),
+            next_line.clone(),
+            "warn",
+        )
+    } else if sites_total == 0 {
+        (
+            "There is no website to check yet".to_string(),
+            next_line.clone(),
+            "ok",
+        )
+    } else if sites_total == 1 {
+        (
+            "Nothing found. The one website was checked.".to_string(),
+            next_line.clone(),
+            "ok",
+        )
+    } else {
+        (
+            format!("Nothing found. All {sites_total} websites were checked."),
+            next_line.clone(),
+            "ok",
+        )
+    };
+    let header_run = match rows.as_slice() {
+        [only] if only.can_run => Some(only.node_id.clone()),
+        _ => None,
+    };
     // The master's own reading; every node holds the same once synced.
     let settings: AntivirusSettings = nodes
         .iter()
@@ -345,14 +605,25 @@ pub fn build(nodes: &[NodeData], now: i64) -> Page {
         verdict,
         verdict_tone,
         schedule: format!(
-            "{}, {} (each node's local time), with at least {} of memory free",
+            "{}, {} (each server's local time), with at least {} of memory free",
             settings.every_text(),
             settings.window_text(),
             settings.min_free_text()
         ),
         schedule_on: settings.enabled,
         show_node: nodes.len() > 1,
-        nodes: nodes.iter().map(|n| node_row(n, now)).collect(),
+        nodes: rows,
+        headline,
+        headline_sub,
+        headline_tone,
+        headline_href,
+        headline_action,
+        running: running_row.is_some(),
+        header_run,
+        file_findings,
+        file_sites,
+        one_site,
+        one_site_findings,
         hits_cut: hits_total > hits.len() as u64,
         hits,
         hits_total,
@@ -390,15 +661,10 @@ pub struct AntivirusQuery {
     pub flash_error: Option<String>,
 }
 
-pub async fn get_antivirus(
-    State(state): State<SharedState>,
-    ctx: AuthCtx,
-    axum::extract::Query(q): axum::extract::Query<AntivirusQuery>,
-) -> Result<Response, AppError> {
-    // Cluster-wide view: every site's detections, so all-hostings scope.
-    if !(ctx.can(Capability::SecurityManage) && ctx.scope_all()) {
-        return Ok(Redirect::to("/?flash_error=admin+role+required").into_response());
-    }
+/// Every server's answer for this page, the servers that did not answer and
+/// the banner text when an answer could not be authenticated. Shared with the
+/// Security overview, which must judge from the same answers.
+pub(crate) async fn gather(state: &SharedState) -> (Vec<NodeData>, Vec<String>, Option<String>) {
     let mut nodes: Vec<NodeData> = Vec::new();
     let mut unreachable: Vec<String> = Vec::new();
     match hyperion_rpc_client::call(&state.agent_socket, Request::AntivirusOverview).await {
@@ -413,9 +679,9 @@ pub async fn get_antivirus(
         }
     }
     let mut node_auth_warning = None;
-    if let Ok(list) = crate::dispatcher::cached_nodes(&state).await {
+    if let Ok(list) = crate::dispatcher::cached_nodes(state).await {
         let (answered, failed) =
-            crate::dispatcher::fan_out_reporting(&state, list, Request::AntivirusOverview).await;
+            crate::dispatcher::fan_out_reporting(state, list, Request::AntivirusOverview).await;
         for (n, resp) in answered {
             nodes.push(NodeData {
                 node_id: n.node_id,
@@ -442,6 +708,19 @@ pub async fn get_antivirus(
         }
     }
     nodes.sort_by(|a, b| a.node_id.cmp(&b.node_id));
+    (nodes, unreachable, node_auth_warning)
+}
+
+pub async fn get_antivirus(
+    State(state): State<SharedState>,
+    ctx: AuthCtx,
+    axum::extract::Query(q): axum::extract::Query<AntivirusQuery>,
+) -> Result<Response, AppError> {
+    // Cluster-wide view: every site's detections, so all-hostings scope.
+    if !(ctx.can(Capability::SecurityManage) && ctx.scope_all()) {
+        return Ok(Redirect::to("/?flash_error=admin+role+required").into_response());
+    }
+    let (nodes, unreachable, node_auth_warning) = gather(&state).await;
 
     let tpl = AntivirusTpl {
         username: &ctx.username,
@@ -491,16 +770,16 @@ pub async fn post_run(
     Ok(match resp {
         Ok(RpcResponse::AntivirusRunNow { queued: true }) => back(
             "flash",
-            "Pass requested. It starts within a minute if the node has the memory; this page shows why if it doesn't.",
+            "Pass requested. It starts within a minute if the server has the memory; this page shows why if it doesn't.",
         ),
         Ok(RpcResponse::AntivirusRunNow { queued: false }) => {
-            back("flash", "A pass is already running on that node.")
+            back("flash", "A pass is already running on that server.")
         }
         Ok(RpcResponse::Error(e)) => back("flash_error", &e.to_string()),
         Ok(_) => back("flash_error", "unexpected response"),
         Err(e) => back(
             "flash_error",
-            &format!("The node did not take the request ({e}). An older node has to be updated first."),
+            &format!("The server did not take the request ({e}). An older server has to be updated first."),
         ),
     })
 }
@@ -592,13 +871,16 @@ mod tests {
         assert_eq!(p.sites[0].domain, "shop.example", "worst first");
         assert_eq!(p.gaps.len(), 1);
         assert_eq!(p.gaps[0].domain, "new.example");
+        assert_eq!(p.headline, "1 file that looks like malware on shop.example");
+        assert_eq!(p.headline_href, "/hostings/h1#integrity-card");
+        assert!(p.header_run.is_none(), "two servers: each row has its own");
         let html = render(p);
         assert!(html.contains("Php.Trojan.Webshell-1"));
         assert!(html.contains("/home/shop/htdocs/wp-content/uploads/x.php"));
         assert!(html.contains(r#"href="/hostings/h1""#));
         assert!(html.contains("No pass has run since this site was first scanned."));
         assert!(html.contains("Next pass in 13 h."));
-        assert!(html.contains("1 site · 1234 files · 0 detections"));
+        assert!(html.contains("1 website · 1234 files · took 60 minutes"));
         // One Run-now form per node, naming it.
         assert!(html.contains(r#"name="node_id" value="local""#));
         assert!(html.contains(r#"name="node_id" value="web-1""#));
@@ -610,7 +892,7 @@ mod tests {
         let mut held = ready(vec![site("h1", "a.example", 0)]);
         held.last_finished = 0;
         held.held =
-            Some("ClamAV skipped its pass: the node has less than 2 GiB of memory free".into());
+            Some("ClamAV skipped its pass: the server has less than 2 GiB of memory free".into());
         held.held_at = NOW - 600;
         let none = AntivirusOverview {
             sites: vec![site("h2", "b.example", 0)],
@@ -622,13 +904,15 @@ mod tests {
         assert_eq!(
             p.gaps.len(),
             1,
-            "the node without ClamAV has no pass to miss"
+            "the server without ClamAV has no pass to miss"
         );
         assert!(p.nodes[0].now.contains("less than 2 GiB"));
         assert_eq!(p.nodes[0].last, "never");
         assert!(p.nodes[0].can_run);
         assert_eq!(p.nodes[1].clamav, "not installed");
         assert!(!p.nodes[1].can_run);
+        assert!(p.nodes[1].missing);
+        assert_eq!(p.headline, "1 website on web-1 is not being checked");
         let html = render(p);
         assert_eq!(html.matches(r#"action="/antivirus/run""#).count(), 1);
     }
@@ -643,8 +927,8 @@ mod tests {
             NOW,
         );
         assert_eq!(p.old_nodes, vec!["web-1".to_string()]);
-        assert!(p.verdict.contains("isn't installed on any node"));
-        assert_eq!(p.nodes[1].clamav, "update the node");
+        assert!(p.verdict.contains("isn't installed on any server"));
+        assert_eq!(p.nodes[1].clamav, "update the server");
         let html = render(p);
         assert!(html.contains("web-1 runs an older version"));
     }
@@ -666,6 +950,13 @@ mod tests {
         assert!(p.nodes[1].now.contains("off"));
         assert_eq!(p.verdict_tone, "ok");
         assert_eq!(p.verdict, "No detections on 2 sites.");
+        assert_eq!(p.headline_tone, "run");
+        assert!(p.headline.starts_with("Scanning master"), "{}", p.headline);
+        let html = render(p);
+        assert!(
+            html.contains("Scanning…"),
+            "the header button is off while a scan runs"
+        );
     }
 
     #[test]

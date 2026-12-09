@@ -133,7 +133,7 @@ impl MailDiag {
 
     pub fn postfix_summary(&self) -> String {
         if !self.installed() {
-            return "Not installed — sites' mail() cannot send from this node".into();
+            return "Not installed — sites' mail() cannot send from this server".into();
         }
         let mut parts = vec![self.mode_phrase()];
         parts.push(if self.d.service_active {
@@ -394,7 +394,7 @@ pub async fn get_mail_diagnostics(
 /// the way the Service health header names it, so the swap changes nothing.
 fn labels(target: Option<&str>, node: Option<&hyperion_types::NodeSummary>) -> (String, String) {
     match (target, node) {
-        (None, _) => ("this server".into(), "master (this node)".into()),
+        (None, _) => ("this server".into(), "main server".into()),
         (Some(id), None) => (id.to_string(), id.to_string()),
         (Some(id), Some(n)) => {
             let name = if n.label.trim().is_empty() {

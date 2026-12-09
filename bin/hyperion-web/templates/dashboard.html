@@ -3,7 +3,7 @@
 {% block main %}
 <div class="page-header">
   <div>
-    <h1>Welcome back, {{ username }}.</h1>
+    <h1>Dashboard</h1>
     {#- Which box this is: name, public IPv4 (click-to-copy — it is what goes
         into an A record, a firewall allow-list or a migration ticket; the
         global data-copy driver in base.html does the copying) and the agent
@@ -14,10 +14,10 @@
       {% else if let Some(info) = agent_info %}
         {{ info.hostname }}
         {% if let Some(ip) = info.public_ipv4 %}
-          · <code data-copy="{{ ip }}" title="Click to copy the server's public IPv4" style="cursor:pointer;font-size:0.82rem">{{ ip }}</code>
+          · <code data-copy="{{ ip }}" title="Click to copy the server's public IPv4" style="cursor:pointer;font-size:13px">{{ ip }}</code>
         {% endif %}
         · Agent {{ info.version }}
-        {% if let Some(c) = cluster %}{% if c.nodes.len() > 1 %} · {{ c.nodes.len() }} nodes{% endif %}{% endif %}
+        {% if let Some(c) = cluster %}{% if c.nodes.len() > 1 %} · {{ c.nodes.len() }} servers{% endif %}{% endif %}
       {% else %}
         <span style="color:var(--danger)">Agent offline</span> · socket unreachable
       {% endif %}
@@ -40,285 +40,178 @@
 {% endif %}
 {% include "_node_auth_banner.html" %}
 
-
-{# Needs-attention strip, most urgent first: services down (the sites are
-   affected now), then node alerts (errors sorted ahead of warnings by the
-   handler), then the release notice. #}
-{# Service health summary banner — only when something is down. Links to the full /services page. #}
-{% if services_health.critical_down > 0 || services_health.warn_down > 0 %}
-<div class="flash {% if services_health.critical_down > 0 %}error{% else %}warn{% endif %}" style="margin-bottom:1rem">
-  <svg class="flash-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-  <div class="flash-body">
-    {% if services_health.critical_down > 0 %}
-      <strong>{{ services_health.critical_down }} critical service(s) down.</strong>
-    {% endif %}
-    {% if services_health.warn_down > 0 %}
-      {{ services_health.warn_down }} optional service(s) degraded.
-    {% endif %}
-    <a href="/services" style="color:inherit;text-decoration:underline;margin-left:0.4rem">Review services →</a>
-  </div>
-</div>
-{% endif %}
-{% for a in alerts %}
-  {# Keep the dashboard tidy: show the first 3 notifications, fold the rest into
-     an expander so a cluster full of (e.g.) self-signed-cert warnings doesn't
-     push everything else off-screen. #}
-  {% if loop.index == 4 %}
-  <details class="alerts-more" style="margin-bottom:1rem">
-    <summary class="text-soft" style="cursor:pointer;padding:.45rem .2rem">Show {{ alerts.len() - 3 }} more notification(s)…</summary>
+{#- The page answers one question first: does anything need me? One sentence,
+    then the things themselves, most urgent first (services down: the sites
+    are affected now; then node alerts, errors ahead of warnings as the
+    handler sorts them). Tenant roles get no cluster view at all. -#}
+{% if !is_tenant %}
+<section class="dash-verdict{% if attention == 0 %} is-clear{% endif %}">
+  {% if attention == 0 %}
+    <span class="dash-ico ok" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="5 12.5 10 17.5 19 7.5"/></svg></span>
   {% endif %}
-  <div class="flash {% if a.severity == "error" %}error{% else if a.severity == "warn" %}warn{% else %}info{% endif %}" data-alert="{{ a.kind }}">
-    <svg class="flash-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-      {% if a.severity == "error" %}<circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
-      {% else %}<path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>{% endif %}
-    </svg>
-    <div class="flash-body">
-      {#- Every node's alerts are on this list; a row from a worker says which,
-          since "disk / is 96% full" means nothing without the box. -#}
-      {% if let Some(n) = a.node %}<strong>{{ n }}:</strong> {% endif %}{{ a.message }}
+  <div>
+    <h2>{{ verdict }}</h2>
+    <p class="dash-lead">
+      {% if attention == 0 %}Nothing on the servers needs you right now.{% else %}Most urgent first.{% endif %}
+      {% if let Some(c) = cluster %}{% if c.total_hostings > 0 %}{{ c.total_active }} of {{ c.total_hostings }} website{% if c.total_hostings != 1 %}s{% endif %} {% if c.total_active == 1 %}is{% else %}are{% endif %} active.{% endif %}{% endif %}
+    </p>
+  </div>
+</section>
+
+{% if services_health.critical_down > 0 || services_health.warn_down > 0 || !alerts.is_empty() %}
+<div class="dash-queue">
+  {% if services_health.critical_down > 0 || services_health.warn_down > 0 %}
+  <div class="dash-row">
+    <span class="dash-ico {% if services_health.critical_down > 0 %}err{% else %}warn{% endif %}" aria-hidden="true">
+      {% if services_health.critical_down > 0 %}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><line x1="9" y1="9" x2="15" y2="15"/><line x1="15" y1="9" x2="9" y2="15"/></svg>
+      {% else %}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2.5 20h19z"/><line x1="12" y1="10" x2="12" y2="14"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>{% endif %}
+    </span>
+    <div class="dash-row-body">
+      <div class="dash-row-title">
+        {% if services_health.critical_down > 0 %}{{ services_health.critical_down }} service{% if services_health.critical_down != 1 %}s{% endif %} that websites need {% if services_health.critical_down == 1 %}is{% else %}are{% endif %} down
+        {% else %}{{ services_health.warn_down }} optional service{% if services_health.warn_down != 1 %}s{% endif %} {% if services_health.warn_down == 1 %}is{% else %}are{% endif %} not running{% endif %}
+      </div>
+      <div class="dash-row-sub">
+        {% if services_health.critical_down > 0 %}Websites on this server may be showing an error to visitors.{% if services_health.warn_down > 0 %} {{ services_health.warn_down }} optional service{% if services_health.warn_down != 1 %}s{% endif %} also not running.{% endif %}
+        {% else %}Websites stay up, but mail, FTP or caching may not work.{% endif %}
+      </div>
+    </div>
+    <a href="/services" class="btn{% if services_health.critical_down > 0 %} primary{% endif %}">Review services</a>
+  </div>
+  {% endif %}
+  {% for a in alerts %}
+    {#- Keep the queue readable: five rows, the rest behind an expander, so a
+        cluster full of (e.g.) self-signed-cert warnings does not push the
+        rest of the page off-screen. -#}
+    {% if loop.index == 6 %}
+    <details class="dash-more">
+      <summary>Show {{ alerts.len() - 5 }} more</summary>
+    {% endif %}
+    <div class="dash-row" data-alert="{{ a.kind }}">
+      <span class="dash-ico {% if a.severity == "error" %}err{% else if a.severity == "warn" %}warn{% endif %}" aria-hidden="true">
+        {% if a.severity == "error" %}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><line x1="9" y1="9" x2="15" y2="15"/><line x1="15" y1="9" x2="9" y2="15"/></svg>
+        {% else if a.severity == "warn" %}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2.5 20h19z"/><line x1="12" y1="10" x2="12" y2="14"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+        {% else %}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><line x1="12" y1="11" x2="12" y2="16"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>{% endif %}
+      </span>
+      <div class="dash-row-body">
+        {#- Every node's alerts are on this list; a row from a worker says
+            which, since "disk / is 96% full" means nothing without the box. -#}
+        {#- The plain title first, the detail under it. A server too old to
+            send a title leads with the detail, as before. -#}
+        {% if a.title.is_empty() %}
+        <div class="dash-row-title">{{ a.message }}</div>
+        {% else %}
+        <div class="dash-row-title">{{ a.title }}</div>
+        <div class="dash-row-sub">{{ a.message }}</div>
+        {% endif %}
+        {% if let Some(n) = a.node %}<div class="dash-row-sub">On {{ n }}</div>{% endif %}
+      </div>
       {% if let Some(h) = a.hosting %}
-        — <a href="/hostings/{{ h }}" style="color:inherit;text-decoration:underline">Open {{ h }}</a>
+        <a href="/hostings/{{ h }}" class="btn">Open the website</a>
       {% endif %}
       {% if let Some((href, label)) = a.link %}
-        — <a href="{{ href }}" style="color:inherit;text-decoration:underline">{{ label }}</a>
+        <a href="{{ href }}" class="btn">{{ label }}</a>
       {% endif %}
     </div>
-  </div>
-  {% if loop.last && alerts.len() > 3 %}</details>{% endif %}
-{% endfor %}
+    {% if loop.last && alerts.len() > 5 %}</details>{% endif %}
+  {% endfor %}
+</div>
+{% endif %}
+
 {% if update_status.update_available %}
-  <div class="flash warn" style="margin-bottom:1rem">
-    <svg class="flash-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-    <div class="flash-body">
-      <strong>Update available.</strong>
-      This node runs <code>{{ update_current_short }}</code>;
-      the latest release is <code>{{ update_latest_short }}</code>
-      (tag <code>{{ update_status.latest_tag }}</code>).
-      To upgrade, run <code>sudo /opt/hyperion/packaging/install/update.sh</code> on this node.
-    </div>
-  </div>
+  <p class="dash-note">
+    <strong>Hyperion {{ update_status.latest_tag }} is out.</strong>
+    This server runs <code>{{ update_current_short }}</code>; the newest is <code>{{ update_latest_short }}</code>.
+    To update, run <code>sudo /opt/hyperion/packaging/install/update.sh</code> on this server.
+  </p>
 {% endif %}
 
-
+{#- The rest in four quiet answers. Each one opens the page that has the
+    detail; the graphs that used to sit here are on Stats. -#}
 {% if let Some(c) = cluster %}
-<div class="kpi-grid">
-  <a class="kpi-card hostings" href="/hostings" style="color:inherit;text-decoration:none">
-    <div class="kpi-label">Websites</div>
-    <div class="kpi-value">{{ c.total_hostings }}</div>
-    <div class="kpi-meta">
-      <span class="dot ok"></span>{{ c.total_active }} active
-      {% if c.total_suspended > 0 %} · <span class="dot warn"></span>{{ c.total_suspended }} suspended{% endif %}
-      {% if c.total_failed > 0 %} · <span class="dot err"></span>{{ c.total_failed }} failed{% endif %}
-    </div>
-  </a>
-
-  {#- One disk tile: the volume is what fills up; the sites' share of it is
-      the detail. Two tiles ("Disk used" vs "Node disk") read as the same
-      question with two different answers. -#}
-  <div class="kpi-card disk">
-    <div class="kpi-label">Server disk</div>
-    <div class="kpi-value">{% if c.total_node_disk_total_bytes > 0 %}{{ crate::handlers::stats::disk_used_pct(c.total_disk_bytes, c.total_node_disk_total_bytes) }}%{% else %}{{ crate::handlers::stats::fmt_bytes(c.total_disk_bytes) }}{% endif %}</div>
-    <div class="kpi-meta">
-      {% if c.total_node_disk_total_bytes > 0 %}{{ crate::handlers::stats::fmt_bytes(c.total_disk_bytes) }} of {{ crate::handlers::stats::fmt_bytes(c.total_node_disk_total_bytes) }} · {% endif %}sites {{ crate::handlers::stats::fmt_bytes(c.total_hostings_disk_bytes) }}
-    </div>
-  </div>
-
-  {# Backups: what is still on node disk vs what is recorded off-site, so a
-     box filling up with backups is visible at a glance. #}
-  <a class="kpi-card disk" href="/stats" style="color:inherit;text-decoration:none">
-    <div class="kpi-label">Backups on disk</div>
-    <div class="kpi-value">{{ crate::handlers::stats::fmt_bytes(backup_on_disk) }}</div>
-    <div class="kpi-meta">{% if backup_offsite > 0 %}{{ crate::handlers::stats::fmt_bytes(backup_offsite) }} off-site{% else %}none off-site yet{% endif %} · by site →</div>
-  </a>
-
-  <div class="kpi-card bw">
-    <div class="kpi-label">Traffic · 24h</div>
-    <div class="kpi-value">{{ crate::handlers::stats::fmt_bytes(c.total_bw_out_24h) }}</div>
-    <div class="kpi-meta">{{ c.total_requests_24h }} requests</div>
-  </div>
-
-  <a class="kpi-card {% if services_health.critical_down > 0 %}kpi-bad{% else if services_health.warn_down > 0 %}kpi-warn{% else %}kpi-ok{% endif %}" href="/services" style="color:inherit;text-decoration:none">
-    <div class="kpi-label">Services</div>
-    <div class="kpi-value" style="{% if services_health.critical_down > 0 %}color:var(--danger){% else if services_health.warn_down > 0 %}color:var(--warn){% else %}color:var(--success){% endif %}">
-      {% if services_health.critical_down > 0 %}
-        {{ services_health.critical_down }} down
-      {% else if services_health.warn_down > 0 %}
-        {{ services_health.warn_down }} degraded
-      {% else if services_health.services.is_empty() %}
-        —
+<section class="dash-block">
+  <h2>The rest at a glance</h2>
+  <div class="dash-facts">
+    <a class="dash-fact" href="/hostings">
+      <span class="dash-fact-label">Websites</span>
+      {% if c.total_hostings == 0 %}
+      <span class="dash-fact-value">None yet</span>
+      <span class="dash-fact-meta">Add the first one from the button above</span>
       {% else %}
-        OK
-      {% endif %}
-    </div>
-    <div class="kpi-meta">
-      {% if !services_health.services.is_empty() %}{{ services_health.services.len() }} tracked · details →{% else %}not yet probed{% endif %}
-    </div>
-  </a>
-</div>
-{% endif %}
-
-{# Sparklines: load + bandwidth from node_metrics history. Mirrors stats page mini-charts. #}
-{% if !is_tenant && samples_in_window >= 2 %}
-<div class="spark-grid" style="margin-top:1.25rem;grid-template-columns:repeat(auto-fit, minmax(min(18rem, 100%), 1fr))">
-  <div class="spark-card spark-{{ spark_load.kind }}">
-    <div class="spark-head">
-      <span class="spark-title">Load average · last {{ spark_window }}</span>
-      <span class="spark-now">{{ spark_load.latest_label }}</span>
-    </div>
-    <svg class="spark-svg" viewBox="0 0 600 60" preserveAspectRatio="none" aria-hidden="true">
-      <defs><linearGradient id="dash-grad-load" x1="0" y1="0" x2="0" y2="1"><stop offset="0%"  stop-color="currentColor" stop-opacity="0.35"/><stop offset="100%" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs>
-      <path d="{{ spark_load.area_d }}" fill="url(#dash-grad-load)"/>
-      <path d="{{ spark_load.path_d }}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-    </svg>
-    <div class="spark-foot">
-      <span><span class="spark-foot-label">avg</span> {{ spark_load.avg_label }}</span>
-      <span><span class="spark-foot-label">peak</span> {{ spark_load.peak_label }}</span>
-    </div>
-  </div>
-  <div class="spark-card spark-{{ spark_bw.kind }}">
-    <div class="spark-head">
-      <span class="spark-title">Bandwidth out · 24h total, last {{ spark_window }}</span>
-      <span class="spark-now">{{ spark_bw.latest_label }}</span>
-    </div>
-    <svg class="spark-svg" viewBox="0 0 600 60" preserveAspectRatio="none" aria-hidden="true">
-      <defs><linearGradient id="dash-grad-bw" x1="0" y1="0" x2="0" y2="1"><stop offset="0%"  stop-color="currentColor" stop-opacity="0.35"/><stop offset="100%" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs>
-      <path d="{{ spark_bw.area_d }}" fill="url(#dash-grad-bw)"/>
-      <path d="{{ spark_bw.path_d }}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-    </svg>
-    <div class="spark-foot">
-      <span><span class="spark-foot-label">avg</span> {{ spark_bw.avg_label }}</span>
-      <span><span class="spark-foot-label">peak</span> {{ spark_bw.peak_label }}</span>
-    </div>
-  </div>
-
-  {# Realtime network in/out on one shared-scale chart — the lines cross where
-     the traffic crosses. "now" is the live /proc rate; the lines are the
-     seconds-scale ring. Sits in the graph row alongside Load and Bandwidth. #}
-  <div class="spark-card">
-    <div class="spark-head">
-      <span class="spark-title">Network throughput</span>
-      <span class="spark-now">
-        <span style="color:var(--primary)">↓ {{ crate::handlers::stats::fmt_rate(net_in_now) }}</span>
-        <span class="text-soft" style="margin:0 0.35rem">·</span>
-        <span style="color:var(--warn)">↑ {{ crate::handlers::stats::fmt_rate(net_out_now) }}</span>
+      <span class="dash-fact-value"><span class="dot {% if c.total_failed > 0 %}err{% else %}ok{% endif %}"></span>{{ c.total_active }} of {{ c.total_hostings }} active</span>
+      <span class="dash-fact-meta">
+        {% if c.total_failed > 0 %}{{ c.total_failed }} failed{% if c.total_suspended > 0 %}, {% endif %}{% endif %}{% if c.total_suspended > 0 %}{{ c.total_suspended }} suspended{% endif %}{% if c.total_failed == 0 && c.total_suspended == 0 %}None failed or suspended{% endif %}
       </span>
-    </div>
-    {% if spark_net.has_data %}
-      <svg class="spark-svg" viewBox="0 0 600 60" preserveAspectRatio="none" aria-hidden="true">
-        <defs><linearGradient id="dash-grad-net" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--primary)" stop-opacity="0.26"/><stop offset="100%" stop-color="var(--primary)" stop-opacity="0"/></linearGradient></defs>
-        <path d="{{ spark_net.area_in }}" fill="url(#dash-grad-net)"/>
-        <path d="{{ spark_net.path_in }}" fill="none" stroke="var(--primary)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-        <path d="{{ spark_net.path_out }}" fill="none" stroke="var(--warn)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-      </svg>
-    {% else %}
-      <div class="spark-empty">Realtime graph fills in after a few seconds</div>
-    {% endif %}
-    <div class="spark-foot">
-      <span><span class="spark-foot-label" style="color:var(--primary)">in · peak</span> {{ spark_net.in_peak }}</span>
-      <span><span class="spark-foot-label" style="color:var(--warn)">out · peak</span> {{ spark_net.out_peak }}</span>
-    </div>
+      {% endif %}
+    </a>
+    <a class="dash-fact" href="/services">
+      <span class="dash-fact-label">Services</span>
+      <span class="dash-fact-value">
+        {% if services_health.critical_down > 0 %}<span class="dot err"></span>{{ services_health.critical_down }} down
+        {% else if services_health.warn_down > 0 %}<span class="dot warn"></span>{{ services_health.warn_down }} not running
+        {% else if services_health.services.is_empty() %}Not checked yet
+        {% else %}<span class="dot ok"></span>All running{% endif %}
+      </span>
+      <span class="dash-fact-meta">{% if !services_health.services.is_empty() %}{{ services_health.services.len() }} watched on this server{% else %}First check is on its way{% endif %}</span>
+    </a>
+    <a class="dash-fact" href="/stats">
+      <span class="dash-fact-label">Backups</span>
+      <span class="dash-fact-value">{{ crate::handlers::stats::fmt_bytes(backup_on_disk) }} on the servers</span>
+      <span class="dash-fact-meta">{% if backup_offsite > 0 %}{{ crate::handlers::stats::fmt_bytes(backup_offsite) }} also stored off-site{% else %}Nothing stored off-site yet{% endif %}</span>
+    </a>
+    <a class="dash-fact" href="/stats">
+      <span class="dash-fact-label">Traffic in 24 hours</span>
+      <span class="dash-fact-value">{{ crate::handlers::stats::fmt_bytes(c.total_bw_out_24h) }} sent</span>
+      <span class="dash-fact-meta">{{ c.total_requests_24h }} requests</span>
+    </a>
   </div>
-</div>
+  <p class="dash-note">
+    Disk is at
+    {% if c.total_node_disk_total_bytes > 0 %}{{ crate::handlers::stats::disk_used_pct(c.total_disk_bytes, c.total_node_disk_total_bytes) }}% ({{ crate::handlers::stats::fmt_bytes(c.total_disk_bytes) }} of {{ crate::handlers::stats::fmt_bytes(c.total_node_disk_total_bytes) }}){% else %}{{ crate::handlers::stats::fmt_bytes(c.total_disk_bytes) }}{% endif %}.
+    Load, memory and network graphs are on <a href="/stats">Stats</a>.
+  </p>
+</section>
+{% endif %}
 {% endif %}
 
-{# Care overview. Lazy: it asks every node, because the activations and the
-   monthly checklist both live beside the hosting. Renders nothing at all on
-   an install that sells no care package. #}
+<div class="dash-cols">
+{#- Care overview. Lazy: it asks every node, because the activations and the
+    monthly checklist both live beside the hosting. Renders nothing at all on
+    an install that sells no care package, and then the column closes up. -#}
 <div hx-get="/dashboard/care-panel" hx-trigger="load" hx-swap="outerHTML"></div>
 
-{#- Tenant roles have no activity column (the audit feed is cluster-wide),
-    so their website list takes the full width instead of sitting beside an
-    empty "No activity yet". -#}
-<div class="dashboard-grid"{% if is_tenant %} style="grid-template-columns:1fr"{% endif %}>
-<div class="group">
-  <div class="ghead">Websites</div>
-  <div class="item">
-    <h3>
-      <svg class="h-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
-      Newest websites
-      <span class="grow"></span>
-      <a href="/hostings" class="btn small ghost">
-        View all
-        <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
-      </a>
-    </h3>
+{#- Tenant roles get no cluster-wide schedule; their own websites sit in
+    that place instead. -#}
+{% if is_tenant %}
+<section class="dash-block">
+  <div class="dash-block-head">
+    <h2>Your websites</h2>
+    <a href="/hostings">All websites</a>
+  </div>
   {% if recent.is_empty() %}
     <div class="empty">
-      <div class="empty-illustration">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
-      </div>
       <h3>No websites yet</h3>
       <p>Add your first website to start serving it. It will appear here once it is set up.</p>
       {% include "_node_auth_empty_note.html" %}
       <a href="/hostings/new" class="btn primary" data-require-caps="hosting_create">Add a website</a>
     </div>
   {% else %}
-    <div class="table-wrap">
-      <table>
-        <thead><tr><th>Domain</th><th>PHP</th><th>State</th><th class="right">Created</th></tr></thead>
-        <tbody>
-          {% for r in recent %}
-          <tr>
-            <td><a href="/hostings/{{ r.id.as_str() }}">{{ r.domain }}</a></td>
-            <td>{% if let Some(v) = r.php_version %}<span class="tag">PHP {{ v }}</span>{% else %}<span class="text-soft">static</span>{% endif %}</td>
-            <td>
-              <span class="pill
-                {% if r.state.as_str() == "active" %}ok
-                {% else if r.state.as_str() == "suspended" %}warn
-                {% else if r.state.as_str() == "failed" %}err
-                {% else %}warn pulse{% endif %}">{{ r.state.as_str() }}</span>
-            </td>
-            <td class="muted right numeric" title="{{ r.created_at }}">{{ crate::handlers::stats::fmt_ago(r.created_at) }}</td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
+    <div class="dash-list">
+      {% for r in recent %}
+      <a class="dash-list-row" href="/hostings/{{ r.id.as_str() }}">
+        <span class="dash-list-main">{{ r.domain }}</span>
+        <span class="dash-list-meta">
+          <span class="dot {% if r.state.as_str() == "active" %}ok{% else if r.state.as_str() == "failed" %}err{% else %}warn{% endif %}"></span>{{ r.state.as_str() }}
+        </span>
+      </a>
+      {% endfor %}
     </div>
   {% endif %}
-  </div>
-</div>
-
-{% if !is_tenant %}
-<div class="group">
-  <div class="ghead">Activity</div>
-  <div class="item">
-    <h3>
-      <svg class="h-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-      Recent activity
-      <span class="grow"></span>
-      <a href="/audit" class="btn small ghost" data-require-caps="audit_view">View audit log →</a>
-    </h3>
-  {% if activity.is_empty() %}
-    <p class="muted" style="font-size:0.88rem;margin:0">No changes yet. Actions across the cluster will show up here.</p>
-  {% else %}
-    <ul class="activity-feed">
-      {% for a in activity %}
-        <li class="activity-item {% if a.result == "ok" %}ok{% else %}err{% endif %}">
-          <span class="activity-dot" aria-hidden="true"></span>
-          <div class="activity-body">
-            <div class="activity-title">
-              <span class="activity-action-name">{{ crate::handlers::stats::fmt_action_label(a.action) }}</span>
-              {% if let Some(t) = a.target %}
-                {% if let Some(domain) = hosting_domains.get(t.as_str()) %}
-                  <a class="activity-target" href="/hostings/{{ domain }}" title="{{ domain }}">{{ domain }}</a>
-                {% else %}
-                  <a class="activity-target" href="/hostings/{{ t }}" title="{{ t }}">{{ crate::handlers::stats::fmt_short_id(t) }}</a>
-                {% endif %}
-              {% endif %}
-            </div>
-            <div class="activity-meta">
-              {# Drop the "agent · " prefix when the actor is the
-                 agent itself — adds no signal and bloats every line. #}
-              {% if a.actor_label != "agent" %}{{ a.actor_label }} · {% endif %}<span title="{{ a.ts }}">{{ crate::handlers::stats::fmt_ago(a.ts) }}</span>
-            </div>
-          </div>
-        </li>
-      {% endfor %}
-    </ul>
-    <p class="muted" style="font-size:0.8rem;margin:0.6rem 0 0">Sign-ins are left out here; the <a href="/audit" style="color:inherit">audit log</a> has the full trail.</p>
-  {% endif %}
-  </div>
-</div>
+</section>
+{% else %}
+{#- What is scheduled next. Lazy for the same reason as the care list: the
+    dates live with each hosting, so it asks every node. -#}
+<div hx-get="/dashboard/upcoming-panel" hx-trigger="load" hx-swap="outerHTML"></div>
 {% endif %}
 </div>
 {% endblock %}

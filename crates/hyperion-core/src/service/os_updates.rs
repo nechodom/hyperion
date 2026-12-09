@@ -242,6 +242,7 @@ pub(super) fn os_update_alerts(
     {
         let days = (now - os.security_pending_since) / 86_400;
         out.push(DashboardAlert {
+            title: String::new(),
             kind: "os_security_updates".into(),
             // Exposed, not broken: the server is up and serving.
             severity: "warn".into(),
@@ -271,6 +272,7 @@ pub(super) fn os_update_alerts(
             format!(" ({})", names.join(", "))
         };
         out.push(DashboardAlert {
+            title: String::new(),
             kind: "os_reboot_required".into(),
             severity: "warn".into(),
             message: format!(
@@ -290,6 +292,7 @@ pub(super) fn os_update_alerts(
             format!(" Last error: {}", os.error)
         };
         out.push(DashboardAlert {
+            title: String::new(),
             kind: "os_index_stale".into(),
             severity: "warn".into(),
             message: format!(

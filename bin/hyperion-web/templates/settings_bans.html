@@ -6,13 +6,13 @@
 </p>
 
 <fieldset class="group"{{ chrome.ro() }}>
-  <div class="ghead">Brute-force{% if chrome.has_nodes %}<span class="scope-tag" title="Set here, copied to every node by the settings sync">All nodes</span>{% endif %}</div>
+  <div class="ghead">Wrong tries{% if chrome.has_nodes %}<span class="scope-tag" title="Set here, copied to every node by the settings sync">All servers</span>{% endif %}<span class="set-sec-note">When an address that keeps guessing passwords is banned, and for how long.</span></div>
   <div class="item" id="bruteforce-scanner">
     {% if let Some(s) = scanner %}
     <div class="row" style="align-items:center;gap:0.6rem;flex-wrap:wrap">
       <h3 style="margin:0">Brute-force scanner</h3>
-      {% if s.view.cfg.enabled %}<span class="pill ok">scanning</span>
-      {% else %}<span class="pill warn">off</span>{% endif %}
+      {% if s.view.cfg.enabled %}<span class="pill ok">Scanning</span>
+      {% else %}<span class="pill warn">Off</span>{% endif %}
     </div>
     <p class="text-soft small" style="margin:0.4rem 0 0">
       An address that fails too many logins, or trips the WAF too often, within the window is dropped at the firewall.
@@ -43,77 +43,119 @@
       <input type="hidden" name="section" value="fail2ban">
       <input type="hidden" name="_return_tab" value="bruteforce-scanner">
       <input type="hidden" name="_checkboxes" value="enabled">
-      <label class="field-checkbox" style="margin:0">
-        <input type="checkbox" name="enabled" value="true" {% if s.view.cfg.enabled %}checked{% endif %}>
-        <span><strong>Scan for login floods and ban offenders</strong></span>
-      </label>
-      <p class="text-soft small" style="margin:0.3rem 0 1rem 1.6rem">
-        Off: nothing is scanned and care reports say <em>not measured</em> for
-        blocked attacks. Bans added by hand still work and still expire.
-      </p>
-
-      <div class="field">
-        <label for="f2b_window">Window <span class="hint">seconds · how far back failures count</span></label>
-        <input id="f2b_window" name="window_secs" type="number" min="1" max="86400"
-               value="{{ s.view.cfg.window_secs }}" style="max-width:12rem"
-               data-secs aria-describedby="f2b_window_human">
-        <span class="help" id="f2b_window_human">{{ s.window_h }}</span>
-      </div>
-
-      <div role="group" aria-labelledby="f2b_thresholds_label">
-        <p class="small" id="f2b_thresholds_label" style="margin:1.2rem 0 0.6rem;font-weight:600">Failures within the window before a ban</p>
-        <div class="field-row three">
-          <div class="field">
-            <label for="f2b_http">Website login <span class="hint">per site</span></label>
-            <input id="f2b_http" name="http_threshold" type="number" min="2" max="10000"
-                   value="{{ s.view.cfg.http_threshold }}">
+      <div class="prot-list">
+        <div class="prot-row">
+          <div class="prot-text">
+            <label for="f2b_enabled">Scan for login floods and ban offenders</label>
+            <span>Off: nothing is scanned and care reports say <em>not measured</em> for blocked attacks. Bans added by hand still work and still expire.</span>
           </div>
-          <div class="field">
-            <label for="f2b_ssh">SSH <span class="hint">node-wide</span></label>
-            <input id="f2b_ssh" name="ssh_threshold" type="number" min="2" max="10000"
-                   value="{{ s.view.cfg.ssh_threshold }}">
+          <div class="prot-ctl"><input id="f2b_enabled" type="checkbox" name="enabled" value="true" {% if s.view.cfg.enabled %}checked{% endif %}></div>
+        </div>
+        <div class="prot-row">
+          <div class="prot-text">
+            <label for="f2b_window">Window</label>
+            <span>How far back failures count.</span><span class="help" id="f2b_window_human">{{ s.window_h }}</span>
           </div>
-          <div class="field">
-            <label for="f2b_ftp">FTP <span class="hint">node-wide</span></label>
-            <input id="f2b_ftp" name="ftp_threshold" type="number" min="2" max="10000"
-                   value="{{ s.view.cfg.ftp_threshold }}">
-          </div>
-          <div class="field">
-            <label for="f2b_mail">Mail <span class="hint">node-wide</span></label>
-            <input id="f2b_mail" name="mail_threshold" type="number" min="2" max="10000"
-                   value="{{ s.view.cfg.mail_threshold }}">
-          </div>
-          <div class="field">
-            <label for="f2b_waf">WAF refusals <span class="hint">per site</span></label>
-            <input id="f2b_waf" name="waf_threshold" type="number" min="3" max="1000"
-                   value="{{ s.view.cfg.waf_threshold }}">
+          <div class="prot-ctl">
+            <input id="f2b_window" name="window_secs" type="number" min="1" max="86400"
+                   value="{{ s.view.cfg.window_secs }}" class="prot-num" style="width:110px !important" data-secs aria-describedby="f2b_window_human">
+            <span class="text-soft">seconds</span>
           </div>
         </div>
       </div>
 
-      <div role="group" aria-labelledby="f2b_lengths_label">
-        <p class="small" id="f2b_lengths_label" style="margin:0.4rem 0 0.6rem;font-weight:600">How long a ban lasts</p>
-        <div class="field-row three">
-          <div class="field">
-            <label for="f2b_ttl">First offence <span class="hint">seconds</span></label>
+      <h4 class="set-sub-h" id="f2b_thresholds_label">How many wrong tries before a ban</h4>
+      <div class="prot-list" role="group" aria-labelledby="f2b_thresholds_label">
+        <div class="prot-row">
+          <div class="prot-text">
+            <label for="f2b_http">Website login</label>
+            <span>wp-login.php and xmlrpc.php, counted per website.</span>
+          </div>
+          <div class="prot-ctl">
+            <input id="f2b_http" name="http_threshold" type="number" min="2" max="10000"
+                   value="{{ s.view.cfg.http_threshold }}" class="prot-num" style="width:110px !important">
+            <span class="text-soft">tries</span>
+          </div>
+        </div>
+        <div class="prot-row">
+          <div class="prot-text">
+            <label for="f2b_ssh">SSH</label>
+            <span>For the whole server.</span>
+          </div>
+          <div class="prot-ctl">
+            <input id="f2b_ssh" name="ssh_threshold" type="number" min="2" max="10000"
+                   value="{{ s.view.cfg.ssh_threshold }}" class="prot-num" style="width:110px !important">
+            <span class="text-soft">tries</span>
+          </div>
+        </div>
+        <div class="prot-row">
+          <div class="prot-text">
+            <label for="f2b_ftp">FTP</label>
+            <span>For the whole server.</span>
+          </div>
+          <div class="prot-ctl">
+            <input id="f2b_ftp" name="ftp_threshold" type="number" min="2" max="10000"
+                   value="{{ s.view.cfg.ftp_threshold }}" class="prot-num" style="width:110px !important">
+            <span class="text-soft">tries</span>
+          </div>
+        </div>
+        <div class="prot-row">
+          <div class="prot-text">
+            <label for="f2b_mail">Mail</label>
+            <span>For the whole server.</span>
+          </div>
+          <div class="prot-ctl">
+            <input id="f2b_mail" name="mail_threshold" type="number" min="2" max="10000"
+                   value="{{ s.view.cfg.mail_threshold }}" class="prot-num" style="width:110px !important">
+            <span class="text-soft">tries</span>
+          </div>
+        </div>
+        <div class="prot-row">
+          <div class="prot-text">
+            <label for="f2b_waf">WAF refusals</label>
+            <span>Attack patterns the firewall of a website turned away, counted per website.</span>
+          </div>
+          <div class="prot-ctl">
+            <input id="f2b_waf" name="waf_threshold" type="number" min="3" max="1000"
+                   value="{{ s.view.cfg.waf_threshold }}" class="prot-num" style="width:110px !important">
+            <span class="text-soft">refusals</span>
+          </div>
+        </div>
+      </div>
+
+      <h4 class="set-sub-h" id="f2b_lengths_label">How long a ban lasts</h4>
+      <div class="prot-list" role="group" aria-labelledby="f2b_lengths_label">
+        <div class="prot-row">
+          <div class="prot-text">
+            <label for="f2b_ttl">First ban</label>
+            <span>The first time an address is banned.</span><span class="help" id="f2b_ttl_human">{{ s.ban_h }}</span>
+          </div>
+          <div class="prot-ctl">
             <input id="f2b_ttl" name="ban_ttl_secs" type="number" min="60" max="31536000"
-                   value="{{ s.view.cfg.ban_ttl_secs }}"
-                   data-secs aria-describedby="f2b_ttl_human">
-            <span class="help" id="f2b_ttl_human">{{ s.ban_h }}</span>
+                   value="{{ s.view.cfg.ban_ttl_secs }}" class="prot-num" style="width:110px !important" data-secs aria-describedby="f2b_ttl_human">
+            <span class="text-soft">seconds</span>
           </div>
-          <div class="field">
-            <label for="f2b_repeat_ttl">Repeat offender <span class="hint">seconds</span></label>
+        </div>
+        <div class="prot-row">
+          <div class="prot-text">
+            <label for="f2b_repeat_ttl">Banned again</label>
+            <span>An address banned again within the time below.</span><span class="help" id="f2b_repeat_ttl_human">{{ s.repeat_h }}</span>
+          </div>
+          <div class="prot-ctl">
             <input id="f2b_repeat_ttl" name="repeat_ttl_secs" type="number" min="60" max="31536000"
-                   value="{{ s.view.cfg.repeat_ttl_secs }}"
-                   data-secs aria-describedby="f2b_repeat_ttl_human">
-            <span class="help" id="f2b_repeat_ttl_human">{{ s.repeat_h }}</span>
+                   value="{{ s.view.cfg.repeat_ttl_secs }}" class="prot-num" style="width:110px !important" data-secs aria-describedby="f2b_repeat_ttl_human">
+            <span class="text-soft">seconds</span>
           </div>
-          <div class="field">
-            <label for="f2b_lookback">Counts as a repeat for <span class="hint">seconds</span></label>
+        </div>
+        <div class="prot-row">
+          <div class="prot-text">
+            <label for="f2b_lookback">Counts as a repeat for</label>
+            <span>0 means a ban never gets longer.</span><span class="help" id="f2b_lookback_human">{{ s.lookback_h }}</span>
+          </div>
+          <div class="prot-ctl">
             <input id="f2b_lookback" name="repeat_lookback_secs" type="number" min="0" max="31536000"
-                   value="{{ s.view.cfg.repeat_lookback_secs }}"
-                   data-secs data-secs-zero="never escalates" aria-describedby="f2b_lookback_human">
-            <span class="help" id="f2b_lookback_human">{{ s.lookback_h }}</span>
+                   value="{{ s.view.cfg.repeat_lookback_secs }}" class="prot-num" style="width:110px !important" data-secs data-secs-zero="never escalates" aria-describedby="f2b_lookback_human">
+            <span class="text-soft">seconds</span>
           </div>
         </div>
       </div>
@@ -152,7 +194,7 @@
         Only public, routable addresses are banned automatically. Private,
         loopback, CGNAT and link-local addresses are skipped, because a
         node-wide drop on those is an outage: webmail talking to dovecot, the
-        master↔node link, a NAT gateway in front of a whole office. You can
+        master↔server link, a NAT gateway in front of a whole office. You can
         still block any address by hand from a site's Settings &amp; limits tab.
       </p>
       <p>
@@ -171,25 +213,25 @@
     {% else %}
     <div class="row" style="align-items:center;gap:0.6rem;flex-wrap:wrap">
       <h3 style="margin:0">Brute-force scanner</h3>
-      <span class="pill muted">unknown</span>
+      <span class="pill muted">Unknown</span>
     </div>
     <p class="text-soft small" style="margin:0.4rem 0 0">
       The master's <code>/etc/hyperion/agent.toml</code> cannot be used: {{ scanner_error }}.
       The current numbers are unknown, so there is no form to guess them with.
       The file is shown on the master's
-      <a href="/install/node-settings?node_id=local#raw-toml">node settings</a>.
+      <a href="/install/node-settings?node_id=local#raw-toml">server settings</a>.
     </p>
     {% endif %}
   </div>
 </fieldset>
 
 <fieldset class="group"{{ chrome.ro() }}>
-  <div class="ghead">GeoIP{% if chrome.has_nodes %}<span class="scope-tag" title="Used by the master only">Master</span>{% endif %}</div>
+  <div class="ghead">Countries{% if chrome.has_nodes %}<span class="scope-tag" title="Used by the master only">Master</span>{% endif %}<span class="set-sec-note">The list that tells which country an address is from.</span></div>
   <div class="item" id="geoip">
     <div class="row" style="align-items:center;gap:0.6rem;flex-wrap:wrap">
       <h3 style="margin:0">GeoIP database</h3>
-      {% if geoip_installed %}<span class="pill ok">installed</span>
-      {% else %}<span class="pill warn">not installed</span>{% endif %}
+      {% if geoip_installed %}<span class="pill ok">Installed</span>
+      {% else %}<span class="pill warn">Not installed</span>{% endif %}
     </div>
     <p class="text-soft small" style="margin:0.4rem 0 0">
       {% if geoip_installed %}
@@ -197,7 +239,7 @@
       {% else %}
       Country blocking and traffic by country need it. Until then no country rule matches anybody.
       {% endif %}
-      {% if chrome.has_nodes %}Only sites on the master can block countries: worker nodes have no copy.{% endif %}
+      {% if chrome.has_nodes %}Only sites on the master can block countries: other servers have no copy.{% endif %}
     </p>
     <form method="post" action="/settings/geoip-creds" autocomplete="off" style="margin-top:0.9rem">
       <input type="hidden" name="_csrf" value="{{ csrf_token }}">

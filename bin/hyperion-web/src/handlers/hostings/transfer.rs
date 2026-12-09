@@ -342,6 +342,11 @@ pub(super) struct TransferTpl<'a> {
     /// node_id the hosting currently lives on ("" = master).
     pub(super) target_node: String,
     pub(super) all_nodes: Vec<hyperion_types::NodeSummary>,
+    /// At least one server other than the current one to move to.
+    pub(super) has_move_target: bool,
+    /// The free-space line on each server row comes from the create form's
+    /// own fragment, which is gated on creating websites.
+    pub(super) can_see_facts: bool,
     pub(super) csrf_token: String,
 }
 
@@ -372,14 +377,19 @@ pub async fn get_transfer(
         return Ok(r);
     }
     let all_nodes = fetch_remote_nodes(&state).await.unwrap_or_default();
+    let target_node = owner_node.unwrap_or_default();
+    let has_move_target =
+        !target_node.is_empty() || all_nodes.iter().any(|n| n.node_id != target_node);
     let tpl = TransferTpl {
         username: &ctx.username,
         user_initial: crate::handlers::user_initial(&ctx.username),
         active: "hostings",
         css_version: crate::handlers::css_version(),
         htmx_version: crate::handlers::htmx_version(),
-        target_node: owner_node.unwrap_or_default(),
+        target_node,
         all_nodes,
+        has_move_target,
+        can_see_facts: ctx.can(Capability::HostingCreate),
         detail,
         csrf_token: crate::handlers::session_csrf_token(&state, &ctx),
     };
@@ -545,7 +555,7 @@ pub async fn post_hosting_clone(
     // HostingMigrateClone but deliberately not HostingCreate, so gating on
     // the former alone let a customer mint sites on any node.
     if !ctx.can(Capability::HostingCreate) {
-        return refuse("Copying a site creates a new hosting, which your role cannot do.");
+        return refuse("Copying a site creates a new website, which your role cannot do.");
     }
 
     // ── Sanity gates ──
@@ -576,7 +586,7 @@ pub async fn post_hosting_clone(
     // `source_node` is only as current as the page (a Retry replays it).
     let (source, source_owner) = match find_hosting_anywhere(&state, sel.clone()).await {
         Ok(v) => v,
-        Err(_) => return refuse("The source hosting could not be found."),
+        Err(_) => return refuse("The source website could not be found."),
     };
     if new_domain.eq_ignore_ascii_case(&source.domain) {
         return refuse("Clone domain must differ from the source domain.");
@@ -592,12 +602,12 @@ pub async fn post_hosting_clone(
             {
                 let where_ = match dup.node_id.as_deref() {
                     Some(crate::dispatcher::LOCAL_NODE_SENTINEL) | None => {
-                        "the master node".to_string()
+                        "the master server".to_string()
                     }
-                    Some(n) => format!("node {n}"),
+                    Some(n) => format!("server {n}"),
                 };
                 return refuse(&format!(
-                    "A hosting for {} already exists on {where_}. Pick a different domain.",
+                    "A website for {} already exists on {where_}. Pick a different domain.",
                     dup.domain
                 ));
             }
@@ -716,7 +726,7 @@ pub(super) async fn run_clone_job(
                 false,
                 Some(format!(
                     "agent version mismatch — master {master_v}, source {src_v}, target {tgt_v}. \
-                     Update the lagging node via /install#node-{target_node} before re-running clone."
+                     Update the lagging server via /install#node-{target_node} before re-running clone."
                 )),
             )
             .await;
@@ -871,7 +881,7 @@ pub(super) async fn run_clone_job(
         target_node = %target_node,
         new_domain = %new_domain,
         new_hosting_id = new_id.as_str(),
-        "hosting clone completed"
+        "website clone completed"
     );
 
     // ---- Optional: the `www.` alias and an HTTPS cert for the new domain ----
@@ -1027,7 +1037,7 @@ pub(super) async fn clone_dns_points_here(
     {
         Ok(RpcResponse::DnsCheck(r)) if r.matches => Ok(r.note),
         Ok(RpcResponse::DnsCheck(r)) => Err(format!(
-            " · HTTPS skipped — DNS for {name} doesn't point to this node yet ({}); \
+            " · HTTPS skipped — DNS for {name} doesn't point to this server yet ({}); \
              issue it from the SSL tab once DNS propagates",
             r.note
         )),
@@ -1113,7 +1123,7 @@ pub async fn post_migration_move(
             return Ok(Redirect::to(&format!(
                 "/hostings/{}?flash_error={}#migration",
                 sel_url,
-                urlencoding("The source hosting could not be found.")
+                urlencoding("The source website could not be found.")
             ))
             .into_response())
         }
@@ -1126,7 +1136,7 @@ pub async fn post_migration_move(
         return Ok(Redirect::to(&format!(
             "/hostings/{}?flash_error={}#migration",
             sel_url,
-            urlencoding("Target node must be different from the source.")
+            urlencoding("Target server must be different from the source.")
         ))
         .into_response());
     }
@@ -1406,7 +1416,7 @@ pub(super) async fn run_migration_job(
             sel: sel.clone(),
             reason: hyperion_types::SuspendReason::Manual {
                 message: Some(format!(
-                    "Migrated to node {target_node} as {} — verify and delete here when ready.",
+                    "Migrated to server {target_node} as {} — verify and delete here when ready.",
                     new_id.as_str()
                 )),
             },
@@ -1442,7 +1452,7 @@ pub(super) async fn run_migration_job(
             &format!("Moved to {target_node} — now finish the cutover"),
             100,
             &format!(
-                "Move complete. New hosting id {} on {target_node}.\n\
+                "Move complete. New website id {} on {target_node}.\n\
                  {original_state}\n\n\
                  Next steps to go live:\n\
                  1. Point this domain's DNS at {target_node}'s IP.\n\

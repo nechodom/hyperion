@@ -1,25 +1,25 @@
 {% extends "base.html" %}
-{#- The frame of every Settings page: the sub-navigation on the left, the
+{#- The frame of every Settings page: the way back to the overview, the
     page's title and one-line lead, the read-only notice, the save flash.
     A section template fills `section` (and optionally `header_actions`). -#}
 {% block title %}{{ chrome.title }}{% if chrome.section != "overview" %} · Settings{% endif %} · Hyperion{% endblock %}
 {% block main %}
+{#- Cards fold into rows when scripts run; this flag is set before they are
+    drawn so nothing flashes open. Without scripts every card stays open. -#}
+<script>document.documentElement.classList.add('set-js');</script>
 <div class="settings-shell">
-  <nav class="settings-nav" aria-label="Settings">
-    <a href="/settings"{% if chrome.section == "overview" %} class="active" aria-current="page"{% endif %}>Overview</a>
-    {% for g in chrome.nav() %}
-    <div class="settings-nav-label">{{ g.label }}</div>
-    {% for s in g.items %}
-    <a href="/settings/{{ s.slug }}"{% if s.slug == chrome.section %} class="active" aria-current="page"{% endif %}>{{ s.title }}</a>
-    {% endfor %}
-    {% endfor %}
+  {% if chrome.section != "overview" %}
+  <nav class="site-crumbs" aria-label="Breadcrumb">
+    <a href="/settings">Settings</a>
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 6 15 12 9 18"/></svg>
+    <span>{{ chrome.title }}</span>
   </nav>
-
+  {% endif %}
   <div class="settings-main">
     <div class="page-header">
       <div>
         <h1>{{ chrome.title }}</h1>
-        <div class="subtitle">{{ chrome.lead }}</div>
+        <div class="subtitle">{{ chrome.lead }}{% block lead_more %}{% endblock %}</div>
       </div>
       <span class="grow"></span>
       {% block header_actions %}{% endblock %}
@@ -53,17 +53,366 @@
 <script>
 (function () {
   'use strict';
-  var id = decodeURIComponent((location.hash || '').slice(1));
-  var card = id && document.getElementById(id);
-  if (!card || !card.classList.contains('item')) return;
+  // What each card is for, in one line. Shown under its name while the card
+  // is folded; the card's own text says the rest once it is open.
+  var WHAT = {
+    'panel-domain': 'The address you open Hyperion at',
+    'updates': 'Whether Hyperion installs its new versions by itself',
+    'docker-module': 'Watches applications that run in containers',
+    'acme': 'Who the certificate authority writes to',
+    'acme-dns': 'Renews wildcard certificates without a record by hand',
+    'preview-address': 'An address a website answers on before its own domain points here',
+    'preview-wildcard': 'One certificate per server for every preview address',
+    'smtp-relay': 'The mail server Hyperion hands its messages to',
+    'mail-size': 'The biggest e-mail a website may send',
+    'mail-test': 'Send one message to see that mail works',
+    'mail-health': 'Whether the mail program on the server is well',
+    'slack': 'Alerts as posts in a Slack channel',
+    'alert-recipients': 'Who gets alerts by e-mail',
+    'alert-language': 'What alerts to your team are written in',
+    'alert-templates': 'The text around every alert',
+    'letter-language': 'What letters to customers are written in',
+    'customer-letters': 'The care report and the reminder before a plan runs out',
+    'letter-wording': 'Single sentences of the letters, rewritten your way',
+    'email-branding': 'Your logo at the top of every e-mail',
+    'performance': 'How page speed is measured for the care report',
+    'protection-mode': 'Archives, snapshots or both',
+    'offsite-targets': 'Where copies outside the server go',
+    'offsite-ftp': 'An FTP or SFTP server that gets every backup',
+    'offsite-s3': 'A bucket that gets every backup',
+    'local-copies': 'Whether a backup stays on the server once it is stored elsewhere',
+    'backup-retention': 'How long backup archives are kept',
+    'snapshot-retention': 'How long snapshots are kept',
+    'trash': 'Whether a deleted website waits before it is gone for good',
+    'offsite-backfill': 'Send older backups to the off-site place',
+    'offsite-orphans': 'Backups left behind by websites that no longer exist',
+    'log-retention': 'How long records with addresses of people are kept',
+    'sign-in': 'Whether administrators must use a code from their phone',
+    'users-roles': 'People, what they may do, and keys for scripts',
+    'bruteforce-scanner': 'Bans an address that keeps guessing passwords',
+    'geoip': 'Tells which country an address is from',
+    'antivirus-schedule': 'When the nightly virus scan runs',
+    'placement': 'Which servers take new websites',
+    'test-nodes': 'Servers that only take websites on a preview address',
+    'hardening': 'Extra checks on the line between the main server and the others',
+    'settings-sync': 'Carries shared settings from the main server to the others'
+  };
+  // A card may also carry its line itself (`data-what`), for rows a page
+  // draws from a list.
+  function whatOf(card) { return WHAT[card.id] || card.getAttribute('data-what') || ''; }
+  var cards = document.querySelectorAll('.settings-main .item[id]');
+  function foldable(card) {
+    var first = card.firstElementChild;
+    if (!first || !whatOf(card)) return false;
+    return first.tagName === 'H3' || (first.classList.contains('row') && !!first.querySelector(':scope > h3'));
+  }
+  // A page with one card has nothing to choose between: it is shown as it
+  // is, open, without a line to open it by.
+  var single = Array.prototype.filter.call(cards, foldable).length === 1;
+
+  function nameOf(card) {
+    var h = card.querySelector(':scope > .set-rowhead h3');
+    return h ? h.textContent.replace(/\s+/g, ' ').trim() : '';
+  }
+  function head(card) { return card.querySelector(':scope > .set-rowhead'); }
+  function setOpen(card, open) {
+    card.classList.toggle('is-open', open);
+    var h = head(card);
+    if (h) h.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+  function clearState(card) {
+    card.classList.remove('is-failed');
+    card.querySelectorAll('.set-error, .set-flag').forEach(function (n) { n.remove(); });
+  }
+  // Back to what is saved: the forms' own values and whatever the page
+  // shows or hides by them.
+  function reset(card) {
+    card.querySelectorAll('form').forEach(function (f) { f.reset(); });
+    card.querySelectorAll('select, input[type="checkbox"], input[type="radio"]').forEach(function (el) {
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    card.removeAttribute('data-dirty');
+    clearState(card);
+  }
+  // Leaving a row with changes in it asks first. True: go ahead.
+  function mayLeave(list) {
+    var dirty = list.filter(function (c) { return c.hasAttribute('data-dirty'); });
+    if (!dirty.length) return true;
+    var names = dirty.map(nameOf).filter(Boolean).join('", "');
+    return window.confirm('"' + names + '" has changes that are not saved. Leave without saving them?');
+  }
+  // Only one row is open at a time.
+  function openOnly(card) {
+    var others = Array.prototype.filter.call(
+      document.querySelectorAll('.settings-main .item[id].is-open'),
+      function (c) { return c !== card && head(c); });
+    if (!mayLeave(others)) return false;
+    others.forEach(function (c) { reset(c); setOpen(c, false); });
+    setOpen(card, true);
+    return true;
+  }
+  function closeRow(card) {
+    if (!mayLeave([card])) return;
+    reset(card);
+    setOpen(card, false);
+  }
+  function toggleRow(card) {
+    if (card.classList.contains('is-open')) closeRow(card);
+    else openOnly(card);
+  }
+  function flag(card, kind, text) {
+    var now = card.querySelector(':scope > .set-rowhead .set-now');
+    if (!now) return null;
+    now.querySelectorAll('.set-flag').forEach(function (n) { n.remove(); });
+    var f = document.createElement('span');
+    f.className = 'set-flag ' + kind;
+    f.textContent = text;
+    now.appendChild(f);
+    return f;
+  }
+  // A failed save: the row stays open, its line says so, and the answer
+  // sits in the row right above the fields. What was typed stays, except
+  // passwords.
+  function showFailure(card, msg) {
+    clearState(card);
+    card.classList.add('is-failed');
+    var box = document.createElement('div');
+    box.className = 'set-error';
+    box.setAttribute('role', 'alert');
+    box.setAttribute('data-settings-flash', '');
+    var t = document.createElement('strong');
+    t.textContent = 'Not saved';
+    var p = document.createElement('span');
+    p.textContent = msg.replace(/\s+$/, '') + (card.hasAttribute('data-dirty') ? ' What you typed is still here.' : '');
+    box.appendChild(t);
+    box.appendChild(p);
+    var h = head(card);
+    card.insertBefore(box, h ? h.nextSibling : card.firstChild);
+    card.querySelectorAll('input[type="password"]').forEach(function (i) { i.value = ''; });
+    if (h) flag(card, 'err', 'Not saved');
+    setOpen(card, true);
+    box.scrollIntoView({ block: 'nearest' });
+  }
+
+  cards.forEach(function (card) {
+    if (single || !foldable(card)) { card.classList.add('is-open', 'is-plain'); return; }
+    var first = card.firstElementChild;
+    var h;
+    if (first.tagName === 'H3') {
+      h = document.createElement('div');
+      card.insertBefore(h, first);
+      h.appendChild(first);
+    } else {
+      h = first;
+      h.removeAttribute('style');
+    }
+    h.classList.add('set-rowhead');
+    var name = document.createElement('span');
+    name.className = 'set-name';
+    name.appendChild(h.querySelector(':scope > h3'));
+    var what = document.createElement('span');
+    what.className = 'set-what';
+    what.textContent = whatOf(card);
+    name.appendChild(what);
+    var now = document.createElement('span');
+    now.className = 'set-now';
+    while (h.firstChild) now.appendChild(h.firstChild);
+    // A value starts with a capital, as every line on the page does.
+    now.querySelectorAll('.pill').forEach(function (pill) {
+      var w = document.createTreeWalker(pill, NodeFilter.SHOW_TEXT);
+      var n;
+      while ((n = w.nextNode())) {
+        var i = n.data.search(/\S/);
+        if (i === -1) continue;
+        n.data = n.data.slice(0, i) + n.data.charAt(i).toUpperCase() + n.data.slice(i + 1);
+        break;
+      }
+    });
+    var go = document.createElement('span');
+    go.className = 'set-go';
+    go.setAttribute('aria-hidden', 'true');
+    h.appendChild(name);
+    h.appendChild(now);
+    h.appendChild(go);
+    h.setAttribute('role', 'button');
+    h.setAttribute('tabindex', '0');
+    h.setAttribute('aria-expanded', 'false');
+    h.addEventListener('click', function (ev) {
+      if (ev.target.closest('a, button, input, select, textarea, form, label')) return;
+      toggleRow(card);
+    });
+    h.addEventListener('keydown', function (ev) {
+      if (ev.target !== h) return;
+      if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); toggleRow(card); }
+    });
+    card.addEventListener('input', function (ev) {
+      if (ev.target.closest('form')) card.setAttribute('data-dirty', '');
+    });
+    card.addEventListener('change', function (ev) {
+      if (ev.isTrusted && ev.target.closest('form')) card.setAttribute('data-dirty', '');
+    });
+    // Save is bottom right with Cancel next to it; Cancel puts back what is
+    // saved and closes the row.
+    card.querySelectorAll('form').forEach(function (f) {
+      if (!f.querySelector('input[name="_return_tab"]')) return;
+      var bar = f.querySelector('.item-actions, .prot-save');
+      var save = bar && bar.querySelector('button.primary[type="submit"], button.primary:not([type])');
+      if (!save || bar.querySelector('.set-cancel')) return;
+      var c = document.createElement('button');
+      c.type = 'button';
+      c.className = 'btn set-cancel';
+      c.textContent = 'Cancel';
+      c.addEventListener('click', function () {
+        card.removeAttribute('data-dirty');
+        reset(card);
+        setOpen(card, false);
+        h.focus();
+      });
+      save.parentNode.insertBefore(c, save);
+    });
+    // A card that reports a problem of its own opens by itself.
+    if (card.querySelector('.flash.error, .field-error')) setOpen(card, true);
+  });
+
+  function cardFor(el) {
+    if (!el) return null;
+    if (el.classList.contains('item') && el.matches('.settings-main .item[id]')) return el;
+    return el.closest('.settings-main .item[id]');
+  }
+  function openFromHash(scroll) {
+    var id = decodeURIComponent((location.hash || '').slice(1));
+    var card = cardFor(id && document.getElementById(id));
+    if (!card) return null;
+    if (head(card)) openOnly(card); else setOpen(card, true);
+    if (scroll) card.scrollIntoView({ block: 'start' });
+    return card;
+  }
+  window.addEventListener('hashchange', function () { openFromHash(true); });
+  // A link to a card on this very page opens it even when the hash is the same.
+  document.addEventListener('click', function (ev) {
+    var a = ev.target.closest('a[href^="#"]');
+    if (!a) return;
+    var c = cardFor(document.getElementById(decodeURIComponent(a.getAttribute('href').slice(1))));
+    if (c) { if (head(c)) openOnly(c); else setOpen(c, true); }
+  });
+
+  // Saves are sent from the page, so a refused one leaves the row as it was
+  // typed. A save that went through loads the page again, as a plain submit
+  // would, and the row says "Saved". The confirm dialog and the browser's
+  // own checks run first and cancel the event until they are satisfied.
+  function eligible(form, submitter) {
+    if (form.hasAttribute('data-no-ajax') || form.hasAttribute('hx-post') || form.hasAttribute('hx-get')) return false;
+    if (form.getAttribute('target') || (submitter && submitter.getAttribute('formtarget'))) return false;
+    var method = ((submitter && submitter.getAttribute('formmethod')) || form.getAttribute('method') || 'get').toLowerCase();
+    if (method !== 'post') return false;
+    var action = (submitter && submitter.getAttribute('formaction')) || form.getAttribute('action') || '';
+    if (action.charAt(0) !== '/' || action.charAt(1) === '/') return false;
+    var card = cardFor(form);
+    return !!(card && head(card));
+  }
+  document.addEventListener('submit', function (ev) {
+    var form = ev.target;
+    if (ev.defaultPrevented || !form || form.tagName !== 'FORM') return;
+    var submitter = ev.submitter || null;
+    if (!eligible(form, submitter)) return;
+    ev.preventDefault();
+    if (form.getAttribute('aria-busy') === 'true') return;
+    var card = cardFor(form);
+    var action = (submitter && submitter.getAttribute('formaction')) || form.getAttribute('action');
+    var data;
+    try { data = new FormData(form, submitter); }
+    catch (_) {
+      data = new FormData(form);
+      if (submitter && submitter.name) data.append(submitter.name, submitter.value);
+    }
+    var multipart = (form.getAttribute('enctype') || '').toLowerCase().indexOf('multipart') !== -1;
+    var ret = form.querySelector('input[name="_return_tab"]');
+    var back = (ret && ret.value) || card.id;
+    form.setAttribute('aria-busy', 'true');
+    if (submitter) submitter.disabled = true;
+    function done() {
+      form.removeAttribute('aria-busy');
+      if (submitter) submitter.disabled = false;
+    }
+    fetch(action, {
+      method: 'POST',
+      body: multipart ? data : new URLSearchParams(data),
+      credentials: 'same-origin',
+      redirect: 'follow'
+    }).then(function (res) {
+      var cd = res.headers.get('content-disposition') || '';
+      if (/attachment/i.test(cd)) {
+        return res.blob().then(function (blob) {
+          done();
+          var m = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(cd);
+          var a = document.createElement('a');
+          a.href = URL.createObjectURL(blob);
+          a.download = m ? decodeURIComponent(m[1]) : 'download';
+          document.body.appendChild(a); a.click(); a.remove();
+        });
+      }
+      var u = new URL(res.url, location.href);
+      var err = u.searchParams.get('flash_error');
+      if (res.ok && res.redirected && u.pathname === location.pathname && err) {
+        done();
+        showFailure(card, err);
+        return;
+      }
+      if (!res.ok) {
+        return res.text().then(function (html) {
+          done();
+          var doc = new DOMParser().parseFromString(html, 'text/html');
+          var why = doc.querySelector('.flash-body, main h1, h1, title');
+          showFailure(card, (why ? why.textContent.replace(/\s+/g, ' ').trim() + ' ' : '') + '(HTTP ' + res.status + ')');
+        });
+      }
+      card.removeAttribute('data-dirty');
+      if (res.redirected && u.pathname === location.pathname) {
+        location.replace(u.pathname + u.search + '#' + back);
+      } else if (res.redirected) {
+        // Somewhere else on purpose, a job's live log for one.
+        location.assign(res.url);
+      } else {
+        // A page answered straight from the POST: show it as it is.
+        return res.text().then(function (html) {
+          document.open(); document.write(html); document.close();
+        });
+      }
+    }, function () {
+      done();
+      showFailure(card, 'Could not reach the panel, so nothing was sent. Check the connection and try again.');
+    });
+  });
+
+  var card = openFromHash(false);
+  if (!card) return;
+  // A save comes back to `#<card>`. One that went through closes the row
+  // and its line says "Saved" for a few seconds; the message itself is the
+  // toast. One that was refused keeps the row open with the answer inside.
+  var ok = document.querySelector('.flash.success[data-settings-flash]');
+  var bad = document.querySelector('.flash.error[data-settings-flash]');
+  var fold = card.closest('details');
+  if (fold) fold.open = true;
+  if (head(card)) {
+    if (bad) {
+      var msg = bad.querySelector('.flash-body');
+      showFailure(card, msg ? msg.textContent.replace(/\s+/g, ' ').trim() : '');
+      bad.remove();
+    } else if (ok) {
+      // Removed before app.js looks, so the message comes as a toast.
+      ok.remove();
+      setOpen(card, false);
+      var f = flag(card, 'ok', 'Saved');
+      card.scrollIntoView({ block: 'center' });
+      if (f) setTimeout(function () { f.remove(); }, 4000);
+    }
+    return;
+  }
   var flashes = document.querySelectorAll('[data-settings-flash]');
   flashes.forEach(function (f) {
     f.classList.add('in-card');
     card.insertBefore(f, card.firstChild);
   });
-  // A closed fold would hide the card that was just saved.
-  var fold = card.closest('details');
-  if (fold) fold.open = true;
   if (flashes.length) card.scrollIntoView({ block: 'start' });
 })();
 </script>

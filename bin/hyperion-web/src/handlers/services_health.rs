@@ -220,7 +220,7 @@ pub(crate) fn build_view(h: &ServicesHealth, probe_failed: bool, now: i64) -> Se
     if probe_failed || h.services.is_empty() {
         return ServicesView {
             tone: "muted",
-            verdict: "Status unknown — the node did not answer the probe.".into(),
+            verdict: "Status unknown — the server did not answer the probe.".into(),
             ..Default::default()
         };
     }
@@ -306,6 +306,10 @@ struct ServicesOverviewTpl<'a> {
     css_version: &'static str,
     htmx_version: &'static str,
     cards: Vec<NodeCard>,
+    /// Services every website needs, one row each, one cell per server.
+    needed: Vec<MatrixRow>,
+    /// The other installed services.
+    other: Vec<MatrixRow>,
     /// `ok` / `warn` / `err` — colours the cluster verdict.
     tone: &'static str,
     verdict: String,
@@ -337,6 +341,137 @@ pub(crate) struct NodeCard {
     pub attention: Vec<SvcRow>,
     pub healthy: usize,
     pub fail: Option<NodeProbeFail>,
+    /// Every unit the server reported, for the table of services by server.
+    pub units: Vec<SvcRow>,
+}
+
+/// What a service is for, in words a new user knows: `(name, what it does)`.
+/// A unit that is not listed keeps the agent's own label.
+pub(crate) fn unit_plain(unit: &str) -> Option<(&'static str, &'static str)> {
+    let php = unit.starts_with("php") && unit.ends_with("-fpm");
+    Some(match unit {
+        "nginx" => ("Web server", "Answers visitors and hands pages to them"),
+        "mariadb" | "mysql" => ("Database", "Stores posts, orders and settings"),
+        "postfix" => (
+            "Outgoing mail",
+            "Sends e-mails from contact forms and shops",
+        ),
+        "opendkim" => ("Mail signing", "Signs e-mails so they do not land in spam"),
+        "vsftpd" => ("FTP", "Lets developers upload files"),
+        "hyperion-agent" => ("Hyperion agent", "Carries out what you click here"),
+        "hyperion-web" => ("Hyperion panel", "Shows the pages you are looking at"),
+        "redis-server" => (
+            "Object cache",
+            "Speeds up WordPress for websites that switched it on",
+        ),
+        "memcached" => ("Memory cache", "Keeps often used data ready for websites"),
+        "docker" => ("Docker", "Runs applications in containers"),
+        "fail2ban" => ("Login guard", "Bans addresses that guess passwords"),
+        "clamav-daemon" => ("Virus scanner", "Checks uploaded files"),
+        "cron" => ("Scheduler", "Runs timed tasks"),
+        "ssh" | "sshd" => ("Remote login", "Lets administrators in over SSH"),
+        _ if php => ("PHP", "Runs WordPress and other PHP websites"),
+        _ => return None,
+    })
+}
+
+/// One server's answer for one service on the table.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct MatrixCell {
+    pub tone: &'static str,
+    pub status: String,
+    /// `/services/unit?…` when the server has the unit.
+    pub href: Option<String>,
+}
+
+/// One service across every server.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct MatrixRow {
+    pub unit: String,
+    pub title: String,
+    pub what: String,
+    pub cells: Vec<MatrixCell>,
+}
+
+fn enc(s: &str) -> String {
+    url::form_urlencoded::byte_serialize(s.as_bytes()).collect()
+}
+
+fn sentence_case(s: &str) -> String {
+    let mut c = s.chars();
+    match c.next() {
+        Some(f) => f.to_uppercase().collect::<String>() + c.as_str(),
+        None => String::new(),
+    }
+}
+
+/// The services of every server as two tables: what every website needs,
+/// then the rest. Rows keep the order servers reported them in; a server
+/// that did not answer has "No answer" in each of its cells.
+pub(crate) fn matrix(cards: &[NodeCard]) -> (Vec<MatrixRow>, Vec<MatrixRow>) {
+    let mut names: Vec<&SvcRow> = Vec::new();
+    for c in cards {
+        for u in &c.units {
+            if !names.iter().any(|n| n.name == u.name) {
+                names.push(u);
+            }
+        }
+    }
+    let (mut core, mut other) = (Vec::new(), Vec::new());
+    for n in names {
+        let cells: Vec<MatrixCell> = cards
+            .iter()
+            .map(|c| match c.units.iter().find(|u| u.name == n.name) {
+                Some(u) => MatrixCell {
+                    tone: u.tone,
+                    status: sentence_case(u.status.trim_end_matches('…')),
+                    href: (u.status != "not installed").then(|| {
+                        format!(
+                            "/services/unit?node={}&name={}",
+                            enc(&c.param),
+                            enc(&u.name)
+                        )
+                    }),
+                },
+                None => MatrixCell {
+                    tone: "muted",
+                    status: if c.fail.is_some() {
+                        "No answer".into()
+                    } else {
+                        "Not installed".into()
+                    },
+                    href: None,
+                },
+            })
+            .collect();
+        // A unit no server has installed says nothing on this page.
+        if cells.iter().all(|c| c.href.is_none()) && !CORE_UNITS.contains(&n.name.as_str()) {
+            continue;
+        }
+        let (title, what) = match unit_plain(&n.name) {
+            Some(("PHP", w)) => {
+                let v = n.name.trim_start_matches("php").trim_end_matches("-fpm");
+                (format!("PHP {v}"), w.to_string())
+            }
+            Some((t, w)) => (t.to_string(), w.to_string()),
+            None => (n.label.clone(), String::new()),
+        };
+        let row = MatrixRow {
+            unit: n.name.clone(),
+            title,
+            what,
+            cells,
+        };
+        let needed = CORE_UNITS.contains(&n.name.as_str())
+            || matches!(n.name.as_str(), "mariadb" | "mysql")
+            || (n.name.starts_with("php") && n.name.ends_with("-fpm"));
+        if needed {
+            core.push(row);
+        } else {
+            other.push(row);
+        }
+    }
+    (core, other)
 }
 
 impl NodeCard {
@@ -382,9 +517,17 @@ pub(crate) fn node_card(
             attention: Vec::new(),
             healthy: 0,
             fail: Some(fail),
+            units: Vec::new(),
         },
         Ok(h) => {
             let v = build_view(h, false, hyperion_types::now_secs());
+            let units: Vec<SvcRow> = v
+                .core
+                .iter()
+                .chain(v.optional.iter())
+                .chain(v.not_installed.iter())
+                .cloned()
+                .collect();
             let (attention, healthy): (Vec<SvcRow>, Vec<SvcRow>) = v
                 .core
                 .into_iter()
@@ -399,6 +542,7 @@ pub(crate) fn node_card(
                 attention,
                 healthy: healthy.len(),
                 fail: None,
+                units,
             }
         }
     }
@@ -410,7 +554,7 @@ pub(crate) fn overview_verdict(cards: &mut [NodeCard]) -> (&'static str, String)
     let n = cards.len();
     let bad = cards.iter().filter(|c| c.tone != "ok").count();
     let core_bad = cards.iter().any(|c| c.tone == "err");
-    let nodes = if n == 1 { "node" } else { "nodes" };
+    let nodes = if n == 1 { "server" } else { "servers" };
     if bad == 0 {
         (
             "ok",
@@ -516,7 +660,7 @@ async fn overview(
     );
     let node_auth_warning = super::node_auth_warning(&failed);
     let mut cards = Vec::with_capacity(answered.len() + failed.len() + 1);
-    let master_label = "master (this node)".to_string();
+    let master_label = "main server".to_string();
     let master_param = crate::dispatcher::LOCAL_NODE_SENTINEL.to_string();
     cards.push(match local {
         Ok(RpcResponse::ServicesHealth(h)) => node_card(master_param, master_label, None, Ok(&h)),
@@ -576,6 +720,7 @@ async fn overview(
         cards.push(node_card(n.node_id, label, n.public_ip, Err(fail)));
     }
     let (tone, verdict) = overview_verdict(&mut cards);
+    let (needed, other) = matrix(&cards);
     let tpl = ServicesOverviewTpl {
         username: &ctx.username,
         user_initial: super::user_initial(&ctx.username),
@@ -583,6 +728,8 @@ async fn overview(
         css_version: super::css_version(),
         htmx_version: super::htmx_version(),
         cards,
+        needed,
+        other,
         tone,
         verdict,
         flash: q.flash,
@@ -605,7 +752,7 @@ async fn fetch_node_list(state: &SharedState) -> Result<Vec<NodeSummary>, AppErr
 
 fn label_for_node(current: &str, nodes: &[NodeSummary]) -> String {
     if current.is_empty() {
-        return "master (this node)".to_string();
+        return "main server".to_string();
     }
     nodes
         .iter()
@@ -712,7 +859,7 @@ pub struct UnitQuery {
 /// existed rejects the method name, which reads as gibberish otherwise.
 fn agent_error_text(e: &str) -> String {
     if e.contains("unknown variant") {
-        "This node's agent is too old for that — update the node first.".into()
+        "This server's agent is too old for that — update the server first.".into()
     } else {
         e.to_string()
     }
@@ -781,7 +928,10 @@ pub async fn get_service_unit(
     else {
         return Ok(Redirect::to(&format!(
             "{back}&flash_error={}",
-            urlencode(&format!("No service `{}` is tracked on that node.", q.name))
+            urlencode(&format!(
+                "No service `{}` is tracked on that server.",
+                q.name
+            ))
         ))
         .into_response());
     };
@@ -1001,7 +1151,7 @@ pub async fn get_service_install_status(
 
 fn render_install_status(s: &hyperion_types::ServiceInstallStatus) -> String {
     if s.started_at == 0 {
-        return "<div class=\"text-soft small\">no service install has run on this node yet — click <strong>Install</strong> on a row above</div>".to_string();
+        return "<div class=\"text-soft small\">no service install has run on this server yet — click <strong>Install</strong> on a row above</div>".to_string();
     }
     let removing = s.action == "uninstall";
     let pill = match (s.state.as_str(), removing) {
@@ -1543,7 +1693,7 @@ mod tests {
         let order: Vec<&str> = cards.iter().map(|c| c.label.as_str()).collect();
         assert_eq!(order, ["d-forged", "c-gone", "b-down", "a-ok"]);
         assert_eq!(tone, "err");
-        assert_eq!(verdict, "3 of 4 nodes need attention.");
+        assert_eq!(verdict, "3 of 4 servers need attention.");
         assert!(cards[0].auth_failed());
         assert!(cards[0].verdict.contains("signature"));
         assert_eq!(cards[1].unreachable_reason(), Some("Timed out"));
@@ -1557,7 +1707,7 @@ mod tests {
             overview_verdict(&mut cards),
             (
                 "ok",
-                "2 nodes · every installed service running.".to_string()
+                "2 servers · every installed service running.".to_string()
             )
         );
     }
@@ -1607,7 +1757,7 @@ mod tests {
     fn old_agent_rejection_reads_as_update_hint() {
         assert!(
             agent_error_text("invalid request: unknown variant `service_control`")
-                .contains("update the node")
+                .contains("update the server")
         );
         assert_eq!(agent_error_text("boom"), "boom");
     }

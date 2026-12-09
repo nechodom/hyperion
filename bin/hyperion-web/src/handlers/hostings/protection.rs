@@ -45,7 +45,7 @@ pub(super) async fn bruteforce_scan_enabled_on_node(
             .map(|(_, val)| val.trim() != "off")
             .unwrap_or(true)),
         Ok(RpcResponse::Error(e)) => Err(e.to_string()),
-        Ok(_) => Err("unexpected response from the owning node".to_string()),
+        Ok(_) => Err("unexpected response from the server it lives on".to_string()),
         Err(e) => Err(e.to_string()),
     }
 }
@@ -154,11 +154,11 @@ pub async fn post_bruteforce_scan(
             bruteforce_scan_enabled_on_node(&state, owner.as_deref(), detail.id.as_str())
                 .await
                 .unwrap_or(true),
-            Some(format!("the owning node refused the change: {e}")),
+            Some(format!("the server it lives on refused the change: {e}")),
         ),
         Ok(_) => (
             true,
-            Some("unexpected response from the owning node".into()),
+            Some("unexpected response from the server it lives on".into()),
         ),
         Err(e) => (
             bruteforce_scan_enabled_on_node(&state, owner.as_deref(), detail.id.as_str())
@@ -211,7 +211,7 @@ pub async fn get_bans_panel(
     let (bans, error) = match resp {
         Ok(RpcResponse::BanList(b)) => (b, String::new()),
         Ok(RpcResponse::Error(e)) => (vec![], e.to_string()),
-        _ => (vec![], "could not reach the owning node".into()),
+        _ => (vec![], "could not reach the server it lives on".into()),
     };
     let tpl = BansPanelTpl {
         bans,

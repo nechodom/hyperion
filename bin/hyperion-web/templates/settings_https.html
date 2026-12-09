@@ -7,12 +7,12 @@
 {% endif %}
 
 <fieldset class="group"{{ chrome.ro() }}{% if config_error.is_some() %} disabled{% endif %}>
-  <div class="ghead">Site certificates{% if chrome.has_nodes %}<span class="scope-tag" title="Set here, copied to every node by the settings sync">All nodes</span>{% endif %}</div>
+  <div class="ghead">Certificates{% if chrome.has_nodes %}<span class="scope-tag" title="Set here, copied to every node by the settings sync">All servers</span>{% endif %}<span class="set-sec-note">Who Let's Encrypt writes to, and wildcard certificates that renew by themselves.</span></div>
   <div class="item" id="acme">
     <div class="row" style="align-items:center;gap:0.6rem;flex-wrap:wrap">
       <h3 style="margin:0">Let's Encrypt contact</h3>
-      {% if config.acme.contact_email.trim().is_empty() %}<span class="pill warn">not set</span>
-      {% else if acme_placeholder %}<span class="pill warn">placeholder</span>{% endif %}
+      {% if config.acme.contact_email.trim().is_empty() %}<span class="pill warn">Not set</span>
+      {% else if acme_placeholder %}<span class="pill warn">Placeholder</span>{% else %}<span class="pill ok">{{ config.acme.contact_email }}</span>{% endif %}
     </div>
     <p class="text-soft small" style="margin:0.3rem 0 0.8rem">
       Site certificates are requested under this address; Let's Encrypt uses it
@@ -43,7 +43,7 @@
         <li>A new site starts with a self-signed certificate — enough for nginx to come up.</li>
         <li>Once its domain resolves to the server, issue a Let's Encrypt certificate from the site's Domains &amp; SSL tab.
           It is validated over <strong>HTTP-01</strong>: a file under
-          <code>{{ config.acme.challenge_dir }}</code>{% if chrome.has_nodes %} (this server's path; every node has its own){% endif %}.</li>
+          <code>{{ config.acme.challenge_dir }}</code>{% if chrome.has_nodes %} (this server's path; every server has its own){% endif %}.</li>
         <li>Wildcards — the <a href="#preview-wildcard">preview certificates</a>, or a per-site wildcard
           from that tab — are validated over <strong>DNS-01</strong>: you publish a TXT record by hand,
           unless the domain uses <a href="#acme-dns">automatic wildcard renewal</a>.</li>
@@ -56,11 +56,11 @@
   </div>
 </fieldset>
 
-<fieldset class="group"{{ chrome.ro() }}{% if config_error.is_some() %} disabled{% endif %}>
-  <div class="ghead">Automatic wildcard renewal<span class="scope-tag" title="The responder runs on the master">Master only</span></div>
+<fieldset class="group set-cont"{{ chrome.ro() }}{% if config_error.is_some() %} disabled{% endif %}>
   <div class="item" id="acme-dns">
     <div class="row" style="align-items:center;gap:0.6rem;flex-wrap:wrap">
       <h3 style="margin:0">Delegated acme zone</h3>
+      <span class="scope-tag" title="The responder runs on the master">Master only</span>
       {% if let Some(v) = acme.verdict %}<span id="acme-dns-verdict" class="pill {{ v.tone }}">{{ v.word }}</span>{% endif %}
       {% if acme.configured && acme.enabled %}
       <form method="post" action="/settings/https/acme-dns" style="margin:0 0 0 auto"
@@ -143,20 +143,20 @@
 </fieldset>
 
 <fieldset class="group"{{ chrome.ro() }}{% if config_error.is_some() %} disabled{% endif %}>
-  <div class="ghead">Previews{% if chrome.has_nodes %}<span class="scope-tag" title="Set here, copied to every node by the settings sync">All nodes</span>{% endif %}</div>
+  <div class="ghead">Previews{% if chrome.has_nodes %}<span class="scope-tag" title="Set here, copied to every node by the settings sync">All servers</span>{% endif %}<span class="set-sec-note">A preview address lets you open a website before its own domain points here.</span></div>
   <div class="item" id="preview-address">
     <div class="row" style="align-items:center;gap:0.6rem;flex-wrap:wrap">
       <h3 style="margin:0">Preview address</h3>
-      {% if config.cluster.test_domain_template.is_empty() %}<span class="pill muted">off</span>
-      {% else if preview_base.is_some() %}<span class="pill ok">on</span>
-      {% else %}<span class="pill warn">no usable base</span>{% endif %}
+      {% if config.cluster.test_domain_template.is_empty() %}<span class="pill muted">Off</span>
+      {% else if preview_base.is_some() %}<span class="pill ok">{{ config.cluster.test_domain_template }}</span>
+      {% else %}<span class="pill warn">No usable base</span>{% endif %}
     </div>
     {% if let Some(base) = preview_base %}
     <p class="text-soft small" style="margin:0.3rem 0 0.8rem">
       {% if chrome.has_nodes %}
-      Every site, production included, also answers under its node's own base
+      Every site, production included, also answers under its server's own base
       (this server: <code>{{ base }}</code>, so <code>mysite.com</code> at
-      <code>{{ preview_example }}</code>) once that node's
+      <code>{{ preview_example }}</code>) once that server's
       <a href="#preview-wildcard">preview certificate</a> is issued.
       {% else %}
       Every site on this server, production included, also answers under
@@ -184,7 +184,7 @@
       <input type="hidden" name="_return_tab" value="preview-address">
       <div class="field">
         <label for="test_domain_template">Template
-          <span class="hint"><code>{name}</code> is the site's first label, <code>{node}</code> the node's hostname; empty turns previews off</span></label>
+          <span class="hint"><code>{name}</code> is the site's first label, <code>{node}</code> the server's hostname; empty turns previews off</span></label>
         <input id="test_domain_template" name="test_domain_template" type="text"
                autocomplete="off" autocapitalize="none" spellcheck="false"
                value="{{ config.cluster.test_domain_template }}"
@@ -192,9 +192,9 @@
       </div>
       {% if chrome.has_nodes %}
       <p class="text-soft small" style="margin:0">
-        On a test node the template also builds the site's whole domain. Nodes
-        are marked as test on <a href="/install">Nodes</a> — see
-        <a href="/settings/cluster#test-nodes">Test nodes</a>.
+        On a test server the template also builds the site's whole domain. Servers
+        are marked as test on <a href="/install">Servers</a> — see
+        <a href="/settings/cluster#test-nodes">Test servers</a>.
       </p>
       {% endif %}
       <div class="item-actions"><button type="submit" class="btn primary">Save</button></div>
@@ -203,63 +203,63 @@
       <summary>Example and DNS</summary>
       <p>
         With <code>{name}.{node}.staging.example.com</code>, a site
-        <code>blog.com</code> on node <code>lab-01</code> is previewed at
+        <code>blog.com</code> on server <code>lab-01</code> is previewed at
         <code>blog.lab-01.staging.example.com</code>.{% if chrome.has_nodes %}
-        On a test node, a site created as <code>blog</code> gets that address
+        On a test server, a site created as <code>blog</code> gets that address
         as its real domain.{% endif %}
       </p>
       <p>
-        The names have to resolve: add one wildcard DNS record per node — here
+        The names have to resolve: add one wildcard DNS record per server — here
         <code>*.lab-01.staging.example.com</code> pointing at lab-01's IP
-        address. Then issue that node's <a href="#preview-wildcard">preview certificate</a>.
+        address. Then issue that server's <a href="#preview-wildcard">preview certificate</a>.
       </p>
       {% if chrome.has_nodes %}
       <p>
-        With more than one node, keep <code>{node}</code> in the template. Each
-        node then gets a base of its own; a single wildcard record can only
+        With more than one server, keep <code>{node}</code> in the template. Each
+        server then gets a base of its own; a single wildcard record can only
         point at one server.
       </p>
       {% endif %}
       <p>
-        <code>{node_id}</code> puts in the node's long ID instead of its
+        <code>{node_id}</code> puts in the server's long ID instead of its
         hostname. The result is lower-cased.
       </p>
     </details>
   </div>
 </fieldset>
 
-<fieldset class="group"{{ chrome.ro() }}>
-  <div class="ghead">Preview certificates{% if chrome.has_nodes %}<span class="scope-tag" title="Every node has its own">Each node</span>{% endif %}</div>
+<fieldset class="group set-cont"{{ chrome.ro() }}>
   <div class="item" id="preview-wildcard">
     <div class="row" style="align-items:center;gap:0.6rem;flex-wrap:wrap">
       <h3 style="margin:0">Preview certificates</h3>
+      {% if chrome.has_nodes %}<span class="scope-tag" title="Every node has its own">Each server</span>{% endif %}
       {% if let Some(s) = wildcard_summary %}<span class="pill {{ s.0 }}">{{ s.1 }}</span>{% endif %}
     </div>
     <p class="text-soft small" style="margin:0.3rem 0 0.8rem">
-      One <code>*.&lt;base&gt;</code> certificate per node covers every preview
+      One <code>*.&lt;base&gt;</code> certificate per server covers every preview
       address on it: instant HTTPS, and no per-site Let's Encrypt requests.
     </p>
     {% if wildcard_rows.is_empty() %}
     <p class="text-soft small" style="margin:0">
       {% if config.cluster.test_domain_template.is_empty() %}
       Set a <a href="#preview-address">preview address</a> first — the
-      certificates are issued for the base it gives each node.
+      certificates are issued for the base it gives each server.
       {% else %}
-      The <a href="#preview-address">preview address</a> gives no node a base
+      The <a href="#preview-address">preview address</a> gives no server a base
       to issue a wildcard for.
       {% endif %}
     </p>
     {% else %}
     {% if let Some(b) = shared_base %}
     <div class="alert alert-warn" role="status" style="margin:0 0 0.8rem">
-      <strong>Several nodes share <code>{{ b }}</code>.</strong>
+      <strong>Several servers share <code>{{ b }}</code>.</strong>
       A wildcard DNS record points at one server, so only one of them can serve
       its previews. Put <code>{node}</code> in the <a href="#preview-address">preview address</a>.
     </div>
     {% endif %}
     <div class="table-wrap inset">
       <table>
-        <thead><tr><th>Node</th><th>Wildcard</th><th>DNS</th><th>Status</th><th class="right"><span class="sr-only">Action</span></th></tr></thead>
+        <thead><tr><th>Server</th><th>Wildcard</th><th>DNS</th><th>Status</th><th class="right"><span class="sr-only">Action</span></th></tr></thead>
         <tbody>
         {% for n in wildcard_rows %}
           <tr>
@@ -304,17 +304,17 @@
     <details class="howto">
       <summary>Before you issue</summary>
       <ul>
-        <li>Add a DNS record <code>*.&lt;base&gt;</code> pointing at the node's IP address. On Cloudflare,
+        <li>Add a DNS record <code>*.&lt;base&gt;</code> pointing at the server's IP address. On Cloudflare,
           leave it unproxied (grey cloud): the universal certificate does not cover two-level subdomains.</li>
-        <li>The DNS column looks up a made-up name under each base from that node, so it shows whether
-          the wildcard record exists and points at the node. A valid certificate alone does not make
+        <li>The DNS column looks up a made-up name under each base from that server, so it shows whether
+          the wildcard record exists and points at the server. A valid certificate alone does not make
           previews reachable.</li>
         <li>Issuing shows the TXT records to publish at your DNS provider, then validates them over DNS-01.
           Keep that page open until the certificate is issued.</li>
         <li>This server holds no DNS credentials, so without automatic renewal a wildcard cannot
           renew itself: renew it here roughly every 60 days. The status column says when each one expires; reload after a
           validation and its status reads <em>valid</em>.</li>
-        <li>Every certificate on every node is listed on <a href="/certs">Certificates</a>.</li>
+        <li>Every certificate on every server is listed on <a href="/certs">Certificates</a>.</li>
       </ul>
     </details>
   </div>

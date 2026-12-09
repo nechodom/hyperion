@@ -655,19 +655,13 @@ async fn ask(state: &SharedState, node: Option<&str>) -> Result<NodeAnswer, Stri
     }
 }
 
-pub async fn get_protection(
-    State(state): State<SharedState>,
-    ctx: AuthCtx,
-    axum::extract::Query(q): axum::extract::Query<ProtectionQuery>,
-) -> Result<Response, AppError> {
-    // Cluster-wide view: all-hostings scope (tenant roles with
-    // SecurityManage act only on their own hostings).
-    if !(ctx.can(Capability::SecurityManage) && ctx.scope_all()) {
-        return Ok(Redirect::to("/?flash_error=admin+role+required").into_response());
-    }
+/// Every server's answer for this page, the servers that did not answer and
+/// the banner text when an answer could not be authenticated. Shared with the
+/// Security overview, which must judge from the same answers.
+pub(crate) async fn gather(state: &SharedState) -> (Vec<NodeData>, Vec<String>, Option<String>) {
     let mut nodes: Vec<NodeData> = Vec::new();
     let mut unreachable: Vec<String> = Vec::new();
-    match ask(&state, None).await {
+    match ask(state, None).await {
         Ok(data) => nodes.push(NodeData {
             node_id: "local".into(),
             label: "master".into(),
@@ -679,19 +673,19 @@ pub async fn get_protection(
         }
     }
     let mut node_auth_warning = None;
-    if let Ok(RpcResponse::NodesList(list)) = crate::dispatcher::cached_nodes(&state)
+    if let Ok(RpcResponse::NodesList(list)) = crate::dispatcher::cached_nodes(state)
         .await
         .map(hyperion_rpc::codec::Response::NodesList)
     {
         let (answered, failed) =
-            crate::dispatcher::fan_out_reporting(&state, list, Request::WafOverview { days: DAYS })
+            crate::dispatcher::fan_out_reporting(state, list, Request::WafOverview { days: DAYS })
                 .await;
         for (n, resp) in answered {
             let data = match resp {
                 RpcResponse::WafOverview(o) => NodeAnswer::Overview(o),
                 // Answered, but not with an overview (an error from a node
                 // mid-upgrade): fall back to its bans like an old node.
-                _ => match ask(&state, Some(n.node_id.as_str())).await {
+                _ => match ask(state, Some(n.node_id.as_str())).await {
                     Ok(d) => d,
                     Err(_) => {
                         unreachable.push(n.label.clone());
@@ -715,7 +709,7 @@ pub async fn get_protection(
             }
             // Dropped the connection: most likely too old to decode the
             // request. Its bans still count.
-            match ask(&state, Some(n.node_id.as_str())).await {
+            match ask(state, Some(n.node_id.as_str())).await {
                 Ok(data) => nodes.push(NodeData {
                     node_id: n.node_id,
                     label: n.label,
@@ -726,6 +720,20 @@ pub async fn get_protection(
         }
     }
     nodes.sort_by(|a, b| a.node_id.cmp(&b.node_id));
+    (nodes, unreachable, node_auth_warning)
+}
+
+pub async fn get_protection(
+    State(state): State<SharedState>,
+    ctx: AuthCtx,
+    axum::extract::Query(q): axum::extract::Query<ProtectionQuery>,
+) -> Result<Response, AppError> {
+    // Cluster-wide view: all-hostings scope (tenant roles with
+    // SecurityManage act only on their own hostings).
+    if !(ctx.can(Capability::SecurityManage) && ctx.scope_all()) {
+        return Ok(Redirect::to("/?flash_error=admin+role+required").into_response());
+    }
+    let (nodes, unreachable, node_auth_warning) = gather(&state).await;
 
     let tpl = ProtectionTpl {
         username: &ctx.username,
@@ -857,13 +865,13 @@ mod tests {
         assert_eq!(p.unprotected[0].domain, "two.cz");
         assert_eq!((p.blocked_24h, p.blocked_7d), (4, 13));
         assert_eq!(p.rules[0].rule, "probe_args");
-        assert_eq!(p.rules[0].week, 11, "summed across nodes");
+        assert_eq!(p.rules[0].week, 11, "summed across servers");
         assert!(p.rules[0].bans && !p.rules[1].bans);
         assert_eq!(p.fail2ban_off, vec!["w1".to_string()]);
 
         assert_eq!(p.ips.len(), 1);
         let ip = &p.ips[0];
-        assert_eq!(ip.hits, 7, "one address merged across nodes");
+        assert_eq!(ip.hits, 7, "one address merged across servers");
         assert_eq!(ip.sites, "one.cz, three.cz");
         assert!(ip.ban.is_some(), "its active ban is shown beside it");
 
@@ -1081,7 +1089,7 @@ mod tests {
         .render()
         .expect("render");
         for needle in [
-            "possible false positive",
+            "Possible false positive",
             "name=\"from\" value=\"protection\"",
             "action=\"/bans/unban\"",
             "Ban history",

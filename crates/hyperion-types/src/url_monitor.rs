@@ -68,6 +68,9 @@ pub struct UrlMonitorView {
     pub last_error: Option<String>,
     /// Unix seconds the https certificate expires, when one was read.
     pub cert_expires_at: Option<i64>,
+    /// The hours of the last day in which the check ran, oldest first. Empty
+    /// from an older master agent: the page then draws "no data".
+    pub hours: Vec<crate::MonitorHour>,
 }
 
 /// The checks, and whether the module that owns them is on.

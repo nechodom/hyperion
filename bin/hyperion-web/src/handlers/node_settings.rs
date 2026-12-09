@@ -193,7 +193,7 @@ pub async fn get_node_settings(
     if !is_master && summary.is_none() {
         return Ok(Redirect::to(&format!(
             "/install?flash_error={}",
-            urlencode(&format!("node {node_id} is not enrolled"))
+            urlencode(&format!("server {node_id} is not enrolled"))
         ))
         .into_response());
     }
@@ -207,7 +207,7 @@ pub async fn get_node_settings(
         Ok(RpcResponse::Error(e)) => (None, e.to_string()),
         Ok(_) => (
             None,
-            "the node answered with something unexpected".to_string(),
+            "the server answered with something unexpected".to_string(),
         ),
         Err(e) => (None, e.to_string()),
     };
@@ -217,13 +217,13 @@ pub async fn get_node_settings(
         // An agent from before NodeConfigRead can't decode it and answers 400.
         Err(DispatchError::Remote(_)) => (
             None,
-            "this node runs an older agent that cannot send its configuration — update it \
-             from the Nodes page"
+            "this server runs an older agent that cannot send its configuration — update it \
+             from the Servers page"
                 .to_string(),
         ),
         Ok(_) => (
             None,
-            "the node answered with something unexpected".to_string(),
+            "the server answered with something unexpected".to_string(),
         ),
         Err(e) => (None, e.to_string()),
     };
@@ -312,9 +312,9 @@ fn fields_to_write(
 /// not promise one otherwise.
 fn saved_flash(section: &str, label: &str) -> String {
     if hyperion_core::service::section_restarts_agent(section) {
-        format!("{label} saved on this node — its agent is restarting (~5s)")
+        format!("{label} saved on this server — its agent is restarting (~5s)")
     } else {
-        format!("{label} saved on this node")
+        format!("{label} saved on this server")
     }
 }
 
@@ -339,7 +339,7 @@ pub async fn post_node_settings(
     let Some((anchor, label)) = section_meta(&form.section) else {
         return Ok(Redirect::to(&format!(
             "{page}&flash_error={}",
-            urlencode("that section cannot be edited per node")
+            urlencode("that section cannot be edited per server")
         ))
         .into_response());
     };
@@ -356,7 +356,7 @@ pub async fn post_node_settings(
         return Ok(Redirect::to(&format!(
             "{page}&flash_error={}#{anchor}",
             urlencode(&format!(
-                "{label} is set for every node on Settings, and this node follows the master — \
+                "{label} is set for every server on Settings, and this server follows the master — \
                  change it there"
             ))
         ))
@@ -404,9 +404,9 @@ pub async fn post_node_settings(
                 Ok(RpcResponse::AgentConfigUpdate) => format!(
                     "{page}&flash={}#{anchor}",
                     urlencode(&format!(
-                        "{label} written to this node's agent.toml. It runs an older agent that \
+                        "{label} written to this server's agent.toml. It runs an older agent that \
                          cannot restart itself on request, so the value takes effect when that \
-                         agent next restarts — updating the node does that"
+                         agent next restarts — updating the server does that"
                     ))
                 ),
                 Ok(RpcResponse::Error(e)) => {
@@ -414,14 +414,14 @@ pub async fn post_node_settings(
                 }
                 Ok(_) => format!(
                     "{page}&flash_error={}#{anchor}",
-                    urlencode("the node answered with something unexpected")
+                    urlencode("the server answered with something unexpected")
                 ),
                 Err(e) => format!("{page}&flash_error={}#{anchor}", urlencode(&e.to_string())),
             }
         }
         Ok(_) => format!(
             "{page}&flash_error={}#{anchor}",
-            urlencode("the node answered with something unexpected")
+            urlencode("the server answered with something unexpected")
         ),
         Err(e) => format!("{page}&flash_error={}#{anchor}", urlencode(&e.to_string())),
     };
@@ -443,7 +443,7 @@ pub async fn post_node_backup_probe(
     }
     if !is_local(&q.node_id) && !valid_node_id(q.node_id.trim()) {
         return Ok(
-            Html("<span class=\"pill err\">invalid node id</span>".to_string()).into_response(),
+            Html("<span class=\"pill err\">invalid server id</span>".to_string()).into_response(),
         );
     }
     let target = (!is_local(&q.node_id)).then_some(q.node_id.trim());
@@ -485,7 +485,10 @@ mod tests {
             "snapshots",
             "php",
         ] {
-            assert!(section_meta(s).is_some(), "{s} should be editable per node");
+            assert!(
+                section_meta(s).is_some(),
+                "{s} should be editable per server"
+            );
         }
         for s in [
             "cluster",
@@ -499,7 +502,7 @@ mod tests {
         ] {
             assert!(
                 section_meta(s).is_none(),
-                "{s} must not be editable per node"
+                "{s} must not be editable per server"
             );
         }
     }

@@ -54,9 +54,11 @@ pub mod system_identity;
 pub mod users;
 pub mod waflog;
 pub mod wpcli;
+pub mod wplogin;
 pub mod wpmail;
 pub mod wpplugin;
 
+pub mod file_ops;
 pub mod files;
 
 /// Rich systemd unit status. Returned by [`systemctl_status`] so

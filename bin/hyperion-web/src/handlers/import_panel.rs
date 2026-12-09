@@ -113,7 +113,7 @@ impl ImportTpl {
 async fn node_options(state: &SharedState) -> Vec<NodeOpt> {
     let mut v = vec![NodeOpt {
         id: "local".into(),
-        label: "master (this node)".into(),
+        label: "main server".into(),
     }];
     if let Ok(RpcResponse::NodesList(nodes)) = crate::dispatcher::cached_nodes(state)
         .await
@@ -291,7 +291,7 @@ pub async fn post_plan(
                 .collect();
         }
         RpcResponse::Error(e) => tpl.error = Some(e.to_string()),
-        _ => tpl.error = Some("unexpected response from node".into()),
+        _ => tpl.error = Some("unexpected response from server".into()),
     }
     Ok(Html(tpl.render()?).into_response())
 }
@@ -436,7 +436,7 @@ pub(crate) async fn run_panel_import_job(
                 .unwrap_or("remote")
         )
     } else {
-        "this node (in-place)".to_string()
+        "this server (in-place)".to_string()
     };
     reporter
         .step(&format!("Importing {source} from {where_}…"), 10, "")
@@ -462,7 +462,7 @@ pub(crate) async fn run_panel_import_job(
                 pct = (pct + 5).min(85);
                 reporter
                     .step(
-                        "Still importing — the node reports once every site is done, so \
+                        "Still importing — the server reports once every site is done, so \
                          there is no per-site progress to show. Large bundles take a while.",
                         pct,
                         "",
@@ -501,7 +501,7 @@ pub(crate) async fn run_panel_import_job(
         Ok(RpcResponse::Error(e)) => reporter.finish(false, Some(e.to_string())).await,
         Ok(_) => {
             reporter
-                .finish(false, Some("unexpected response from node".into()))
+                .finish(false, Some("unexpected response from server".into()))
                 .await
         }
         Err(e) => reporter.finish(false, Some(e.to_string())).await,

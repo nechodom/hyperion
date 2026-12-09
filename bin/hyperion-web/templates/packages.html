@@ -37,7 +37,7 @@
       </div>
     </div>
     <div class="field">
-      <label for="{{ e.prefix }}_desc">Customer-facing description <span class="hint">shown to the customer on their own hosting — write what they get, not an internal note</span></label>
+      <label for="{{ e.prefix }}_desc">Customer-facing description <span class="hint">shown to the customer on their own website — write what they get, not an internal note</span></label>
       <textarea id="{{ e.prefix }}_desc" name="description" rows="2" style="width:100%"{% if e.is_new %} placeholder="WordPress updates, daily backups, uptime monitoring and file-integrity checks."{% endif %}>{{ e.description }}</textarea>
     </div>
   </section>
@@ -120,7 +120,7 @@
     </div>
     <p class="pkg-fs-help">
       Brute-force protection and the Core Rule Set also need the server: the
-      brute-force scanner switched on for the node, and ModSecurity installed
+      brute-force scanner switched on for the server, and ModSecurity installed
       on it. Hyperion checks both for every site on the package and tells you
       in Notifications when either is missing.
     </p>
@@ -150,11 +150,11 @@
         <input id="{{ e.prefix }}_interval_days" name="feat_backup_interval_days" type="number" min="1" max="365"{% if e.interval_days > 0 %} value="{{ e.interval_days }}"{% endif %} placeholder="e.g. 3">
       </div>
       <div class="field">
-        <label for="{{ e.prefix }}_keep_days">Keep backups for <span class="hint">days · blank = node default</span></label>
+        <label for="{{ e.prefix }}_keep_days">Keep backups for <span class="hint">days · blank = server default</span></label>
         <input id="{{ e.prefix }}_keep_days" name="feat_backup_keep_days" type="number" min="0" max="36500"{% if e.keep_days > 0 %} value="{{ e.keep_days }}"{% endif %} placeholder="0">
       </div>
       <div class="field">
-        <label for="{{ e.prefix }}_keep_last">Always keep latest <span class="hint">per site · blank = node default</span></label>
+        <label for="{{ e.prefix }}_keep_last">Always keep latest <span class="hint">per site · blank = server default</span></label>
         <input id="{{ e.prefix }}_keep_last" name="feat_backup_keep_last" type="number" min="0" max="1000"{% if e.keep_last > 0 %} value="{{ e.keep_last }}"{% endif %} placeholder="0">
       </div>
     </div>
@@ -243,7 +243,7 @@
     <label class="pkg-check">
       <input type="checkbox" name="enabled" value="1"{% if e.enabled %} checked{% endif %}>
       <span>
-        {% if e.is_new %}Offered — show it in the activate picker on hosting pages.
+        {% if e.is_new %}Offered — show it in the activate picker on website pages.
         {% else %}Offered — untick to retire it from the picker without touching the {{ e.active_count }} site{% if e.active_count != 1 %}s{% endif %} already on it.{% endif %}
       </span>
     </label>
@@ -262,10 +262,9 @@
   <div>
     <h1>Care packages</h1>
     <div class="subtitle">
-      What you sell on top of the hosting. A package switches features on, keeps
-      them on, and puts the site back the way it was when it is cancelled.
-      Activate one from a site's page.<span data-require-caps="settings_manage"> Letter wording lives in
-      <a href="/settings/letters#customer-letters">Settings → Customer letters</a>.</span>
+      A care package is a promise to a customer on top of website: updates watched, a check by hand every month, a report. A package switches features on, keeps them on, and puts the website back the way it was when it is cancelled.
+      Start one from a website's page.<span data-require-caps="settings_manage"> The wording of the letters is in
+      <a href="/settings/letters#customer-letters">Settings → Letters to customers</a>.</span>
     </div>
   </div>
   {% if !packages.is_empty() %}
@@ -306,26 +305,25 @@
 </div>
 {% else %}
 
+<h2 class="site-h sec-h">What you sell</h2>
 <div class="group" id="plans">
-  <div class="ghead">
-    Packages you sell
-    <span class="ghead-note">{{ offered }} offered{% if retired > 0 %} · {{ retired }} retired{% endif %}</span>
-  </div>
   {% for v in packages %}
-  <div class="item pkg{% if !v.pkg.enabled %} muted{% endif %}" id="package-{{ v.pkg.id }}">
-    <div class="pkg-head">
-      <div class="pkg-title">
-        <h3>{{ v.pkg.name }}</h3>
-        {% if v.pkg.enabled %}<span class="pill ok">offered</span>
-        {% else %}<span class="pill muted" title="Hidden from the activate picker; sites already holding it keep it">retired</span>{% endif %}
-        {% if v.pkg.features.is_noop() %}<span class="pill warn" title="This package forces nothing — it sells no capability">sells nothing</span>{% endif %}
-      </div>
-      <div class="pkg-price">{% if v.price.is_empty() %}<span class="text-soft" style="font-weight:400">No price</span>{% else %}{{ v.price }}{% endif %}</div>
-    </div>
-    {% if !v.pkg.description.is_empty() %}
-      <p class="pkg-desc">{{ v.pkg.description }}</p>
-    {% endif %}
+  <details class="item pkg pkg-fold{% if !v.pkg.enabled %} muted{% endif %}" id="package-{{ v.pkg.id }}">
+    <summary class="list-row">
+      <span class="list-row-main">
+        <strong>{{ v.pkg.name }}</strong>
+        <span class="list-row-sub">{% if v.pkg.description.is_empty() %}No description for the customer yet{% else %}{{ v.pkg.description }}{% endif %}</span>
+      </span>
+      <span class="list-row-mid">
+        {% if v.pkg.active_count > 0 %}{{ v.pkg.active_count }} website{% if v.pkg.active_count != 1 %}s{% endif %}{% else %}No website yet{% endif %}
+        · {% if v.price.is_empty() %}no price{% else %}{{ v.price }}{% endif %}
+        {% if !v.pkg.enabled %}<span class="pill muted" title="Not offered to new websites; the ones that have it keep it">Retired</span>{% endif %}
+        {% if v.pkg.features.is_noop() %}<span class="pill warn" title="This package keeps nothing switched on">Sells nothing</span>{% endif %}
+      </span>
+      <span class="list-row-end"><span class="btn pkg-open">Open</span></span>
+    </summary>
 
+    <h3 class="pkg-promises-h">{{ v.pkg.name }} promises</h3>
     <ul class="pkg-includes">
       {% for i in v.includes %}
       <li{% if i.off %} class="off"{% endif %}>
@@ -346,14 +344,9 @@
     </ul>
 
     <div class="pkg-meta">
-      {% if v.pkg.active_count > 0 %}
-        <a href="#care-sites">{{ v.pkg.active_count }} site{% if v.pkg.active_count != 1 %}s{% endif %} on it</a>
-      {% else %}
-        <span>No site on it yet</span>
-      {% endif %}
-      <span><code>{{ v.pkg.slug }}</code></span>
-      {% if v.pkg.letters_lang == "cs" %}<span>letters in Čeština</span>
-      {% else if v.pkg.letters_lang == "en" %}<span>letters in English</span>{% endif %}
+      <span>Name for scripts: <code>{{ v.pkg.slug }}</code></span>
+      {% if v.pkg.letters_lang == "cs" %}<span>Letters in Czech</span>
+      {% else if v.pkg.letters_lang == "en" %}<span>Letters in English</span>{% endif %}
     </div>
 
     <details class="pkg-edit">
@@ -361,7 +354,7 @@
          still needs no JavaScript to open. #}
       <summary class="btn small">
         <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.12 2.12 0 0 1 3 3L12 15l-4 1 1-4z"/></svg>
-        Edit package
+        Change this package
       </summary>
       {% call editor(v.editor, csrf_token) %}
 
@@ -388,14 +381,15 @@
         </form>
       </div>
     </details>
-  </div>
+  </details>
   {% endfor %}
 </div>
+<p class="list-foot">{{ offered }} offered{% if retired > 0 %}, {{ retired }} retired{% endif %}. Open a package to see what it promises or to change it.</p>
 
 {# Who holds what — asks every node, so it loads after the plans. #}
 <div id="care-sites" hx-get="/packages/sites-panel" hx-trigger="load" hx-swap="outerHTML">
   <div class="group">
-    <div class="ghead">Sites on care</div>
+    <div class="ghead">This month's checks</div>
     <div class="item text-soft small">
       <span class="spinner-inline" style="margin-right:0.4rem"></span>Asking every server…
     </div>
@@ -412,4 +406,16 @@
     {% call editor(new_editor, csrf_token) %}
   </div>
 </details>
+<script>
+(function () {
+  'use strict';
+  // A save lands on #package-<id>; open that row so the result is in view.
+  function openFromHash() {
+    var el = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+    if (el && el.tagName === 'DETAILS') el.open = true;
+  }
+  openFromHash();
+  window.addEventListener('hashchange', openFromHash);
+})();
+</script>
 {% endblock %}

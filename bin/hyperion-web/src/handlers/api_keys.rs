@@ -1,6 +1,6 @@
 //! `/admin/api-keys` — Bearer keys for the `/api/v1` remote API.
 //!
-//! Lived on Settings → Access & API until Settings was split into pages; a
+//! Lived on Settings → Who gets in & API until Settings was split into pages; a
 //! key is an account-like credential, so it sits under Administration next
 //! to Users and Roles. Gated by `ApiKeysManage`. The create form reuses the
 //! roles capability groups and clamps to the caller's own capabilities.
