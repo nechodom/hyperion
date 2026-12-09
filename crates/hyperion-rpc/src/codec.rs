@@ -2403,6 +2403,18 @@ pub enum Request {
         /// month boundary must not report two different periods.
         period: String,
     },
+    /// What every live hosting on this node costs and when it is next due
+    /// (its own price plus each care package). Read-only; the panel fans it
+    /// out to build the payments calendar and the price list.
+    BillingOverview,
+    /// Read or change the operator's own calendar entries (master only).
+    /// Answers with the full list after the change.
+    CalendarEntries {
+        op: hyperion_types::CalendarEntriesOp,
+        /// Web user behind the change, for the audit row.
+        #[serde(default)]
+        actor: String,
+    },
     /// The packages a hosting holds. `history = true` also returns
     /// cancelled activations (what was bought, and when it stopped).
     PackageActivations {
@@ -3232,6 +3244,8 @@ pub enum Response {
     },
     PackageActivations(Vec<hyperion_types::HostingPackage>),
     CareOverview(Vec<hyperion_types::care_check::CareOverviewRow>),
+    BillingOverview(Vec<hyperion_types::BillingOverviewRow>),
+    CalendarEntries(Vec<hyperion_types::CalendarEntry>),
     PackageActivate(hyperion_types::HostingPackage),
     PackageSetValidFrom(hyperion_types::HostingPackage),
     PackageCancel(hyperion_types::HostingPackage),

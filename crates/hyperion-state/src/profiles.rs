@@ -898,3 +898,39 @@ mod alert_email_tests {
         assert!(row.price_pinned);
     }
 }
+
+/// One live hosting with whatever price row it has — see [`billing_rows`].
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct BillingHostingRow {
+    pub hosting_id: String,
+    pub domain: String,
+    pub state: String,
+    pub profile_id: Option<i64>,
+    pub price_minor: Option<i64>,
+    pub price_currency: Option<String>,
+    pub price_interval: Option<String>,
+    pub next_billing_at: Option<i64>,
+    pub applied_at: Option<i64>,
+}
+
+/// Every LIVE hosting, priced or not, with its price snapshot and billing
+/// clock — the read behind the payments calendar and the price list.
+///
+/// A LEFT JOIN on purpose: a site with no price row must still be listed,
+/// or the price list would show an unpriced site as no site at all. Trashed
+/// sites are left out for the same reason `due_billings` leaves them out;
+/// suspended ones stay, because suspension is not cancellation.
+pub async fn billing_rows(pool: &SqlitePool) -> Result<Vec<BillingHostingRow>, StateError> {
+    let rows: Vec<BillingHostingRow> = sqlx::query_as(
+        "SELECT h.id AS hosting_id, h.domain, h.state,
+                a.profile_id, a.price_minor, a.price_currency, a.price_interval,
+                a.next_billing_at, a.applied_at
+           FROM hostings h
+           LEFT JOIN hosting_profile_apply a ON a.hosting_id = h.id
+          WHERE h.state != 'trashed'
+          ORDER BY h.domain",
+    )
+    .fetch_all(pool)
+    .await?;
+    Ok(rows)
+}

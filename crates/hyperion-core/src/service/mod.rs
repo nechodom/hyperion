@@ -617,6 +617,19 @@ pub trait AdapterPort: Send + Sync {
         htdocs: &str,
     ) -> Result<(Vec<hyperion_types::WpPlugin>, String), AdapterError>;
 
+    /// The same list read with every plugin and theme switched off, for a
+    /// site where one of them stops WordPress loading. Update columns are
+    /// what WordPress last stored, not a fresh check.
+    async fn wp_plugin_list_skipping_plugins(
+        &self,
+        _system_user: &str,
+        _htdocs: &str,
+    ) -> Result<(Vec<hyperion_types::WpPlugin>, String), AdapterError> {
+        Err(AdapterError::Other(
+            "listing plugins with plugins switched off is not supported here".into(),
+        ))
+    }
+
     /// Apply one whitelisted plugin action via wp-cli. `slug` is the
     /// plugin folder name (or empty for `UpdateAll`). Returns the
     /// stdout/stderr tail so the UI can show what happened.

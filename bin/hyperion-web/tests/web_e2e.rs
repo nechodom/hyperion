@@ -10731,3 +10731,302 @@ async fn wp_login_is_not_offered_where_it_cannot_work() {
     assert_eq!(resp.status(), StatusCode::CONFLICT);
     assert!(s.ticket().is_none());
 }
+
+/// Overview → Calendar: an admin sees the month, the price list and both
+/// exports; an operator, who may not see what sites cost, gets neither the
+/// tab nor the page.
+#[tokio::test]
+async fn payments_calendar_lists_prices_and_is_closed_to_operators() {
+    let admin = admin_user::create("kevin", "good-pw").expect("create");
+    let (sock, _d) = start_agent().await;
+    let app = build_app(sock.clone(), admin);
+    let resp = post_form(&app, "/login", "", "username=kevin&password=good-pw&next=/").await;
+    let admin_cookie = extract_cookie(&resp);
+
+    let new_page = body_string(get_with(&app, "/hostings/new", &admin_cookie).await).await;
+    let csrf = extract_csrf(&new_page);
+    let resp = post_form(
+        &app,
+        "/hostings",
+        &admin_cookie,
+        &format!("_csrf={csrf}&domain=kalendar-e2e.cz&aliases=&php=8.3&db=mariadb&system_user="),
+    )
+    .await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    match hyperion_rpc_client::call(
+        &sock,
+        hyperion_rpc::codec::Request::HostingPriceSet {
+            sel: hyperion_rpc::wire::HostingSelector::Domain(
+                hyperion_validate::Domain::parse("kalendar-e2e.cz").unwrap(),
+            ),
+            price_minor: Some(19_900),
+            price_currency: Some("CZK".into()),
+            price_interval: Some("monthly".into()),
+            pinned: false,
+        },
+    )
+    .await
+    .expect("rpc")
+    {
+        hyperion_rpc::codec::Response::HostingPriceSet(_) => {}
+        other => panic!("unexpected: {other:?}"),
+    }
+
+    // The Overview carries the tab strip for an admin.
+    let dash = body_string(get_with(&app, "/", &admin_cookie).await).await;
+    assert!(
+        dash.contains("href=\"/calendar\""),
+        "tab missing on Overview"
+    );
+
+    // The clock reads 30 days from now, so the payment is in that month.
+    let due = chrono::Local::now() + chrono::Duration::days(30);
+    let month = due.format("%Y-%m").to_string();
+    let resp = get_with(&app, &format!("/calendar?month={month}"), &admin_cookie).await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    let page = body_string(resp).await;
+    assert!(page.contains("kalendar-e2e.cz"), "site missing");
+    assert!(page.contains("199.00 CZK"), "amount missing");
+    assert!(
+        page.contains("2\u{a0}388.00 CZK"),
+        "yearly equivalent missing"
+    );
+    assert!(page.contains("1 payment"), "month count missing");
+
+    // A hand-edited month never fails the page.
+    let resp = get_with(&app, "/calendar?month=2026-13", &admin_cookie).await;
+    assert_eq!(resp.status(), StatusCode::OK);
+
+    let resp = get_with(&app, "/calendar/export?what=sites", &admin_cookie).await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    assert!(resp.headers()[header::CONTENT_TYPE]
+        .to_str()
+        .unwrap()
+        .starts_with("text/csv"));
+    let csv = body_string(resp).await;
+    assert!(csv.contains("\"kalendar-e2e.cz\""), "{csv}");
+    assert!(
+        csv.contains(",199.00,\"CZK\",\"monthly\",2388.00,"),
+        "{csv}"
+    );
+
+    let resp = get_with(
+        &app,
+        &format!("/calendar/export?what=month&month={month}"),
+        &admin_cookie,
+    )
+    .await;
+    let csv = body_string(resp).await;
+    assert_eq!(csv.lines().count(), 2, "{csv}");
+    assert!(csv.contains(&due.format("%Y-%m-%d").to_string()), "{csv}");
+
+    match hyperion_rpc_client::call(
+        &sock,
+        hyperion_rpc::codec::Request::WebUserCreate {
+            username: "cal-op".into(),
+            email: "cal-op@example.invalid".into(),
+            password: "operator-pw-1".into(),
+            role: "operator".into(),
+        },
+    )
+    .await
+    .expect("create operator")
+    {
+        hyperion_rpc::codec::Response::WebUserCreate { .. } => {}
+        other => panic!("unexpected create response: {other:?}"),
+    }
+    let resp = post_form(
+        &app,
+        "/login",
+        "",
+        "username=cal-op&password=operator-pw-1&next=/",
+    )
+    .await;
+    let op_cookie = extract_cookie(&resp);
+    let dash = body_string(get_with(&app, "/", &op_cookie).await).await;
+    assert!(
+        !dash.contains("href=\"/calendar\""),
+        "operator sees the tab"
+    );
+    for uri in ["/calendar", "/calendar/export?what=sites"] {
+        let resp = get_with(&app, uri, &op_cookie).await;
+        assert_eq!(resp.status(), StatusCode::SEE_OTHER, "{uri}");
+    }
+}
+
+/// Calendar → Own entries: add by form, refuse a bad one in place, import a
+/// CSV behind a preview, see everything on the calendar and in the exports,
+/// delete. An operator can do none of it.
+#[tokio::test]
+async fn own_calendar_entries_are_added_imported_and_deleted() {
+    let admin = admin_user::create("kevin", "good-pw").expect("create");
+    let (sock, _d) = start_agent().await;
+    let app = build_app(sock.clone(), admin);
+    let resp = post_form(&app, "/login", "", "username=kevin&password=good-pw&next=/").await;
+    let cookie = extract_cookie(&resp);
+    let page = body_string(get_with(&app, "/calendar", &cookie).await).await;
+    assert!(page.contains("No own entries yet"));
+    let csrf = enc(&extract_csrf(&page));
+
+    // A refused save keeps what was typed and stores nothing.
+    let resp = post_form(
+        &app,
+        "/calendar/entries/save",
+        &cookie,
+        &format!("_csrf={csrf}&id=&month=2027-03&name=extern-e2e.cz&kind=hosting&date=2027-03-15&repeat=yearly&amount=12.345&currency=czk&note="),
+    )
+    .await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    let page = body_string(resp).await;
+    assert!(page.contains("Entry not saved"), "error missing");
+    assert!(page.contains("value=\"extern-e2e.cz\""), "typed name lost");
+    assert!(page.contains("No own entries yet"));
+
+    let resp = post_form(
+        &app,
+        "/calendar/entries/save",
+        &cookie,
+        &format!("_csrf={csrf}&id=&month=2027-03&name=extern-e2e.cz&kind=hosting&date=2027-03-15&repeat=yearly&amount=1200&currency=czk&note=Wedos"),
+    )
+    .await;
+    assert_eq!(resp.status(), StatusCode::SEE_OTHER);
+    assert_eq!(
+        resp.headers()[header::LOCATION].to_str().unwrap(),
+        "/calendar?month=2027-03&done=saved#own"
+    );
+    let page =
+        body_string(get_with(&app, "/calendar?month=2028-03&done=saved", &cookie).await).await;
+    assert!(page.contains("Entry saved."));
+    assert!(page.contains("March 2028"));
+    assert!(
+        page.contains("extern-e2e.cz"),
+        "yearly entry missing a year on"
+    );
+    assert!(page.contains("1\u{a0}200.00 CZK"), "amount missing");
+    assert!(page.contains(">External<"), "price list row missing");
+
+    // Import: a bad line shows a preview with the reason and saves nothing.
+    let bad = enc("name;date;amount;currency\nok.cz;1.6.2027;500;CZK\nbad.cz;2027-02-30;1;CZK\n");
+    let resp = post_form(
+        &app,
+        "/calendar/entries/import",
+        &cookie,
+        &format!("_csrf={csrf}&month=2027-06&confirm=1&csv={bad}"),
+    )
+    .await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    let page = body_string(resp).await;
+    assert!(page.contains("Nothing was imported"));
+    assert!(page.contains("Line 3:"), "line number missing");
+    assert!(
+        !page.contains("Import 1 entry"),
+        "import offered despite an error"
+    );
+
+    let good = enc("name;date;amount;currency\nok.cz;1.6.2027;500;CZK\nSchuzka;2.6.2027;;\n");
+    let resp = post_form(
+        &app,
+        "/calendar/entries/import",
+        &cookie,
+        &format!("_csrf={csrf}&month=2027-06&csv={good}"),
+    )
+    .await;
+    let page = body_string(resp).await;
+    assert!(page.contains("Import 2 entries"), "preview missing");
+    let resp = post_form(
+        &app,
+        "/calendar/entries/import",
+        &cookie,
+        &format!("_csrf={csrf}&month=2027-06&confirm=1&csv={good}"),
+    )
+    .await;
+    assert_eq!(resp.status(), StatusCode::SEE_OTHER);
+
+    let page = body_string(get_with(&app, "/calendar?month=2027-06", &cookie).await).await;
+    assert!(page.contains("ok.cz") && page.contains("Schuzka"));
+    let csv =
+        body_string(get_with(&app, "/calendar/export?what=month&month=2027-06", &cookie).await)
+            .await;
+    assert!(
+        csv.contains("2027-06-01,\"ok.cz\",\"\",\"External hosting\",500.00,\"CZK\",\"none\""),
+        "{csv}"
+    );
+    assert!(
+        csv.contains("2027-06-02,\"Schuzka\",\"\",\"Event\",,\"\",\"none\""),
+        "{csv}"
+    );
+    let csv = body_string(get_with(&app, "/calendar/export?what=sites", &cookie).await).await;
+    assert!(csv.contains("\"extern-e2e.cz\",\"external\",\"\",\"\",\"Wedos\",1200.00,\"CZK\",\"yearly\",1200.00,2027-03-15"), "{csv}");
+    assert!(!csv.contains("Schuzka"), "an event is not a website");
+
+    // Delete the first entry.
+    let needle = "name=\"id\" value=\"";
+    let forms = page.find("/calendar/entries/delete").expect("delete form");
+    let at = page[forms..].find(needle).expect("id") + forms + needle.len();
+    let id: String = page[at..]
+        .chars()
+        .take_while(|c| c.is_ascii_digit())
+        .collect();
+    let resp = post_form(
+        &app,
+        "/calendar/entries/delete",
+        &cookie,
+        &format!("_csrf={csrf}&month=2027-06&id={id}"),
+    )
+    .await;
+    assert_eq!(resp.status(), StatusCode::SEE_OTHER);
+
+    match hyperion_rpc_client::call(
+        &sock,
+        hyperion_rpc::codec::Request::WebUserCreate {
+            username: "own-op".into(),
+            email: "own-op@example.invalid".into(),
+            password: "operator-pw-1".into(),
+            role: "operator".into(),
+        },
+    )
+    .await
+    .expect("create operator")
+    {
+        hyperion_rpc::codec::Response::WebUserCreate { .. } => {}
+        other => panic!("unexpected create response: {other:?}"),
+    }
+    let resp = post_form(
+        &app,
+        "/login",
+        "",
+        "username=own-op&password=operator-pw-1&next=/",
+    )
+    .await;
+    let op_cookie = extract_cookie(&resp);
+    let profile = body_string(get_with(&app, "/profile", &op_cookie).await).await;
+    let op_csrf = enc(&extract_csrf(&profile));
+    for (uri, body) in [
+        (
+            "/calendar/entries/save",
+            "id=&name=x&kind=event&date=2027-01-01&repeat=none&amount=&currency=&note=&month=",
+        ),
+        ("/calendar/entries/delete", "id=1&month="),
+        (
+            "/calendar/entries/import",
+            "csv=name,date%0Ax,2027-01-01&confirm=1&month=",
+        ),
+    ] {
+        let resp = post_form(&app, uri, &op_cookie, &format!("_csrf={op_csrf}&{body}")).await;
+        assert_eq!(resp.status(), StatusCode::FORBIDDEN, "{uri}");
+    }
+    let list = match hyperion_rpc_client::call(
+        &sock,
+        hyperion_rpc::codec::Request::CalendarEntries {
+            op: hyperion_types::CalendarEntriesOp::List,
+            actor: String::new(),
+        },
+    )
+    .await
+    .expect("rpc")
+    {
+        hyperion_rpc::codec::Response::CalendarEntries(v) => v,
+        other => panic!("unexpected: {other:?}"),
+    };
+    assert_eq!(list.len(), 2, "one deleted, none added by the operator");
+}

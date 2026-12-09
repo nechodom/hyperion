@@ -380,7 +380,7 @@ fn timeout_for_request(req: &Request) -> u64 {
         | Request::WpMailOverrideSet { .. } => 300,
         // Fans out per hosting on the node: activations plus one kv read
         // each, so it scales with the estate rather than being constant.
-        Request::CareOverview { .. } => 120,
+        Request::CareOverview { .. } | Request::BillingOverview => 120,
         // A staging copy is a whole HostingCreate (600 s on its own) plus a
         // certificate and a copy of the site; a push takes two full backups
         // first. A reinstall wipes and re-installs WordPress, and a trash

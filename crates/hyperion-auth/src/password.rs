@@ -29,8 +29,11 @@ pub fn hash_password(password: &str) -> Result<String, PasswordError> {
     Ok(h.to_string())
 }
 
-/// Verify a password against a stored PHC string. Constant-time on success.
+/// Verify a password against a stored PHC string or bcrypt hash. Constant-time on success.
 pub fn verify_password(password: &str, phc: &str) -> Result<bool, PasswordError> {
+    if phc.starts_with("$2y$") || phc.starts_with("$2a$") || phc.starts_with("$2b$") {
+        return bcrypt::verify(password, phc).map_err(|e| PasswordError::Verify(e.to_string()));
+    }
     let parsed = argon2::password_hash::PasswordHash::new(phc)
         .map_err(|e| PasswordError::Verify(e.to_string()))?;
     match argon2().verify_password(password.as_bytes(), &parsed) {

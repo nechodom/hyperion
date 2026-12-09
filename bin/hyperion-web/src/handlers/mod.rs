@@ -7,6 +7,7 @@ pub mod audit;
 pub mod avatar;
 pub mod backups;
 pub mod bans;
+pub mod calendar;
 pub mod care;
 pub mod certs;
 pub mod dashboard;

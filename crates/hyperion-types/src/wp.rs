@@ -120,6 +120,12 @@ pub struct WpPluginListResponse {
     /// successful lookup (including a genuinely empty install).
     #[serde(default)]
     pub error: Option<String>,
+    /// WordPress could not start (a plugin or theme fatals while it loads), so
+    /// `plugins` was read with every plugin and theme switched off and `error`
+    /// says which one stopped it. The list is real; the site is down for
+    /// visitors too, and update columns are what WordPress last stored.
+    #[serde(default)]
+    pub boot_failed: bool,
 }
 
 /// One outdated installed component (plugin / theme). The "defender" is

@@ -411,6 +411,10 @@ fn every_page_is_reachable_from_the_nav() {
         // The Import page's source switcher (one tab per source), shared by
         // every Import tab and reached from the nav's Import entry.
         "_import_header.html",
+        // The Overview / Calendar tab strip, and the calendar page that
+        // links its own CSV exports.
+        "_overview_tabs.html",
+        "calendar.html",
     ];
     let mut all_templates = String::new();
     for entry in std::fs::read_dir(templates_dir()).expect("read templates dir") {
@@ -1347,5 +1351,31 @@ fn the_add_website_wizard_steps_match_its_stepper() {
     assert!(
         !body.contains(".wizard-step { display: none"),
         "a rule hides a question on the add-website page"
+    );
+}
+
+/// The hosting detail page sends its forms with fetch and swaps the answer
+/// in. Handlers answer with a redirect carrying `?flash=` / `?flash_error=`,
+/// which app.js only reads on a page LOAD — so every such message was
+/// dropped, and a refused save looked like nothing had happened. The in-place
+/// submit has to read both off the URL the fetch landed on.
+#[test]
+fn the_detail_page_shows_redirect_flashes_after_an_in_place_save() {
+    let src = std::fs::read_to_string(templates_dir().join("hostings_detail.html"))
+        .expect("hostings_detail.html");
+    assert!(
+        src.contains("showFlashes(doc, near, res.url)"),
+        "the in-place submit must hand the landed URL to showFlashes"
+    );
+    let start = src
+        .find("function redirectFlashes(url)")
+        .expect("redirectFlashes is gone");
+    let body = &src[start..start + 900];
+    for key in ["'flash'", "'flash_error'"] {
+        assert!(body.contains(key), "redirectFlashes must read {key}");
+    }
+    assert!(
+        src.contains("flashes(doc).concat(redirectFlashes(url))"),
+        "showFlashes must show the redirect's flashes as well"
     );
 }

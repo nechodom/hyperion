@@ -1502,6 +1502,7 @@ version = "0.1.0"
 dependencies = [
  "argon2",
  "base64 0.22.1",
+ "bcrypt",
  "blake3",
  "ed25519-dalek",
  "hex",

@@ -1042,7 +1042,7 @@ pub(crate) async fn recent_about(
 /// prefixed with `'` so a spreadsheet shows the text instead of running it
 /// as a formula — targets and payloads carry operator- and tenant-typed
 /// strings.
-fn csv_cell(s: &str) -> String {
+pub(crate) fn csv_cell(s: &str) -> String {
     let guarded = if s.starts_with(['=', '+', '-', '@', '\t', '\r']) {
         format!("'{s}")
     } else {

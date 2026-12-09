@@ -101,6 +101,135 @@ impl<A: AdapterPort + 'static> HostingService<A> {
         }
     }
 
+    /// What every live hosting on this node costs and when it is next due:
+    /// its own price snapshot and clock, plus each care package in force.
+    /// Read-only — the payments calendar and the price list are built from
+    /// this, and it must never move a clock.
+    pub async fn billing_overview(
+        &self,
+    ) -> Result<Vec<hyperion_types::BillingOverviewRow>, RpcError> {
+        use hyperion_types::{BillingCharge, BillingOverviewRow, BillingPrice};
+        let price = |m: Option<i64>, c: &Option<String>, iv: &Option<String>| match (m, c, iv) {
+            (Some(minor), Some(c), Some(iv)) => Some(BillingPrice {
+                minor,
+                currency: c.clone(),
+                interval: iv.clone(),
+            }),
+            _ => None,
+        };
+        let sites = profiles::billing_rows(&self.pool)
+            .await
+            .map_err(|e| RpcError::Internal_with(format!("billing overview: {e}")))?;
+        let mut charges: HashMap<String, Vec<BillingCharge>> = HashMap::new();
+        for p in hyperion_state::packages::list_all_in_force(&self.pool)
+            .await
+            .map_err(|e| RpcError::Internal_with(format!("billing overview: {e}")))?
+        {
+            charges
+                .entry(p.hosting_id.as_str().to_string())
+                .or_default()
+                .push(BillingCharge {
+                    price: price(p.price_minor, &p.price_currency, &p.price_interval),
+                    name: p.package_name,
+                    next_billing_at: p.next_billing_at,
+                    since: Some(p.valid_from.unwrap_or(p.activated_at)),
+                });
+        }
+        Ok(sites
+            .into_iter()
+            .map(|r| BillingOverviewRow {
+                price: price(r.price_minor, &r.price_currency, &r.price_interval),
+                charges: charges.remove(&r.hosting_id).unwrap_or_default(),
+                hosting_id: r.hosting_id,
+                domain: r.domain,
+                state: r.state,
+                profile_id: r.profile_id,
+                next_billing_at: r.next_billing_at,
+                applied_at: r.applied_at,
+            })
+            .collect())
+    }
+
+    /// Read or change the operator's own calendar entries, answering with the
+    /// full list afterwards. Every row is validated here as well as in the
+    /// panel: the panel's check is for the form, this one is the rule.
+    pub async fn calendar_entries(
+        &self,
+        op: hyperion_types::CalendarEntriesOp,
+        actor: &str,
+    ) -> Result<Vec<hyperion_types::CalendarEntry>, RpcError> {
+        use hyperion_state::calendar_entries as store;
+        use hyperion_types::CalendarEntriesOp as Op;
+        let db = |e| RpcError::Internal_with(format!("calendar entries: {e}"));
+        let invalid = |message: String| RpcError::Validation { message };
+        let audit = match op {
+            Op::List => None,
+            Op::Save { id, input } => {
+                let v = input.validated().map_err(invalid)?;
+                match id {
+                    Some(id) => {
+                        if !store::update(&self.pool, id, &v).await.map_err(db)? {
+                            return Err(RpcError::NotFound {
+                                kind: "calendar entry".into(),
+                                id: id.to_string(),
+                            });
+                        }
+                    }
+                    None => store::insert_all(&self.pool, std::slice::from_ref(&v), now_secs())
+                        .await
+                        .map_err(db)?,
+                }
+                Some((
+                    "calendar.entry_save",
+                    serde_json::json!({ "id": id, "name": v.name, "date": v.date }),
+                ))
+            }
+            Op::Delete { id } => {
+                if !store::delete(&self.pool, id).await.map_err(db)? {
+                    return Err(RpcError::NotFound {
+                        kind: "calendar entry".into(),
+                        id: id.to_string(),
+                    });
+                }
+                Some(("calendar.entry_delete", serde_json::json!({ "id": id })))
+            }
+            Op::Import { rows } => {
+                if rows.is_empty() {
+                    return Err(invalid("nothing to import".into()));
+                }
+                if rows.len() > hyperion_types::calendar_entry::IMPORT_MAX_ROWS {
+                    return Err(invalid("too many rows in one import".into()));
+                }
+                let mut valid = Vec::with_capacity(rows.len());
+                for (n, r) in rows.iter().enumerate() {
+                    valid.push(
+                        r.validated()
+                            .map_err(|m| invalid(format!("row {}: {m}", n + 1)))?,
+                    );
+                }
+                store::insert_all(&self.pool, &valid, now_secs())
+                    .await
+                    .map_err(db)?;
+                Some((
+                    "calendar.entry_import",
+                    serde_json::json!({ "rows": valid.len() }),
+                ))
+            }
+        };
+        if let Some((action, payload)) = audit {
+            let actor = actor.trim();
+            let actor = if actor.is_empty() || actor.chars().count() > 64 {
+                "agent"
+            } else {
+                actor
+            };
+            let _ = self
+                .append_audit_as(0, actor, action, None, &payload.to_string(), "ok")
+                .await;
+        }
+        store::list(&self.pool).await.map_err(db)
+    }
+
     /// Periodic sweep — sends one Slack + email reminder per hosting whose
     /// `next_billing_at` falls within the next 3 days, then ADVANCES the date by
     /// one billing interval so the reminder fires once per cycle instead of
@@ -464,12 +593,7 @@ pub(super) fn billing_total(parts: &[(i64, &str, &str)]) -> Option<(i64, String,
 
 /// Seconds in one billing interval, or `None` for an unknown/absent interval.
 pub(super) fn billing_interval_secs(interval: &str) -> Option<i64> {
-    match interval {
-        "monthly" => Some(30 * 86400),
-        "quarterly" => Some(90 * 86400),
-        "yearly" => Some(365 * 86400),
-        _ => None,
-    }
+    hyperion_types::billing_interval_secs(interval)
 }
 
 /// Next billing date strictly after `now`, stepping `current` forward by whole
