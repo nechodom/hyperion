@@ -9273,3 +9273,18 @@ fieldset.item { margin: 0; min-width: 0; border-width: 0 0 1px; }
   .cal-form { grid-template-columns: 1fr; }
   .cal-f, .cal-f.wide, .cal-f.narrow { grid-column: 1 / -1; }
 }
+
+/* Payments calendar in the new look: arrows that read as buttons, a price
+   list that scrolls sideways instead of squeezing every cell, a month head
+   that wraps on a phone. */
+.cal-head { flex-wrap: wrap; }
+.cal-nav .btn { min-width: 36px; padding: 0 8px; border: 1px solid var(--border); text-decoration: none; }
+.cal-nav .btn svg { display: block; }
+.cal-table .cal-site a { white-space: nowrap; }
+.cal-table .cal-care { min-width: 150px; }
+.cal-table .cal-site .pill { margin-left: 6px; }
+.cal-table .cal-node { max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 720px) {
+  .cal-head > .grow { display: none; }
+  .cal-head > .ghead-note { flex: 1 1 100%; }
+}
