@@ -1032,14 +1032,41 @@ impl<A: AdapterPort + 'static> HostingService<A> {
                 message: "hosting must be active to list plugins".into(),
             });
         }
-        let (mut plugins, wp_version) = self
+        // A plugin or theme that fatals while WordPress loads kills every
+        // wp-cli command that boots it, `plugin list` included, so that list
+        // would fail for exactly the site that needs it most. Read it again
+        // with plugins switched off and say what stopped WordPress, instead
+        // of a wall of stack trace and no list to act on.
+        let mut boot_error = None;
+        let (mut plugins, wp_version) = match self
             .adapters
             .wp_plugin_list(&detail.system_user, &detail.root_dir)
             .await
-            .map_err(|e| RpcError::ProvisioningFailed {
-                stage: "wp_plugin_list".into(),
-                reason: e.to_string(),
-            })?;
+        {
+            Ok(v) => v,
+            Err(e) => {
+                let text = e.to_string();
+                let failed = || RpcError::ProvisioningFailed {
+                    stage: "wp_plugin_list".into(),
+                    reason: text.clone(),
+                };
+                let Some(summary) = hyperion_adapters::wpcli::boot_failure_summary(&text) else {
+                    return Err(failed());
+                };
+                match self
+                    .adapters
+                    .wp_plugin_list_skipping_plugins(&detail.system_user, &detail.root_dir)
+                    .await
+                {
+                    Ok(v) => {
+                        tracing::warn!(hosting = %detail.domain, %summary, "WordPress cannot load; plugins listed with plugins switched off");
+                        boot_error = Some(summary);
+                        v
+                    }
+                    Err(_) => return Err(failed()),
+                }
+            }
+        };
         // Overlay the keyless defender's auto-update PAUSE state (the agent
         // doesn't know about the master-side skip-list) so the panel can badge
         // commercial plugins whose auto-update keeps failing.
@@ -1064,7 +1091,8 @@ impl<A: AdapterPort + 'static> HostingService<A> {
             wp_version,
             updates_pending,
             bulk_auto_update,
-            error: None,
+            boot_failed: boot_error.is_some(),
+            error: boot_error,
         })
     }
 

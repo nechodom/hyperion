@@ -1823,11 +1823,18 @@
     </div>
   </div>
 
-  {% if let Some(err) = wp_plugins.error %}
+  {% if wp_plugins.boot_failed %}
+  <div class="item">
+    <p style="color:var(--danger);font-weight:600;margin:0 0 .35rem">WordPress can't start — visitors get the “critical error” page</p>
+    <pre class="chk-excerpt">{% if let Some(err) = wp_plugins.error %}{{ err }}{% endif %}</pre>
+    <p class="text-soft small" style="margin:0.5rem 0 0">The list below was read with every plugin and theme switched off, so it still shows what is installed; update columns are what WordPress last checked. <strong>Site health</strong> in Checks can switch the named plugin off; reinstalling it puts missing or damaged files back.</p>
+  </div>
+  {% endif %}
+  {% if wp_plugins.error.is_some() && !wp_plugins.boot_failed %}
   <div class="item">
     <p style="color:var(--danger);font-weight:600;margin:0 0 .35rem">Couldn't list plugins</p>
     <p class="text-soft small" style="margin:0 0 .5rem">WordPress core is present on disk, but <code>wp plugin list</code> failed when it tried to start WordPress — usually a database-connection problem or a PHP error during bootstrap, not a missing plugin.</p>
-    <pre class="chk-excerpt">{{ err }}</pre>
+    <pre class="chk-excerpt">{% if let Some(err) = wp_plugins.error %}{{ err }}{% endif %}</pre>
     <p class="text-soft small" style="margin:0.5rem 0 0">Run this on the node to see the underlying cause:<br><code>sudo -u {{ detail.system_user }} /usr/local/bin/wp --path={{ detail.root_dir }} plugin list</code></p>
   </div>
   {% else if wp_plugins.plugins.is_empty() %}

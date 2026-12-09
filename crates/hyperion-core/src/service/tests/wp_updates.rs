@@ -330,3 +330,54 @@ async fn a_core_update_on_an_up_to_date_site_says_so() {
         .expect_err("nothing offered");
     assert!(err.to_string().contains("already up to date"), "{err}");
 }
+
+/// A plugin that fatals while WordPress loads kills `wp plugin list` too, so
+/// the plugins tab had nothing but a stack trace for the one site that needed
+/// a list. The list comes back read with plugins switched off, saying which
+/// plugin stops WordPress.
+#[tokio::test]
+async fn a_plugin_that_stops_wordpress_loading_still_lets_the_plugins_be_listed() {
+    let pool = open_memory().await.expect("open");
+    let mut a = package_mocks();
+    let fatal = "PHP Fatal error:  Uncaught Error: Class \"MetForm\\Core\\Forms\\Duplicator\" not found in /home/tsc/tsc.cz/htdocs/wp-content/plugins/metform/core/forms/base.php:27\nStack trace:\n#0 ...";
+    a.expect_wp_plugin_list()
+        .returning(move |_, _| Err(AdapterError::Other(fatal.into())));
+    a.expect_wp_plugin_list_skipping_plugins()
+        .times(1)
+        .returning(|_, _| Ok((vec![wp_plugin("metform", "4.0.1", "4.0.1")], "6.8.3".into())));
+    let s = svc(pool.clone(), a);
+    let site = hosting_for_packages(&s, "kos.cz").await;
+
+    let list = s
+        .wp_plugin_list(HostingSelector::Id(site.id.clone()))
+        .await
+        .expect("a list, not an error");
+    assert!(list.boot_failed);
+    assert_eq!(list.plugins.len(), 1);
+    assert_eq!(list.wp_version, "6.8.3");
+    let err = list.error.expect("says what stopped WordPress");
+    assert!(err.contains("plugin metform"), "{err}");
+    assert!(!err.contains("Stack trace"), "{err}");
+}
+
+/// Any other wp-cli failure (no database, say) is still an error: listing
+/// with plugins off would not get past it and would hide the real cause.
+#[tokio::test]
+async fn a_plugin_list_failure_that_is_not_a_boot_fatal_stays_an_error() {
+    let pool = open_memory().await.expect("open");
+    let mut a = package_mocks();
+    a.expect_wp_plugin_list().returning(|_, _| {
+        Err(AdapterError::Other(
+            "Error establishing a database connection".into(),
+        ))
+    });
+    a.expect_wp_plugin_list_skipping_plugins().never();
+    let s = svc(pool.clone(), a);
+    let site = hosting_for_packages(&s, "kos.cz").await;
+
+    let e = s
+        .wp_plugin_list(HostingSelector::Id(site.id.clone()))
+        .await
+        .expect_err("still an error");
+    assert!(e.to_string().contains("database connection"), "{e}");
+}
