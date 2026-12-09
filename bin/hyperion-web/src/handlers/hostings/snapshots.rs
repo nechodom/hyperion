@@ -155,7 +155,7 @@ pub(super) async fn render_snapshots(
             Vec::new(),
             detail.domain.clone(),
             None,
-            Some("You do not have access to this hosting.".into()),
+            Some("You do not have access to this website.".into()),
         ));
     }
     let overview = match crate::dispatcher::dispatch_to_node(
@@ -179,7 +179,7 @@ pub(super) async fn render_snapshots(
                 Vec::new(),
                 detail.domain.clone(),
                 None,
-                Some("unexpected response from the node".into()),
+                Some("unexpected response from the server".into()),
             ))
         }
         Err(e) => {
@@ -188,9 +188,9 @@ pub(super) async fn render_snapshots(
                 detail.domain.clone(),
                 None,
                 Some(format!(
-                    "Could not ask the node that owns this site about its snapshots ({e}). A node \
+                "Could not ask the server that owns this site about its snapshots ({e}). A server \
                      running an older Hyperion cannot answer this yet."
-                )),
+            )),
             ))
         }
     };
@@ -280,9 +280,9 @@ pub async fn post_snapshot_now(
                             false,
                             Some(
                                 "No snapshot was taken. Either restic is not installed on the \
-                                 node that owns this site, snapshots are switched off there \
+                                 server that owns this site, snapshots are switched off there \
                                  (Settings → Backups → What is kept), or the \
-                                 site has no document tree. The agent log on that node says \
+                                 site has no document tree. The agent log on that server says \
                                  which."
                                     .into(),
                             ),
@@ -561,7 +561,7 @@ restoring: {}
             }
             if !out.previous_site_kept_at.is_empty() {
                 log.push_str(&format!(
-                    "· the previous files are still on the node at {}
+                    "· the previous files are still on the server at {}
   (delete them once the \
                      site is confirmed working — nothing cleans them up)
 ",
@@ -620,7 +620,7 @@ pub async fn post_snapshot_diff(
             form.selector,
             None,
             String::new(),
-            Some("You do not have access to this hosting.".into()),
+            Some("You do not have access to this website.".into()),
         )
         .await;
     }
@@ -638,7 +638,7 @@ pub async fn post_snapshot_diff(
     {
         Ok(RpcResponse::SnapshotDiff(d)) => (Some(d), None),
         Ok(RpcResponse::Error(e)) => (None, Some(e.to_string())),
-        Ok(_) => (None, Some("unexpected response from the node".into())),
+        Ok(_) => (None, Some("unexpected response from the server".into())),
         Err(e) => (None, Some(e.to_string())),
     };
     render_snapshots(&state, &ctx, form.selector, diff, label, error).await

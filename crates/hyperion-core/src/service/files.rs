@@ -249,6 +249,125 @@ impl<A: AdapterPort + 'static> HostingService<A> {
         Ok(())
     }
 
+    /// Copy a file, folder or link. Returns (copied, skipped).
+    pub async fn hosting_file_copy(
+        &self,
+        sel: HostingSelector,
+        from: String,
+        to: String,
+    ) -> Result<(u64, u64), RpcError> {
+        let detail = self.get(sel).await?;
+        let jail = std::path::PathBuf::from(&detail.root_dir);
+        let out = hyperion_adapters::file_ops::copy_in_jail(&jail, &from, &to)
+            .await
+            .map_err(|e| RpcError::Validation {
+                message: e.to_string(),
+            })?;
+        self.append_audit(
+            "hosting.file.copy",
+            Some(detail.id.as_str()),
+            &serde_json::json!({
+                "domain": detail.domain,
+                "from": from,
+                "to": to,
+                "copied": out.copied,
+                "skipped": out.skipped,
+            })
+            .to_string(),
+            "ok",
+        )
+        .await;
+        Ok((out.copied, out.skipped))
+    }
+
+    /// Pack files and folders into one .zip, base64-encoded. A read: not
+    /// audited, like a single download.
+    pub async fn hosting_file_zip(
+        &self,
+        sel: HostingSelector,
+        paths: Vec<String>,
+    ) -> Result<String, RpcError> {
+        use base64::Engine;
+        let detail = self.get(sel).await?;
+        let jail = std::path::PathBuf::from(&detail.root_dir);
+        let bytes = hyperion_adapters::file_ops::zip_in_jail(&jail, &paths)
+            .await
+            .map_err(|e| RpcError::Validation {
+                message: e.to_string(),
+            })?;
+        Ok(base64::engine::general_purpose::STANDARD.encode(&bytes))
+    }
+
+    /// Unpack an archive into the folder it sits in. Returns
+    /// (files, dirs, skipped).
+    pub async fn hosting_file_unpack(
+        &self,
+        sel: HostingSelector,
+        rel_path: String,
+        overwrite: bool,
+    ) -> Result<(u64, u64, u64), RpcError> {
+        let detail = self.get(sel).await?;
+        let jail = std::path::PathBuf::from(&detail.root_dir);
+        let res = hyperion_adapters::file_ops::unpack_in_jail(&jail, &rel_path, overwrite).await;
+        // Audited either way: a refused archive may have been an attempt,
+        // and one that failed half-way did write files.
+        self.append_audit(
+            "hosting.file.unpack",
+            Some(detail.id.as_str()),
+            &serde_json::json!({
+                "domain": detail.domain,
+                "rel_path": rel_path,
+                "overwrite": overwrite,
+                "files": res.as_ref().map(|o| o.files).unwrap_or(0),
+                "error": res.as_ref().err().map(|e| e.to_string()),
+            })
+            .to_string(),
+            if res.is_ok() { "ok" } else { "error" },
+        )
+        .await;
+        let out = res.map_err(|e| RpcError::Validation {
+            message: e.to_string(),
+        })?;
+        Ok((out.files, out.dirs, out.skipped))
+    }
+
+    /// Set permissions on a file or folder. Returns (changed, skipped).
+    pub async fn hosting_file_chmod(
+        &self,
+        sel: HostingSelector,
+        rel_path: String,
+        mode: u32,
+        dir_mode: Option<u32>,
+        recursive: bool,
+    ) -> Result<(u64, u64), RpcError> {
+        let detail = self.get(sel).await?;
+        let jail = std::path::PathBuf::from(&detail.root_dir);
+        let dir_mode = dir_mode.unwrap_or(mode);
+        let out =
+            hyperion_adapters::file_ops::chmod_in_jail(&jail, &rel_path, mode, dir_mode, recursive)
+                .await
+                .map_err(|e| RpcError::Validation {
+                    message: e.to_string(),
+                })?;
+        self.append_audit(
+            "hosting.file.chmod",
+            Some(detail.id.as_str()),
+            &serde_json::json!({
+                "domain": detail.domain,
+                "rel_path": rel_path,
+                "mode": format!("{mode:o}"),
+                "dir_mode": format!("{dir_mode:o}"),
+                "recursive": recursive,
+                "changed": out.changed,
+                "skipped": out.skipped,
+            })
+            .to_string(),
+            "ok",
+        )
+        .await;
+        Ok((out.changed, out.skipped))
+    }
+
     pub async fn hosting_file_read(
         &self,
         sel: HostingSelector,

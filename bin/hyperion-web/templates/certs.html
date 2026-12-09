@@ -5,8 +5,8 @@
   <div>
     <h1>Certificates</h1>
     <div class="subtitle">
-      Cluster-wide TLS certificate inventory, expiring soonest first. Click a domain to jump to its hosting.
-      Preview wildcard certificates are issued in <a href="/settings/https#preview-wildcard">Settings → HTTPS &amp; previews</a>.
+      A certificate gives a website the padlock and the https:// address. Hyperion gets them for free and renews them 30 days before they run out. You only need this page when a renewal fails; the ones running out soonest are first.
+      <span data-require-caps="settings_manage">The certificate for test websites is under <a href="/settings/https#preview-wildcard">Settings → HTTPS &amp; previews</a>.</span>
     </div>
   </div>
   <span class="grow"></span>
@@ -25,7 +25,7 @@
       <button class="btn primary" type="submit"
               {% if rows.is_empty() %}disabled title="No certificates to renew"{% endif %}>
         <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
-        Renew all eligible
+        Renew everything that is due
       </button>
     </form>
     {# Bulk-issue real Let's Encrypt certs over HTTP-01 for every master-hosted
@@ -41,7 +41,7 @@
       <button class="btn" type="submit"
               title="Issue real Let's Encrypt certificates for {{ self_signed }} self-signed site(s)">
         <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>
-        Issue {{ self_signed }} certificate(s)
+        Get {{ self_signed }} missing certificate{% if self_signed != 1 %}s{% endif %}
       </button>
     </form>
     {% endif %}
@@ -64,28 +64,21 @@
 
 {# Top-line summary cards. Quickly answer "do I have anything
    on fire" without scanning the full table. #}
-<div class="kpi-grid" style="margin-bottom:1.2rem">
-  <div class="kpi-card" style="{% if expired > 0 %}border-color:var(--danger){% endif %}">
-    <div class="kpi-label">Expired</div>
-    <div class="kpi-value">{{ expired }}</div>
-    <div class="kpi-meta">past expiry date</div>
-  </div>
-  <div class="kpi-card" style="{% if critical > 0 %}border-color:var(--danger){% endif %}">
-    <div class="kpi-label">Critical &lt; 7 d</div>
-    <div class="kpi-value">{{ critical }}</div>
-    <div class="kpi-meta">renew now</div>
-  </div>
-  <div class="kpi-card" style="{% if warning > 0 %}border-color:var(--warn){% endif %}">
-    <div class="kpi-label">Warning &lt; 30 d</div>
-    <div class="kpi-value">{{ warning }}</div>
-    <div class="kpi-meta">in the renewal window</div>
-  </div>
-  <div class="kpi-card">
-    <div class="kpi-label">Healthy</div>
-    <div class="kpi-value">{{ ok }}</div>
-    <div class="kpi-meta">30+ days left</div>
-  </div>
+{% if !rows.is_empty() %}
+<div class="svc-verdict {% if expired > 0 %}err{% else if critical > 0 || untrusted > 0 %}warn{% else %}ok{% endif %}">
+  <span class="dot"></span>
+  <span>
+    {% if expired == 1 %}1 certificate has run out. Browsers warn its visitors.
+    {% else if expired > 0 %}{{ expired }} certificates have run out. Browsers warn their visitors.
+    {% else if critical == 1 %}1 certificate runs out within 7 days and has not renewed.
+    {% else if critical > 0 %}{{ critical }} certificates run out within 7 days and have not renewed.
+    {% else if untrusted == 1 %}1 website has no trusted certificate yet.
+    {% else if untrusted > 0 %}{{ untrusted }} websites have no trusted certificate yet.
+    {% else %}Every certificate is valid.{% endif %}
+  </span>
+  <span class="svc-counts small">{{ ok }} with 30 days or more left{% if warning > 0 %} · {{ warning }} due to renew by {% if warning == 1 %}itself{% else %}themselves{% endif %} this month{% endif %}{% if critical > 0 && expired > 0 %} · {{ critical }} more within 7 days{% endif %}</span>
 </div>
+{% endif %}
 
 {% if rows.is_empty() %}
   <div class="card empty">
@@ -94,9 +87,8 @@
     </div>
     <h3>No certificates yet</h3>
     <p class="text-soft">
-      Once hostings have TLS certificates issued (Let's Encrypt or a
-      self-signed bootstrap), they appear here with their expiry, issuer,
-      and node.
+      Once a website has a certificate, it is listed here with the day it runs
+      out, who issued it and the server it is on.
     </p>
     {% include "_node_auth_empty_note.html" %}
     <div style="margin-top:0.9rem;display:flex;gap:0.5rem;justify-content:center;flex-wrap:wrap">
@@ -110,52 +102,42 @@
 <table class="data-table data-table--cards">
       <thead>
         <tr>
-          <th>Domain</th>
-          <th>Issuer</th>
-          <th data-cluster-only>Node</th>
-          <th class="right">Expires</th>
-          <th class="right">Days left</th>
-          <th class="right">State</th>
+          <th>Address</th>
+          <th>Runs out</th>
+          <th>Renewal</th>
+          <th>Issued by</th>
+          <th data-cluster-only>Server</th>
         </tr>
       </thead>
       <tbody>
         {% for r in rows %}
-          <tr {% if r.band == "expired" || r.band == "critical" %}style="background:color-mix(in oklab, var(--danger) 6%, transparent)"{% else if r.band == "warning" %}style="background:color-mix(in oklab, var(--warn) 6%, transparent)"{% endif %}>
+          <tr>
             <td><a href="/hostings/{{ r.domain }}#ssl"><strong>{{ r.domain }}</strong></a></td>
+            <td class="nowrap {% if r.band == "expired" || r.band == "critical" %}tone-err{% endif %}" title="unix {{ r.not_after }}">
+              {{ r.not_after|date }},
+              {% if r.days_left < 0 %}{{ r.days_left.abs() }} days ago{% else if r.days_left == 1 %}in 1 day{% else %}in {{ r.days_left }} days{% endif %}
+            </td>
             <td>
-              <code>{{ r.issuer }}</code>
-              {% if r.issuer == "self-signed" %}
-                <span class="text-soft small" title="Bootstrap certificate — open the hosting and issue a certificate once DNS resolves">bootstrap</span>
-              {% endif %}
-            </td>
-            <td data-cluster-only>
-              {% if r.node_id.is_empty() %}
-                <span class="text-soft small">master</span>
-              {% else %}
-                <code>{{ r.node_id }}</code>
-              {% endif %}
-            </td>
-            <td class="right" title="unix {{ r.not_after }}">{{ r.not_after|date }}
-              {% if r.wildcard %}<span class="cell-sub" title="Renewed by itself over the delegated acme zone">auto-renew {% if r.delegated %}on{% else %}off{% endif %}</span>{% endif %}
-            </td>
-            <td class="right">
-              {% if r.days_left < 0 %}
-                <strong>{{ r.days_left.abs() }} days ago</strong>
-              {% else %}
-                {{ r.days_left }}
-              {% endif %}
-            </td>
-            <td class="right">
               {% if r.band == "expired" %}
-                <span class="pill err">expired</span>
+                <span class="pill err">Run out, not renewed</span>
               {% else if r.band == "critical" %}
-                <span class="pill err">critical</span>
+                <span class="pill err">Has not renewed</span>
+              {% else if r.issuer == "self-signed" %}
+                <span class="pill warn" title="A placeholder until a trusted one is issued. Open the website and issue a certificate once its domain points here.">Not trusted yet</span>
               {% else if r.band == "warning" %}
-                <span class="pill warn">warning</span>
+                <span title="Inside the 30 days in which Hyperion renews it by itself">Automatic, due this month</span>
+              {% else if r.wildcard && !r.delegated %}
+                By hand, covers every subdomain
               {% else %}
-                <span class="pill ok">ok</span>
+                Automatic{% if r.wildcard %}, covers every subdomain{% endif %}
               {% endif %}
             </td>
+            <td>
+              {% if r.issuer == "self-signed" %}This server itself
+              {% else if r.issuer == "letsencrypt" %}Let's Encrypt
+              {% else %}{{ r.issuer }}{% endif %}
+            </td>
+            <td data-cluster-only class="server-cell">{% if r.node_id.is_empty() %}main server{% else %}{{ r.node_id }}{% endif %}</td>
           </tr>
         {% endfor %}
       </tbody>

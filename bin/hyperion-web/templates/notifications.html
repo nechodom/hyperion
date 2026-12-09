@@ -1,33 +1,24 @@
 {% extends "base.html" %}
 {% block title %}Notifications · Hyperion{% endblock %}
 {% macro notif_row(r) %}
-<div class="notif-row{% if r.unread %} unread{% endif %}" id="n-{{ r.id }}">
-  <span class="notif-sev {{ r.tone }}" title="{{ r.severity_label }}">
-    <span class="seg-dot {{ r.tone }}"></span><span class="notif-sev-label">{{ r.severity_label }}</span>
+<div class="notif-row item list-row{% if r.unread %} unread{% endif %}" id="n-{{ r.id }}">
+  <span class="list-row-main">
+    <strong>{% if let Some(h) = r.open_href %}<a href="{{ h }}">{{ r.title }}</a>{% else %}{{ r.title }}{% endif %}</strong>
+    <span class="list-row-sub"><span title="{{ r.abs }}">{{ r.ago }}</span> · {{ r.topic_label }}{% if let Some(n) = r.node %} · on {{ n }}{% endif %}</span>
+    {% if !r.body.is_empty() %}<span class="list-row-sub notif-body">{{ r.body }}</span>{% endif %}
   </span>
-  <span class="notif-main">
-    <span class="notif-title">
-      {% if let Some(h) = r.open_href %}
-        <a href="{{ h }}"><strong>{{ r.title }}</strong></a>
-      {% else %}
-        <strong>{{ r.title }}</strong>
-      {% endif %}
-      <span class="tag">{{ r.topic_label }}</span>
-      {% if let Some(n) = r.node %}<span class="tag muted" title="Raised on this node">{{ n }}</span>{% endif %}
-    </span>
-    {% if !r.body.is_empty() %}<span class="notif-body">{{ r.body }}</span>{% endif %}
+  <span class="list-row-mid">
+    <span class="svc-cell {% if r.tone == "info" %}muted{% else %}{{ r.tone }}{% endif %}" title="{{ r.severity_label }}"><span class="dot"></span>{% if r.tone == "err" %}Broken now{% else if r.tone == "warn" %}Will break or needs a look{% else %}For your information{% endif %}</span>
   </span>
-  <span class="notif-meta">
-    <span title="{{ r.abs }}">{{ r.ago }}</span>
+  <span class="list-row-end">
     {% if r.unread %}
-      <form method="post" action="/notifications/{{ r.id }}/read">
+      <form method="post" action="/notifications/{{ r.id }}/read" class="inline-form">
         <input type="hidden" name="_csrf" value="{{ csrf_token }}">
         <input type="hidden" name="back" value="{{ here }}">
-        <button type="submit" class="linklike" title="Mark this notification read">Mark read</button>
+        <button type="submit" class="row-link">Mark as read</button>
       </form>
-    {% else %}
-      <span class="text-soft">Read</span>
     {% endif %}
+    {% if let Some(h) = r.open_href %}<a class="btn" href="{{ h }}">Open</a>{% endif %}
   </span>
 </div>
 {% endmacro %}
@@ -36,8 +27,7 @@
   <div>
     <h1>Notifications</h1>
     <div class="subtitle">
-      What Hyperion flagged for you, from every node — what is broken now,
-      what will break, and what changed. Kept for 90 days.
+      What Hyperion wanted you to know: what is broken now, what will break, and what changed. The bell at the top shows the unread ones; this page keeps them all for 90 days.
     </div>
   </div>
   <span class="grow"></span>
@@ -48,10 +38,10 @@
       {% if !show.is_empty() %}<input type="hidden" name="show" value="{{ show }}">{% endif %}
       {% if !topic.is_empty() %}<input type="hidden" name="topic" value="{{ topic }}">{% endif %}
       {% if !q.is_empty() %}<input type="hidden" name="q" value="{{ q }}">{% endif %}
-      <button class="btn" type="submit">{% if filtered %}Mark these read{% else %}Mark all read{% endif %}</button>
+      <button class="btn" type="submit">{% if filtered %}Mark these as read{% else %}Mark all as read{% endif %}</button>
     </form>
     {% endif %}
-    <a href="/settings/alerts" class="btn ghost" title="Slack, who else receives alerts, and how they are worded">Alert channels</a>
+    <a href="/settings/alerts" class="btn" title="Slack, who else gets alerts, and how they are worded">Who is told about what</a>
   </div>
 </div>
 
@@ -147,7 +137,7 @@
 {% if older_href.is_some() || paged %}
 <nav class="notif-pager" aria-label="Pages">
   {% if paged %}<a href="{{ first_href }}">← Newest</a>{% endif %}
-  {% if let Some(h) = older_href %}<a href="{{ h }}" class="notif-older">Older notifications →</a>{% endif %}
+  {% if let Some(h) = older_href %}<a href="{{ h }}" class="notif-older btn">Older</a>{% endif %}
 </nav>
 {% endif %}
 

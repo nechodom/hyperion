@@ -8,10 +8,10 @@
     <svg class="h-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
     <h2>FTP self-check</h2>
     <span class="acc-meta">
-    {% if error.is_some() %}<span class="pill err">could not check</span>
-    {% else if report.worst() == "error" %}<span class="pill err">needs attention</span>
-    {% else if report.worst() == "warn" %}<span class="pill warn">warnings</span>
-    {% else %}<span class="pill ok">all good</span>{% endif %}
+    {% if error.is_some() %}<span class="pill err">Could not check</span>
+    {% else if report.worst() == "error" %}<span class="pill err">Needs attention</span>
+    {% else if report.worst() == "warn" %}<span class="pill warn">Warnings</span>
+    {% else %}<span class="pill ok">All good</span>{% endif %}
     <svg class="acc-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></span>
   </summary>
   {# Re-check lives in the body, not the summary: a <button> inside <summary>
@@ -95,7 +95,7 @@
           data-confirm-confirm-label="Repair and restart">
       <input type="hidden" name="_csrf" value="{{ csrf_repair_node }}">
       <input type="hidden" name="selector" value="{{ selector }}">
-      <button class="btn small" type="submit">Fix this node's vsftpd</button>
+      <button class="btn small" type="submit">Fix this server's vsftpd</button>
     </form>
     {% endif %}
   </div>

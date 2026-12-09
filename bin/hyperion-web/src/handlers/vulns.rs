@@ -288,7 +288,7 @@ fn what_for(state: CompState, f: Option<&WpVulnFinding>) -> String {
             )
         }
         CompState::Unknown => {
-            "this node's agent is too old to say whether it applies itself".into()
+            "this server's agent is too old to say whether it applies itself".into()
         }
         CompState::Retrying => {
             let n = f.map_or(0, |f| f.auto_update_failures);

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Hostings · Hyperion{% endblock %}
+{% block title %}Websites · Hyperion{% endblock %}
 {# Sortable column header. Re-clicking the active column flips the
    direction; `first` is the direction a fresh click starts with (asc for
    text, desc for "biggest / newest first"). Search + state filter ride
@@ -15,20 +15,14 @@
 {% block main %}
 <div class="page-header">
   <div>
-    <h1>Hostings</h1>
-    <div class="subtitle">
-      {% if rows.len() == total_count %}
-        {{ total_count }} website{% if total_count != 1 %}s{% endif %}.
-      {% else %}
-        Showing <strong>{{ rows.len() }}</strong> of {{ total_count }} website{% if total_count != 1 %}s{% endif %}.
-      {% endif %}
-    </div>
+    <h1>Websites</h1>
+    <div class="subtitle">{{ total_count }} website{% if total_count != 1 %}s{% endif %}{% if server_count > 1 %} on {{ server_count }} servers{% endif %}</div>
   </div>
   <span class="grow"></span>
   <div class="actions">
     <a href="/import" class="btn">
       <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><polyline points="21 8 21 21 3 21 3 8"/><rect x="1" y="3" width="22" height="5"/><line x1="10" y1="12" x2="14" y2="12"/></svg>
-      Import hosting
+      Import from another server
     </a>
     {% if test_available %}
     <a href="/hostings/new?test=1" class="btn" data-require-caps="hosting_create"
@@ -52,7 +46,7 @@
     <div class="search-input">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
       <input type="search" name="q" value="{{ q|e }}"
-             placeholder="Search by domain…"
+             placeholder="Search by domain" aria-label="Search by domain"
              autocomplete="off" spellcheck="false">
       {% if !q.is_empty() %}
         <a href="/hostings{% if !state_filter.is_empty() %}?state={{ state_filter }}{% endif %}"
@@ -71,25 +65,17 @@
        href="/hostings{% if !q.is_empty() %}?q={{ q|e }}{% endif %}">
       All <span class="seg-count">{{ counts.all }}</span>
     </a>
-    <a class="seg {% if state_filter == "active" %}active{% endif %}"
-       href="/hostings?state=active{% if !q.is_empty() %}&q={{ q|e }}{% endif %}">
-      <span class="seg-dot ok"></span>Active <span class="seg-count">{{ counts.active }}</span>
-    </a>
-    <a class="seg {% if state_filter == "suspended" %}active{% endif %}"
-       href="/hostings?state=suspended{% if !q.is_empty() %}&q={{ q|e }}{% endif %}">
-      <span class="seg-dot warn"></span>Suspended <span class="seg-count">{{ counts.suspended }}</span>
-    </a>
-    <a class="seg {% if state_filter == "failed" %}active{% endif %}"
-       href="/hostings?state=failed{% if !q.is_empty() %}&q={{ q|e }}{% endif %}">
-      <span class="seg-dot err"></span>Failed <span class="seg-count">{{ counts.failed }}</span>
-    </a>
     {% if counts.attention > 0 || state_filter == "attention" %}
     <a class="seg {% if state_filter == "attention" %}active{% endif %}"
        href="/hostings?state=attention{% if !q.is_empty() %}&q={{ q|e }}{% endif %}"
        title="Failed sites, sites on an offline node, certificates expired or expiring within 14 days, and sites whose last backup failed">
-      <span class="seg-dot err"></span>Needs attention <span class="seg-count">{{ counts.attention }}</span>
+      Needs attention <span class="seg-count">{{ counts.attention }}</span>
     </a>
     {% endif %}
+    <a class="seg {% if state_filter == "suspended" %}active{% endif %}"
+       href="/hostings?state=suspended{% if !q.is_empty() %}&q={{ q|e }}{% endif %}">
+      Suspended <span class="seg-count">{{ counts.suspended }}</span>
+    </a>
   </nav>
 </div>
 
@@ -150,12 +136,12 @@
   <input type="hidden" name="activate" id="bulk-activate" value="">
 </form>
 
-<div class="card no-pad-table">
+<div class="list-box">
   {# Bulk bar keeps its height either way: with nothing ticked it says what
      ticking does; with a selection the actions replace the hint. #}
   <div class="bulk-bar">
     <span id="bulk-count" class="bulk-count">0 selected</span>
-    <span id="bulk-hint" class="bulk-hint">Tick websites to suspend, resume, back up or delete several at once.</span>
+    <span id="bulk-hint" class="bulk-hint" hidden></span>
     <span class="grow"></span>
     <div class="bulk-actions" id="bulk-actions" hidden>
     {% if !wp_assets.is_empty() %}
@@ -188,8 +174,8 @@
                   data-bulk="install_asset" disabled>Install on selected</button>
         </div>
         <p class="bulk-popover-note">
-          Runs <code>wp install --force</code> on every selected hosting, in parallel per node.
-          Hostings without WordPress are skipped and reported in the result message.
+          Runs <code>wp install --force</code> on every selected website, in parallel per server.
+          Websites without WordPress are skipped and reported in the result message.
         </p>
       </div>
     </details>
@@ -206,105 +192,60 @@
         <tr>
           <th class="col-check"><input type="checkbox" id="bulk-all" aria-label="Select all"></th>
           {% call sort_th("domain", "Website", "asc", "desc", "") %}
-          {% call sort_th("state", "State", "asc", "desc", "") %}
+          {% call sort_th("state", "Status", "asc", "desc", "") %}
           {% call sort_th("cert", "Certificate", "asc", "desc", "hide-on-phone") %}
-          {% call sort_th("disk", "Disk", "desc", "asc", "hide-on-phone right") %}
           {% call sort_th("backup", "Last backup", "desc", "asc", "hide-on-phone") %}
-          {% call sort_th("node", "Node", "asc", "desc", "hide-on-phone") %}
-          {% call sort_th("created", "Created", "desc", "asc", "hide-on-phone hide-below-wide") %}
-          <th class="right">Actions</th>
+          {% call sort_th("node", "Server", "asc", "desc", "hide-on-phone") %}
+          <th class="col-open"><span class="sr-only">Open</span></th>
         </tr>
       </thead>
       <tbody>
       {% for r in rows %}
-        <tr{% if r.needs_attention() %} class="row-attention"{% endif %}>
+        <tr>
           {# Links + checkboxes use the hosting's ULID (`r.s.id`), never
              the domain: after a cross-node move the suspended source and
              the active target share a domain, and a domain link would
-             resolve to whichever copy the master saw first. #}
+             resolve to whichever copy the master saw first. The checkbox
+             is UI-only: the script below joins the ticked ids into the
+             bulk form's one hidden `selected` field. #}
           <td class="col-check">
-            {# UI-only checkbox — no name/form= association. The bottom
-               script collects every ticked `value` (a hosting id) into the
-               bulk form's single hidden `selected` field on submit. Native
-               form submission of repeated `selected` keys would 422 in
-               axum's urlencoded Form ("expected a sequence"). #}
             <input type="checkbox" class="bulk-row" value="{{ r.s.id.as_str() }}" aria-label="Select {{ r.s.domain }}">
           </td>
           <td class="site-cell">
             <a href="/hostings/{{ r.s.id.as_str() }}" class="site-name">{{ r.s.domain }}</a>
             <div class="site-meta">
               {% if !r.type_label.is_empty() %}<span>{{ r.type_label }}</span>{% endif %}
-              {% if r.is_test %}
-              <span class="flag warn" title="Provisioned on a test node — staging only, not a production site">Test</span>
-              {% endif %}
-              {% if r.is_unreachable %}
-              {# Node heartbeat is stale (> 5 min). The site may still be
-                 serving traffic; the master just can't manage it until
-                 the agent comes back. #}
-              <span class="flag err" title="This node's hyperion-agent hasn't checked in for over 5 min. The site may still be serving traffic, but backups, certificate renewal and monitor probes are paused until the agent reconnects.">Node offline</span>
-              {% endif %}
-              {% if r.s.maintenance_mode %}
-              <span class="flag info" title="Maintenance mode is on — visitors get HTTP 503; ACME challenges, PHP-FPM and the database keep running. Turn it off on the website's page.">Maintenance</span>
-              {% endif %}
+              {% if r.is_test %}<span title="On a test server: for trying things, not a live website">Test website</span>{% endif %}
+              {% if r.s.maintenance_mode %}<span title="Visitors get a maintenance page. Turn it off on the website's page.">In maintenance</span>{% endif %}
             </div>
-            {% if r.needs_attention() %}
-            <div class="site-attention">{{ r.attention_text() }}</div>
-            {% endif %}
           </td>
-          <td>
-            <span class="pill
-              {% if r.s.state.as_str() == "active" %}ok
-              {% else if r.s.state.as_str() == "suspended" %}warn
-              {% else if r.s.state.as_str() == "failed" %}err
-              {% else %}warn pulse{% endif %}">{{ r.s.state.as_str() }}</span>
+          <td class="status-cell">
+            <span class="site-status {{ r.status_class() }}"><span class="dot" aria-hidden="true"></span>{{ r.status_label() }}</span>
           </td>
-          <td class="hide-on-phone">
+          <td class="hide-on-phone nowrap">
             {% if !r.cert_label.is_empty() %}
               <span class="cert-cell {{ r.cert_class }}"
-                    title="{% if let Some(i) = r.s.cert_issuer %}{{ i }} · {% endif %}{% if let Some(t) = r.s.cert_not_after %}expires {{ t|date }}{% endif %}">
-                {{ r.cert_label }}
-              </span>
+                    title="{% if let Some(i) = r.s.cert_issuer %}{{ i }} · {% endif %}{% if let Some(t) = r.s.cert_not_after %}expires {{ t|date }}{% endif %}">{{ r.cert_label }}</span>
             {% else %}
-              <span class="text-soft">—</span>
+              <span class="text-soft">None</span>
             {% endif %}
-          </td>
-          <td class="hide-on-phone nowrap right numeric">
-            {% if let Some(b) = r.s.disk_bytes %}{{ crate::handlers::stats::fmt_bytes(b) }}{% else %}<span class="text-soft">—</span>{% endif %}
           </td>
           <td class="hide-on-phone nowrap">
             {% if let Some(t) = r.s.last_backup_at %}
-              <span class="{% if r.s.last_backup_ok == Some(false) %}text-danger{% else %}muted{% endif %}" title="{{ t|datetime }}">
-                {% if r.s.last_backup_ok == Some(false) %}failed {% endif %}{{ crate::handlers::stats::fmt_ago(t) }}
+              <span class="{% if r.s.last_backup_ok == Some(false) %}text-danger{% endif %}" title="{{ t|datetime }}">
+                {% if r.s.last_backup_ok == Some(false) %}Failed {% endif %}{{ crate::handlers::stats::fmt_ago(t) }}
               </span>
             {% else %}
-              <span class="text-soft">never</span>
+              <span class="text-soft">Never</span>
             {% endif %}
           </td>
-          <td class="hide-on-phone">
-            {% if let Some(n) = r.s.node_id %}<span class="node-name">{{ n }}</span>{% else %}<span class="text-soft">—</span>{% endif %}
+          <td class="hide-on-phone nowrap server-cell">
+            {% if let Some(n) = r.s.node_id %}{{ n }}{% else %}<span class="text-soft">—</span>{% endif %}
           </td>
-          <td class="hide-on-phone hide-below-wide nowrap muted numeric" title="{{ r.s.created_at|datetime }}">{{ crate::handlers::stats::fmt_ago(r.s.created_at) }}</td>
-          <td class="right">
-            <div class="row-actions">
-              <a class="btn small" href="/hostings/{{ r.s.id.as_str() }}">Open</a>
-              <form method="post" action="/hostings/delete" class="inline-form"
-                    data-confirm-title="Delete {{ r.s.domain }}"
-                    data-confirm-body="Files, database, system user, snapshots and nginx vhost will be removed. This is permanent — type the domain to confirm. External DNS records are not touched."
-                    data-confirm-confirm-label="Delete permanently"
-                    data-confirm-variant="danger"
-                    data-confirm-require="{{ r.s.domain }}">
-                <input type="hidden" name="_csrf" value="{{ csrf_token }}">
-                {# selector is the ULID id (not domain) — see the note
-                   above the checkbox. data-confirm-require still uses the
-                   domain because the operator types THAT to confirm. #}
-                <input type="hidden" name="selector" value="{{ r.s.id.as_str() }}">
-                {# The node this hosting lives on, so post_delete dispatches
-                   to the right agent instead of no-oping on the master. #}
-                <input type="hidden" name="target_node"
-                       value="{% if let Some(n) = r.s.node_id.as_ref() %}{{ n }}{% endif %}">
-                <button class="btn small danger" type="submit">Delete</button>
-              </form>
-            </div>
+          <td class="col-open">
+            <a class="row-open" href="/hostings/{{ r.s.id.as_str() }}" aria-label="Open {{ r.s.domain }}">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 6 15 12 9 18"/></svg>
+            </a>
           </td>
         </tr>
       {% endfor %}
@@ -312,6 +253,10 @@
     </table>
   </div>
 </div>
+<p class="list-foot">
+  {% if rows.len() == total_count %}{{ total_count }} website{% if total_count != 1 %}s{% endif %}.{% else %}Showing {{ rows.len() }} of {{ total_count }}.{% endif %}
+  {% if sort_key.is_empty() %}Websites that need attention are listed first.{% endif %}
+</p>
 
 <script>
 (function () {
@@ -335,9 +280,12 @@
     const n = selected.length;
     count.textContent = n + ' selected';
     count.hidden = n === 0;
-    bulkHint.hidden = n !== 0;
+    bulkHint.hidden = true;
     bulkActions.hidden = n === 0;
     actionBtns.forEach(b => { b.disabled = n === 0; });
+    // With a selection the bar turns into the action bar.
+    count.closest('.bulk-bar').classList.toggle('has-selection', n !== 0);
+    count.textContent = n === 1 ? '1 website selected' : n + ' websites selected';
     // Sync header checkbox state
     if (n === 0) { all.checked = false; all.indeterminate = false; }
     else if (n === rows.length) { all.checked = true; all.indeterminate = false; }

@@ -26,7 +26,7 @@
 <div class="chk-row{% if v.postfix_tone() == "err" %} is-err{% endif %}">
   <div class="chk-head">
     <span class="chk-dot {{ v.postfix_tone() }}"></span>
-    <h3 class="chk-name">Postfix</h3>
+    <h3 class="chk-name">Postfix<small class="chk-what">The program that sends the mail</small></h3>
     <span class="chk-sum">{{ v.postfix_summary() }}</span>
   </div>
   {% if !v.installed() %}
@@ -34,7 +34,7 @@
     <p class="chk-note">
       Every site's <code>mail()</code> goes through <code>/usr/sbin/sendmail</code> into
       postfix. Install postfix from its row on this page (under “Not installed on
-      this node”); the agent configures it when it next starts.
+      this server”); the agent configures it when it next starts.
     </p>
   </div>
   {% else if !v.d.sendmail_executable || v.d.mode == "default" || !v.d.service_enabled || v.d.marker_present %}
@@ -43,7 +43,7 @@
     <p class="chk-note tone-err"><code>/usr/sbin/sendmail</code> is missing or not executable, so every site's <code>mail()</code> fails.</p>
     {% endif %}
     {% if v.d.mode == "default" %}
-    <p class="chk-note tone-warn">Hyperion has not configured postfix yet. <strong>Reconfigure postfix</strong> applies its setup: smart host when the node's relay is on, direct delivery when it is off.</p>
+    <p class="chk-note tone-warn">Hyperion has not configured postfix yet. <strong>Reconfigure postfix</strong> applies its setup: smart host when the server's relay is on, direct delivery when it is off.</p>
     {% endif %}
     {% if !v.d.service_enabled %}
     <p class="chk-note">Postfix will not start after a reboot: <code>systemctl enable postfix</code>.</p>
@@ -62,7 +62,7 @@
 <div class="chk-row">
   <div class="chk-head">
     <span class="chk-dot {{ v.helo_tone() }}"></span>
-    <h3 class="chk-name">Hostname (HELO)</h3>
+    <h3 class="chk-name">Hostname (HELO)<small class="chk-what">The name this server introduces itself with</small></h3>
     <span class="chk-sum">{{ v.helo_summary() }}</span>
   </div>
   {% if v.helo_tone() == "warn" %}
@@ -79,7 +79,7 @@
 <div class="chk-row">
   <div class="chk-head">
     <span class="chk-dot {{ v.ptr_tone() }}"></span>
-    <h3 class="chk-name">Reverse DNS (PTR)</h3>
+    <h3 class="chk-name">Reverse DNS (PTR)<small class="chk-what">Whether the address leads back to that name</small></h3>
     <span class="chk-sum">{{ v.ptr_summary() }}</span>
   </div>
   {% if v.d.ptr_status != "ok" %}
@@ -113,7 +113,7 @@
     </p>
     {% else %}
     <p class="chk-note">
-      Not the same as “no record”: the node's public address or the lookup was
+      Not the same as “no record”: the server's public address or the lookup was
       not available. Check by hand with <code>dig +short -x &lt;ip&gt;</code> before
       changing anything.
     </p>
@@ -125,7 +125,7 @@
 <div class="chk-row{% if v.sender_tone() == "err" %} is-err{% endif %}">
   <div class="chk-head">
     <span class="chk-dot {{ v.sender_tone() }}"></span>
-    <h3 class="chk-name">Sender identity</h3>
+    <h3 class="chk-name">Sender identity<small class="chk-what">SPF and DKIM records</small></h3>
     <span class="chk-sum">{{ v.sender_summary() }}</span>
   </div>
   {% if !v.d.sender_auth_detail.is_empty() || v.d.sender_auth_status == "foreign-reject" || v.d.sender_auth_status == "no-spf" %}
@@ -154,14 +154,14 @@
 <div class="chk-row{% if v.ports_tone() == "err" %} is-err{% endif %}">
   <div class="chk-head">
     <span class="chk-dot {{ v.ports_tone() }}"></span>
-    <h3 class="chk-name">Outbound ports</h3>
+    <h3 class="chk-name">Outbound ports<small class="chk-what">Whether the server may reach other mail servers</small></h3>
     <span class="chk-sum">{{ v.ports_summary() }}</span>
   </div>
   {% if !v.d.outbound_smtp_probes.is_empty() %}
   <div class="chk-body">
     {% if v.port25_blocked() && v.d.mode != "smart-host" %}
     <div class="chk-callout err">
-      <p><strong>Port 25 is blocked, so this node cannot deliver directly</strong> —
+      <p><strong>Port 25 is blocked, so this server cannot deliver directly</strong> —
         receiving servers accept mail on port 25 only.</p>
       <ul class="small" style="margin:0;padding-left:1.2rem;line-height:1.55">
         {% for port in v.open_alternatives() %}
@@ -193,7 +193,7 @@
 <div class="chk-row">
   <div class="chk-head">
     <span class="chk-dot {{ v.queue_tone() }}"></span>
-    <h3 class="chk-name">Queue</h3>
+    <h3 class="chk-name">Queue<small class="chk-what">Mail waiting to leave</small></h3>
     <span class="chk-sum">{{ v.queue_summary() }}</span>
   </div>
   {% if v.d.mailq_total > 0 %}
@@ -263,7 +263,7 @@
     <p><strong>Re-check</strong> runs every check again; a DNS change can take a few
       minutes to show.</p>
     <p><strong>Reconfigure postfix</strong> re-applies what the agent applies when it
-      starts — smart host when the node's relay is on, direct delivery when it is
+      starts — smart host when the server's relay is on, direct delivery when it is
       off — without restarting anything. Use it after editing agent.toml by hand.</p>
     <p><strong>Test via local sendmail</strong> hands one message to
       <code>/usr/sbin/sendmail</code>, exactly as a site's <code>mail()</code> does.

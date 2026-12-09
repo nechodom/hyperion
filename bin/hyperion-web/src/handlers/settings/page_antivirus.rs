@@ -152,7 +152,7 @@ mod tests {
         assert!(html.contains(r#"name="_return_tab" value="antivirus-schedule""#));
         assert!(html.contains(r#"<option value="22" selected>22:00</option>"#));
         assert!(html.contains(r#"<option value="6" selected>06:00</option>"#));
-        assert!(html.contains("All nodes"));
+        assert!(html.contains("All servers"));
         assert!(html.contains(r#"href="/antivirus""#));
     }
 
@@ -167,6 +167,6 @@ mod tests {
     #[test]
     fn the_form_locks_for_non_owners() {
         let html = page(Some(AntivirusSettings::default()), false);
-        assert!(html.contains(r#"<fieldset class="group" disabled>"#));
+        assert!(html.contains(r#"<fieldset class="group set-bare" disabled>"#));
     }
 }

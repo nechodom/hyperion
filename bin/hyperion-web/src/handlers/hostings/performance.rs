@@ -72,7 +72,7 @@ pub async fn get_performance_panel(
     {
         return Ok(card(
             Default::default(),
-            Some("You do not have access to this hosting.".into()),
+            Some("You do not have access to this website.".into()),
         ));
     }
     match crate::dispatcher::dispatch_to_node(
@@ -86,14 +86,14 @@ pub async fn get_performance_panel(
         Ok(RpcResponse::Error(e)) => Ok(card(Default::default(), Some(e.to_string()))),
         Ok(_) => Ok(card(
             Default::default(),
-            Some("unexpected response from the node".into()),
+            Some("unexpected response from the server".into()),
         )),
         // An older agent does not know PerformanceView — say so rather than
         // show a raw decode error.
         Err(e) => Ok(card(
             Default::default(),
             Some(format!(
-                "Could not read performance from the owning node ({e})."
+                "Could not read performance from the server it lives on ({e})."
             )),
         )),
     }

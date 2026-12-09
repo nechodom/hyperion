@@ -226,7 +226,7 @@ fn port_templates() -> Vec<PortTemplate> {
             applyable: true,
             tags: &["hyperion"],
             ports_summary: "8443, 8447, 9443 tcp",
-            description: "Panel, phpMyAdmin (8447) and master↔node RPC, open to everyone. Default-drop \
+            description: "Panel, phpMyAdmin (8447) and master↔server RPC, open to everyone. Default-drop \
                           already keeps the ports the panel listens on, so this is \
                           only needed when another firewall drops them.",
             snippet: concat!(
@@ -554,7 +554,7 @@ pub async fn post_default_drop(
     {
         Ok(RpcResponse::FirewallDefaultDrop { message, .. }) => Ok(message),
         Ok(RpcResponse::Error(e)) => Err(e.to_string()),
-        Ok(_) => Err("unexpected response from the node".into()),
+        Ok(_) => Err("unexpected response from the server".into()),
         Err(e) => Err(e.to_string()),
     };
     Ok(back(&form.target_node, res))
@@ -636,7 +636,7 @@ pub async fn post_apply(
         }) => Ok(format!("{name} {verb} {} — {output}", form.target_node)),
         Ok(RpcResponse::FirewallTemplateApplied { error, .. }) => Err(format!("{name}: {error}")),
         Ok(RpcResponse::Error(e)) => Err(format!("{name}: {e}")),
-        Ok(_) => Err("unexpected response from the node".into()),
+        Ok(_) => Err("unexpected response from the server".into()),
         Err(e) => Err(e.to_string()),
     };
     Ok(back(&form.target_node, res))

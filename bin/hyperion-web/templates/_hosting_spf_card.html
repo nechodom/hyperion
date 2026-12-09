@@ -5,34 +5,34 @@
 <div class="card hover">
   <h2>
     <svg class="h-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
-    Email DNS (SPF)
-    {% if sp.status == "matches" %}<span class="pill ok" style="margin-left:0.4rem;font-size:0.65rem">authorized</span>
-    {% else if sp.status == "differs" %}<span class="pill warn" style="margin-left:0.4rem;font-size:0.65rem">not authorized</span>
-    {% else if sp.status == "multiple" %}<span class="pill err" style="margin-left:0.4rem;font-size:0.65rem">multiple records</span>
-    {% else if sp.status == "unknown" %}<span class="pill warn" style="margin-left:0.4rem;font-size:0.65rem">could not check</span>
-    {% else %}<span class="pill err" style="margin-left:0.4rem;font-size:0.65rem">missing</span>{% endif %}
+    Allowed sender (SPF)
+    {% if sp.status == "matches" %}<span class="pill ok" style="margin-left:0.4rem;font-size:12px">authorized</span>
+    {% else if sp.status == "differs" %}<span class="pill warn" style="margin-left:0.4rem;font-size:12px">not authorized</span>
+    {% else if sp.status == "multiple" %}<span class="pill err" style="margin-left:0.4rem;font-size:12px">multiple records</span>
+    {% else if sp.status == "unknown" %}<span class="pill warn" style="margin-left:0.4rem;font-size:12px">could not check</span>
+    {% else %}<span class="pill err" style="margin-left:0.4rem;font-size:12px">missing</span>{% endif %}
   </h2>
   {% if !sp.reason.is_empty() %}
-    <p class="muted" style="margin:-0.3rem 0 0.75rem;font-size:0.85rem">{{ sp.reason }}</p>
+    <p class="muted" style="margin:-0.3rem 0 0.75rem;font-size:13px">{{ sp.reason }}</p>
   {% endif %}
   <dl class="kv">
     <dt>Existing TXT</dt>
     <dd>
       {% if sp.status == "unknown" %}<span class="text-soft">not determined — the lookup itself failed, which says nothing about your DNS. The reason above names the fix.</span>
-      {% else if sp.existing.is_empty() %}<span class="text-soft">none — without an SPF record, mail from this hosting is likely to be marked as spam</span>
-      {% else %}{% for e in sp.existing %}<code style="font-size:0.78rem;display:block;margin-bottom:0.2rem;word-break:break-all">{{ e }}</code>{% endfor %}{% endif %}
+      {% else if sp.existing.is_empty() %}<span class="text-soft">none — without an SPF record, mail from this website is likely to be marked as spam</span>
+      {% else %}{% for e in sp.existing %}<code style="font-size:13px;display:block;margin-bottom:0.2rem;word-break:break-all">{{ e }}</code>{% endfor %}{% endif %}
     </dd>
     {% if sp.status != "matches" %}
       <dt>Suggested</dt>
       <dd>
-        <code style="font-size:0.82rem;display:block;padding:0.5rem;background:var(--bg-2);border-radius:var(--radius-xs);word-break:break-all">{{ sp.suggested }}</code>
-        <div class="muted" style="font-size:0.78rem;margin-top:0.4rem">
+        <code style="font-size:13px;display:block;padding:0.5rem;background:var(--bg-2);border-radius:var(--radius-xs);word-break:break-all">{{ sp.suggested }}</code>
+        <div class="muted" style="font-size:13px;margin-top:0.4rem">
           {% if sp.status == "missing" %}
             Add this as a <code>TXT</code> record on the apex of <code>{{ domain }}</code> at your DNS provider, then check again.
           {% else if sp.status == "multiple" %}
             <strong>RFC 7208 §3.2 forbids more than one SPF record.</strong> Receivers fall back to <em>permerror</em> and reject mail. Merge the existing records into one by combining their mechanisms, then check again.
           {% else %}
-            Your current SPF record doesn't list this node's IP. Either replace it with the suggested record, or add <code>{% if let Some(ip) = sp.our_public_ipv4 %}ip4:{{ ip }}{% else %}ip4:&lt;node IPv4&gt;{% endif %}</code> as an extra mechanism before the trailing <code>~all</code>, then check again.
+            Your current SPF record doesn't list this server's IP. Either replace it with the suggested record, or add <code>{% if let Some(ip) = sp.our_public_ipv4 %}ip4:{{ ip }}{% else %}ip4:&lt;node IPv4&gt;{% endif %}</code> as an extra mechanism before the trailing <code>~all</code>, then check again.
           {% endif %}
         </div>
       </dd>
@@ -58,7 +58,7 @@
             hx-indicator="#spf-spinner" hx-disabled-elt="this">
       Check again
     </button>
-    <span id="spf-spinner" class="muted htmx-indicator" style="font-size:0.85rem">
+    <span id="spf-spinner" class="muted htmx-indicator" style="font-size:13px">
       <span class="spinner-inline"></span> checking DNS…
     </span>
     <span class="text-soft small" style="margin-left:auto">checked {{ checked_at }}</span>

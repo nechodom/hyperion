@@ -7,12 +7,12 @@
 {% endif %}
 
 <fieldset class="group"{{ chrome.ro() }}{% if config_error.is_some() %} disabled{% endif %}>
-  <div class="ghead">Panel domain{% if chrome.has_nodes %}<span class="scope-tag" title="Used by the master only">Master</span>{% endif %}</div>
+  <div class="ghead">Address and version{% if chrome.has_nodes %}<span class="scope-tag" title="The address is used by the master only">Master</span>{% endif %}<span class="set-sec-note">Where you open Hyperion, and how it gets its new versions.</span></div>
   <div class="item" id="panel-domain">
     <div class="row" style="align-items:center;gap:0.6rem;flex-wrap:wrap">
       <h3 style="margin:0">Panel domain</h3>
-      {% if config.cluster.panel_hostname.is_empty() %}<span class="pill warn">not set</span>
-      {% else %}<span class="pill ok">set</span>{% endif %}
+      {% if config.cluster.panel_hostname.is_empty() %}<span class="pill warn">Not set</span>
+      {% else %}<span class="pill ok">{{ config.cluster.panel_hostname }}</span>{% endif %}
     </div>
     {% if config.cluster.panel_hostname.is_empty() %}
     <p class="text-soft small" style="margin:0.4rem 0 0.8rem">
@@ -76,20 +76,20 @@
   </div>
 </fieldset>
 
-<fieldset class="group"{{ chrome.ro() }}{% if config_error.is_some() %} disabled{% endif %}>
-  <div class="ghead">Updates{% if chrome.has_nodes %}<span class="scope-tag" title="Set here, copied to every node by the settings sync">All nodes</span>{% endif %}</div>
+<fieldset class="group set-cont"{{ chrome.ro() }}{% if config_error.is_some() %} disabled{% endif %}>
   <div class="item" id="updates">
     <div class="row" style="align-items:center;gap:0.6rem;flex-wrap:wrap">
       <h3 style="margin:0">Hyperion <code>{{ current_short }}</code></h3>
-      {% if update.update_available %}<span class="pill warn">update available</span>
-      {% else if update.current_sha == "dev-unknown" %}<span class="pill muted">development build</span>
-      {% else if update.latest_sha.is_empty() %}<span class="pill muted">not checked</span>
-      {% else %}<span class="pill ok">up to date</span>{% endif %}
+      {% if update.update_available %}<span class="pill warn">Update available</span>
+      {% else if update.current_sha == "dev-unknown" %}<span class="pill muted">Development build</span>
+      {% else if update.latest_sha.is_empty() %}<span class="pill muted">Not checked</span>
+      {% else %}<span class="pill ok">Up to date</span>{% endif %}
+      {% if chrome.has_nodes %}<span class="scope-tag" title="Set here, copied to every node by the settings sync">All servers</span>{% endif %}
     </div>
     {% if update.update_available %}
     <p class="text-soft small" style="margin:0.4rem 0 0">
       Release <code>{{ latest_short }}</code> is out.
-      Install it now from <a href="/install">Nodes</a>, or turn on automatic installs.
+      Install it now from <a href="/install">Servers</a>, or turn on automatic installs.
     </p>
     {% endif %}
     <form method="post" action="/settings/config" style="margin-top:0.9rem">
@@ -102,8 +102,8 @@
         <span><strong>Install new releases automatically</strong></span>
       </label>
       <p class="text-soft small" style="margin:0.3rem 0 0 1.6rem">
-        Checked hourly{% if chrome.has_nodes %} on every node{% endif %} and installed in safe mode: if a
-        node does not come back healthy, its previous version is restored.
+        Checked hourly{% if chrome.has_nodes %} on every server{% endif %} and installed in safe mode: if a
+        server does not come back healthy, its previous version is restored.
         System packages are never upgraded automatically.
       </p>
       <div class="item-actions"><button class="btn primary" type="submit">Save</button></div>
@@ -112,33 +112,33 @@
       <summary>How safe mode works</summary>
       <p>
         The running binaries are copied aside before the update and put back
-        if the node is not healthy afterwards. That restores <strong>binaries,
+        if the server is not healthy afterwards. That restores <strong>binaries,
         not data</strong> — database migrations only ever add, so an older
         binary still starts against the newer schema.
       </p>
       <p>
         An unattended <code>apt upgrade</code> has a much bigger blast radius
         than a Hyperion update, so system packages are left to you: run them
-        from <a href="/install">Nodes</a> while you are watching.
+        from <a href="/install">Servers</a> while you are watching.
       </p>
     </details>
   </div>
 </fieldset>
 <fieldset class="group"{{ chrome.ro() }}>
-  <div class="ghead">Docker<span class="scope-tag" title="Turned on for the cluster here, then per node on the Docker page">Master</span></div>
+  <div class="ghead">Add-ons<span class="scope-tag" title="Turned on for the cluster here, then per node on the Docker page">Master</span><span class="set-sec-note">Parts of Hyperion that stay off until you want them.</span></div>
   <div class="item" id="docker-module">
     <div class="row" style="align-items:center;gap:0.6rem;flex-wrap:wrap">
       <h3 style="margin:0">Docker monitoring</h3>
-      {% if docker.error.is_some() %}<span class="pill warn">unknown</span>
-      {% else if docker.installed %}<span class="pill ok">on</span>
-      {% else %}<span class="pill muted">off</span>{% endif %}
+      {% if docker.error.is_some() %}<span class="pill warn">Unknown</span>
+      {% else if docker.installed %}<span class="pill ok">On</span>
+      {% else %}<span class="pill muted">Off</span>{% endif %}
     </div>
     {% if let Some(e) = docker.error %}
     <p class="chk-note tone-warn" style="margin:0.4rem 0 0">The master could not say whether it is on ({{ e }}).</p>
     {% else if docker.installed %}
     <p class="text-soft small" style="margin:0.4rem 0 0">
-      The <a href="/docker">Docker</a> page lists the stacks on {{ docker.nodes }} node{% if docker.nodes != 1 %}s{% endif %}.
-      Turn it on for more nodes there. Removing it asks every node to drop what Hyperion kept about Docker; Docker itself is never touched.
+      The <a href="/docker">Docker</a> page lists the stacks on {{ docker.nodes }} server{% if docker.nodes != 1 %}s{% endif %}.
+      Turn it on for more servers there. Removing it asks every server to drop what Hyperion kept about Docker; Docker itself is never touched.
     </p>
     <form method="post" action="/docker/remove-cluster" style="margin-top:0.9rem"
           data-confirm-title="Remove the Docker module"
@@ -150,8 +150,8 @@
     </form>
     {% else %}
     <p class="text-soft small" style="margin:0.4rem 0 0">
-      Watches the Docker Compose stacks on your nodes and tells you when one stops, restarts in a loop or runs out of memory.
-      Read-only: Hyperion never starts, stops or changes a container. Turning it on adds a Docker page; each node is then
+      Watches the Docker Compose stacks on your servers and tells you when one stops, restarts in a loop or runs out of memory.
+      Read-only: Hyperion never starts, stops or changes a container. Turning it on adds a Docker page; each server is then
       switched on separately, and Docker has to be installed there already.
     </p>
     <form method="post" action="/docker/install-cluster" style="margin-top:0.9rem">

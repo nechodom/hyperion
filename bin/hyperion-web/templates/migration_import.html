@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Import from another node · Hyperion{% endblock %}
+{% block title %}Import from another server · Hyperion{% endblock %}
 {% block main %}
 {% let import_tab = "hyperion" %}
 {% include "_import_header.html" %}
@@ -17,39 +17,43 @@
   </div>
 {% endif %}
 
-<div class="group">
-  <div class="ghead">Import hosting from another node</div>
-  <div class="item" id="import-hyperion">
-    <p class="text-soft small" style="margin:0 0 1rem">On the source node, open the hosting, choose <strong>Move or copy</strong> → <strong>Export a transfer file</strong>. Its result page shows a base URL and a token; paste both here. This node downloads the transfer file directly and provisions an identical hosting.</p>
-    <form method="post" action="/hostings/migration/import-from-url" autocomplete="off"
-          data-confirm-title="Import hosting"
-          data-confirm-body="A new hosting is provisioned on this node and the archive is restored into it. The source hosting is not affected."
-          data-confirm-confirm-label="Import hosting"
-          data-confirm-variant="primary">
-      <input type="hidden" name="_csrf" value="{{ csrf_token }}">
-      <div class="field">
-        <label for="base_url">Base URL</label>
-        <input id="base_url" name="base_url" type="url" required class="mono-input"
-               placeholder="https://source.example.com/api/migration/bundle/mig_…">
-      </div>
-      <div class="field">
-        <label for="token">Token <span class="hint">expires 1 h after the source generated it</span></label>
-        <input id="token" name="token" type="text" required class="mono-input"
-               placeholder="AAAA.BBBB"
-               spellcheck="false" autocapitalize="off">
-      </div>
-      <button class="btn primary" type="submit">Import hosting</button>
-    </form>
-  </div>
-  <div class="item muted">
-    <h3>What happens next</h3>
-    <ol class="import-steps">
-      <li>This node downloads <code>manifest.json</code> and <code>archive.tar.gz</code> from the source over the signed URL.</li>
-      <li>The archive's BLAKE3 digest is checked against the manifest, so a corrupted transfer is refused.</li>
-      <li>A fresh hosting is provisioned with the source's domain, aliases, PHP version and database engine, and the archive (htdocs plus the database dump) is restored into it.</li>
-      <li>You land on the new hosting. Point DNS at this node, then click <strong>Issue certificate</strong> once it resolves. Private keys never travel between nodes.</li>
-      <li>Once the imported site works, delete the hosting on the source.</li>
+<form method="post" action="/hostings/migration/import-from-url" autocomplete="off" class="wz imp-body" id="import-hyperion"
+      data-confirm-title="Import hosting"
+      data-confirm-body="A new hosting is provisioned on this node and the archive is restored into it. The source hosting is not affected."
+      data-confirm-confirm-label="Import hosting"
+      data-confirm-variant="primary">
+  <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+  <fieldset class="wz-q">
+    <legend>Paste the two values from the other panel</legend>
+    <p class="wz-lead">In the other panel open the website, choose Move or copy, then Download it. Its last page shows a link and a code. This server then fetches the file by itself.</p>
+    <div class="field">
+      <label for="base_url">Link</label>
+      <input id="base_url" name="base_url" type="url" required class="mono-input"
+             placeholder="https://panel.example.com/api/migration/bundle/mig_…">
+    </div>
+    <div class="field">
+      <label for="token">Code</label>
+      <input id="token" name="token" type="text" required class="mono-input"
+             placeholder="AAAA.BBBB"
+             spellcheck="false" autocapitalize="off">
+      <p class="help">Works for 1 hour after the other panel made it.</p>
+    </div>
+  </fieldset>
+
+  <section class="wz-q">
+    <h2>What happens next</h2>
+    <ol class="num-list boxed">
+      <li><div>This server fetches the file straight from the other one and checks that it arrived whole. A damaged file is refused.</div></li>
+      <li><div>A website with the same address, other addresses, PHP version and database is created, and the files and database are put into it.</div></li>
+      <li><div>You land on the new website. Point the domain here, then get a certificate on its Domains tab. Private keys never travel between servers.</div></li>
+      <li><div>When it works here, delete the website on the other panel.</div></li>
     </ol>
+  </section>
+
+  <div class="wz-actions">
+    <a class="btn" href="/import">Back</a>
+    <span class="grow"></span>
+    <button class="btn primary lg" type="submit">Bring the website in</button>
   </div>
-</div>
+</form>
 {% endblock %}

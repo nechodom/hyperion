@@ -1252,5 +1252,6 @@ mod users;
 mod wp;
 mod wp_assets;
 mod wp_integrity;
+mod wp_login;
 mod wp_mail;
 mod wp_updates;

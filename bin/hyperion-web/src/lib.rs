@@ -224,6 +224,14 @@ pub fn build_router(state: SharedState) -> Router {
             post(handlers::hostings::post_wp_reset),
         )
         .route(
+            "/hostings/wp/login",
+            post(handlers::hostings::post_wp_login),
+        )
+        .route(
+            "/hostings/:selector/wp-login-panel",
+            get(handlers::hostings::get_wp_login_panel),
+        )
+        .route(
             "/hostings/db/reset-password",
             post(handlers::hostings::post_db_reset),
         )
@@ -663,6 +671,13 @@ pub fn build_router(state: SharedState) -> Router {
             get(handlers::files::get_download),
         )
         .route("/hostings/files/delete", post(handlers::files::post_delete))
+        .route("/hostings/files/bulk", post(handlers::files::post_bulk))
+        .route("/hostings/files/unpack", post(handlers::files::post_unpack))
+        .route("/hostings/files/chmod", post(handlers::files::post_chmod))
+        .route(
+            "/hostings/:selector/files/zip",
+            get(handlers::files::get_zip).post(handlers::files::post_zip),
+        )
         .route("/hostings/files/mkdir", post(handlers::files::post_mkdir))
         .route(
             "/hostings/files/new-file",
@@ -855,6 +870,7 @@ pub fn build_router(state: SharedState) -> Router {
             "/hostings/packages/report-recipients",
             post(handlers::packages::post_report_recipients),
         )
+        .route("/security", get(handlers::security::get_security))
         .route("/certs", get(handlers::certs::get_certs))
         .route("/vulns", get(handlers::vulns::get_vulns))
         .route("/protection", get(handlers::protection::get_protection))
@@ -871,6 +887,7 @@ pub fn build_router(state: SharedState) -> Router {
             post(handlers::firewall::post_default_drop),
         )
         .route("/audit", get(handlers::audit::get_audit))
+        .route("/audit/recent", get(handlers::audit::get_recent))
         .route("/settings/backups", get(handlers::settings::get_backups))
         .route(
             "/settings/backups/backfill",
@@ -1232,6 +1249,14 @@ pub fn build_router(state: SharedState) -> Router {
             post(handlers::hostings::post_wp_reinstall),
         )
         .route(
+            "/hostings/:selector/daily-panel",
+            get(handlers::hostings::get_daily_panel),
+        )
+        .route(
+            "/hostings/:selector/activity-feed",
+            get(handlers::hostings::get_activity_feed),
+        )
+        .route(
             "/hostings/:selector/traffic-panel",
             get(handlers::hostings::get_traffic_panel),
         )
@@ -1265,6 +1290,10 @@ pub fn build_router(state: SharedState) -> Router {
         // features they promise) and must not hold the detail page behind
         // that. Renders nothing at all when no package was ever defined.
         .route(
+            "/hostings/:selector/care-band",
+            get(handlers::care::get_care_band),
+        )
+        .route(
             "/hostings/:selector/packages-panel",
             get(handlers::packages::get_packages_panel),
         )
@@ -1279,6 +1308,10 @@ pub fn build_router(state: SharedState) -> Router {
         // and the checklist are both co-located with the hosting — and must
         // not hold the dashboard behind the slowest one.
         .route("/dashboard/care-panel", get(handlers::care::get_care_panel))
+        .route(
+            "/dashboard/upcoming-panel",
+            get(handlers::upcoming::get_upcoming_panel),
+        )
         .route("/logout", post(handlers::login::post_logout))
         // Tiny role echo for the nav-hiding shim in base.html.
         // Returns "super_admin" | "admin" | "operator" | "viewer".

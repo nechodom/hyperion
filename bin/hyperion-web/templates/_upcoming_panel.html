@@ -1,0 +1,45 @@
+{# "Coming up" — lazily swapped into the dashboard via
+   hx-get="/dashboard/upcoming-panel".
+
+   What is scheduled for the next weeks, from dates the panel already holds:
+   care reports leaving, billing reminders, certificates on their last days.
+   A row is orange only when the event will not go as planned by itself.
+   Empty for tenant roles (the handler answers with nothing), and then the
+   column closes up. #}
+<section class="dash-block" id="upcoming-panel">
+  <div class="dash-block-head">
+    <h2>Coming up</h2>
+    <a href="/audit" data-require-caps="audit_view">What already happened</a>
+  </div>
+
+  {% if !unreachable.is_empty() %}
+  {# "Nothing is scheduled" and "we could not ask the node that knows" must
+     not look the same. #}
+  <div class="flash warn">
+    <svg class="flash-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+    <div class="flash-body">
+      This list is incomplete — no answer from {{ unreachable|join(", ") }}.
+      Care reports and reminders for sites there are missing from it.
+    </div>
+  </div>
+  {% endif %}
+
+  {% if rows.is_empty() %}
+    <p class="dash-note">Nothing is scheduled in the next 31 days: no care report, no billing reminder and no certificate near its last day.</p>
+  {% else %}
+  <div class="dash-list">
+    {% for u in rows %}
+    <a class="dash-list-row dash-upcoming" href="{{ u.href }}">
+      <span class="dash-upcoming-when">{{ u.when }}</span>
+      <span class="dash-list-main">
+        {{ u.what }}
+        <span class="dash-list-sub{% if u.warn %} text-warn{% endif %}">{{ u.note }}</span>
+      </span>
+    </a>
+    {% endfor %}
+  </div>
+  <p class="dash-note">
+    {% if more > 0 %}And {{ more }} more in the next 31 days. {% endif %}Dates are UTC. Nightly backups and automatic updates run every night and are not listed.
+  </p>
+  {% endif %}
+</section>

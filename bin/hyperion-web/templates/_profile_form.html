@@ -2,7 +2,7 @@
     The including page owns the <form>, its CSRF token and the submit bar.
     Needs: profile (HostingProfile), price_major, plugin_assets, theme_assets. -#}
 <div class="group">
-  <div class="ghead">Profile</div>
+  <div class="ghead">Plan</div>
   <div class="item">
     <div class="field-row">
       <div class="field">
@@ -97,11 +97,11 @@
     </div>
     <div class="field-row">
       <div class="field">
-        <label for="p_backup_keep_days">Keep backups for <span class="hint">days · blank = node default</span></label>
+        <label for="p_backup_keep_days">Keep backups for <span class="hint">days · blank = server default</span></label>
         <input id="p_backup_keep_days" name="backup_keep_days" type="number" min="0" max="36500"{% if profile.backup_keep_days > 0 %} value="{{ profile.backup_keep_days }}"{% endif %}>
       </div>
       <div class="field">
-        <label for="p_backup_keep_last">Always keep the latest <span class="hint">backups per site · blank = node default</span></label>
+        <label for="p_backup_keep_last">Always keep the latest <span class="hint">backups per site · blank = server default</span></label>
         <input id="p_backup_keep_last" name="backup_keep_last" type="number" min="0" max="1000"{% if profile.backup_keep_last > 0 %} value="{{ profile.backup_keep_last }}"{% endif %}>
       </div>
     </div>
@@ -147,7 +147,7 @@
   <div class="ghead">Alerts <span class="grow"></span><span class="ghead-note">optional</span></div>
   <div class="item">
     <div class="field">
-      <label for="p_slack">Slack incoming webhook <span class="hint">replaces the global channel for sites on this profile</span></label>
+      <label for="p_slack">Slack incoming webhook <span class="hint">replaces the global channel for sites on this plan</span></label>
       <input id="p_slack" name="slack_webhook" type="url" placeholder="https://hooks.slack.com/services/T.../B.../..." value="{% if let Some(w) = profile.slack_webhook %}{{ w }}{% endif %}">
     </div>
     {#- Operator alert addresses. ADDITIVE to the cluster-wide list rather
@@ -172,7 +172,7 @@
    values the moment the operator picks this profile. Blank = "no
    preference", the wizard keeps its global defaults. #}
 <div class="group">
-  <div class="ghead">New-site defaults <span class="grow"></span><span class="ghead-note">pre-filled in Add website when this profile is picked</span></div>
+  <div class="ghead">New-site defaults <span class="grow"></span><span class="ghead-note">pre-filled in Add website when this plan is picked</span></div>
   <div class="item">
     <div class="field-row">
       <div class="field">
@@ -198,7 +198,7 @@
 </div>
 
 <div class="group">
-  <div class="ghead">WordPress <span class="grow"></span><span class="ghead-note">installed when the profile is applied to a WordPress site</span></div>
+  <div class="ghead">WordPress <span class="grow"></span><span class="ghead-note">installed when the plan is applied to a WordPress site</span></div>
   <div class="item">
     <p class="help profile-wp-help">
       One per line: a WordPress.org slug (<code>akismet</code>) or <code>@asset:&lt;id&gt;</code> for a ZIP from the

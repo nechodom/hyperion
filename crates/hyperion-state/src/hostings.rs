@@ -444,7 +444,9 @@ pub async fn list(pool: &SqlitePool) -> Result<Vec<HostingSummary>, StateError> 
         Option<String>,
     )> = sqlx::query_as(
         "SELECT h.id, h.domain, h.state, h.php_version, h.created_at, h.node_id, \
-                h.maintenance_mode, h.kind, \
+                h.maintenance_mode, \
+                CASE WHEN h.kind = 'static' AND TRIM(h.redirect_url) <> '' \
+                     THEN 'redirect' ELSE h.kind END, \
                 (SELECT w.wp_version FROM wp_installs w WHERE w.hosting_id = h.id), \
                 (SELECT c.not_after FROM certificates c WHERE c.domain = h.domain), \
                 (SELECT c.issuer FROM certificates c WHERE c.domain = h.domain), \
@@ -729,7 +731,7 @@ async fn fetch_one<'a>(
         created_at,
         updated_at,
         acme_contact_email,
-        kind,
+        kind: logical_kind(&kind, &vhost_options.redirect_url),
         proxy_upstream_url,
         node_id,
         vhost_options,
@@ -995,6 +997,30 @@ pub async fn list_reverse_proxies(pool: &SqlitePool) -> Result<Vec<(String, Stri
     Ok(rows)
 }
 
+/// The kind a row is written with. The `kind` CHECK takes php, static and
+/// reverse_proxy only, and a redirect is provisioned exactly like a static
+/// website, so it is stored as one; [`logical_kind`] tells the two apart
+/// when the row is read.
+pub fn stored_kind(kind: &str) -> &str {
+    if kind == "redirect" {
+        "static"
+    } else {
+        kind
+    }
+}
+
+/// The kind the rest of the code sees: a static website with an address to
+/// send its visitors to is a redirect. Every reader of `hostings.kind` that
+/// hands the value on goes through this (the list query spells the same rule
+/// in SQL), so a redirect is never rendered or treated as a static website.
+pub fn logical_kind(stored: &str, redirect_url: &str) -> String {
+    if stored == "static" && !redirect_url.trim().is_empty() {
+        "redirect".to_string()
+    } else {
+        stored.to_string()
+    }
+}
+
 /// Set the hosting kind + upstream URL on an existing row.
 /// `proxy_url` must be Some when `kind == "reverse_proxy"`, None otherwise.
 pub async fn set_kind(
@@ -1007,7 +1033,7 @@ pub async fn set_kind(
     sqlx::query(
         "UPDATE hostings SET kind = ?, proxy_upstream_url = ?, updated_at = ? WHERE id = ?",
     )
-    .bind(kind)
+    .bind(stored_kind(kind))
     .bind(proxy_upstream_url)
     .bind(now)
     .bind(id.as_str())
@@ -1044,7 +1070,7 @@ pub async fn insert_with_kind(
     .bind(root_dir)
     .bind(now)
     .bind(now)
-    .bind(kind)
+    .bind(stored_kind(kind))
     .bind(proxy_upstream_url)
     .bind(node_id)
     .execute(pool)

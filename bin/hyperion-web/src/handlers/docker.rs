@@ -123,7 +123,7 @@ fn classify_answer(resp: RpcResponse) -> NodeDockerState {
     match resp {
         RpcResponse::DockerOverview(st) => NodeDockerState::Ok(st),
         RpcResponse::Error(e) => {
-            tracing::warn!(error = %e, "docker overview refused by a registered node");
+            tracing::warn!(error = %e, "docker overview refused by a registered server");
             NodeDockerState::Unreachable
         }
         _ => NodeDockerState::Unreachable,
@@ -583,7 +583,7 @@ fn verdict(rows: &[NodeDockerRow]) -> Verdict {
     if rows.is_empty() {
         return Verdict {
             tone: "muted",
-            line: "No node runs the Docker module yet".into(),
+            line: "No server runs the Docker module yet".into(),
             counts: String::new(),
         };
     }
@@ -615,12 +615,16 @@ fn verdict(rows: &[NodeDockerRow]) -> Verdict {
     } else if problems == 0 {
         (
             "warn",
-            "Nothing is wrong on the nodes that answered".to_string(),
+            "Nothing is wrong on the servers that answered".to_string(),
         )
     } else if unreachable > 0 && problems == unreachable as i64 {
         (
             "warn",
-            plural(unreachable, "node did not answer", "nodes did not answer"),
+            plural(
+                unreachable,
+                "server did not answer",
+                "servers did not answer",
+            ),
         )
     } else {
         (
@@ -1252,7 +1256,7 @@ pub async fn post_link_proxy(
     let Ok((detail, owner)) =
         crate::handlers::hostings::find_hosting_anywhere(&state, sel.clone()).await
     else {
-        return refuse("That hosting was not found.");
+        return refuse("That website was not found.");
     };
     if detail.kind != "reverse_proxy" {
         return refuse(&format!("{} is not a reverse proxy.", detail.domain));
@@ -1261,7 +1265,7 @@ pub async fn post_link_proxy(
     let owner = canonical_node(&state, owner.as_deref().unwrap_or(LOCAL_NODE_SENTINEL)).await;
     if owner != canonical {
         return refuse(&format!(
-            "{} is on another node, where 127.0.0.1 does not reach this stack.",
+            "{} is on another server, where 127.0.0.1 does not reach this stack.",
             detail.domain
         ));
     }
@@ -1459,7 +1463,7 @@ async fn hosting_panel(state: &SharedState, ctx: &AuthCtx, selector: &str) -> Ho
     let not_found = || {
         HostingPanelTpl::note(PanelNote::new(
             "muted",
-            "This hosting could not be read.",
+            "This website could not be read.",
             "",
             "",
         ))
@@ -1498,7 +1502,7 @@ async fn hosting_panel(state: &SharedState, ctx: &AuthCtx, selector: &str) -> Ho
     if detail.kind != "reverse_proxy" {
         return HostingPanelTpl::note(PanelNote::new(
             "muted",
-            "Only a reverse-proxy hosting forwards to a Docker stack.",
+            "Only a reverse-proxy website forwards to a Docker stack.",
             "",
             "",
         ));
@@ -1507,9 +1511,9 @@ async fn hosting_panel(state: &SharedState, ctx: &AuthCtx, selector: &str) -> Ho
     let Some(canonical) = registered_target(state, &list, raw_node).await else {
         return HostingPanelTpl::note(PanelNote::new(
             "muted",
-            "Docker monitoring is not installed on the node this hosting runs on.",
+            "Docker monitoring is not installed on the server this website runs on.",
             "/docker",
-            "Docker on every node →",
+            "Docker on every server →",
         ));
     };
     let label = if canonical == LOCAL_NODE_SENTINEL {
@@ -1536,7 +1540,7 @@ async fn hosting_panel(state: &SharedState, ctx: &AuthCtx, selector: &str) -> Ho
                 "warn",
                 format!("{label} did not give its Docker reading: {e}"),
                 "/docker",
-                "Docker on every node →",
+                "Docker on every server →",
             ))
         }
         _ => {
@@ -1544,7 +1548,7 @@ async fn hosting_panel(state: &SharedState, ctx: &AuthCtx, selector: &str) -> Ho
                 "warn",
                 format!("{label} did not answer when asked for its Docker reading."),
                 "/docker",
-                "Docker on every node →",
+                "Docker on every server →",
             ))
         }
     };
@@ -1555,10 +1559,10 @@ async fn hosting_panel(state: &SharedState, ctx: &AuthCtx, selector: &str) -> Ho
     }) else {
         let upstream = detail.proxy_upstream_url.clone().unwrap_or_default();
         let text = if upstream.is_empty() {
-            format!("No Docker stack on {label} is behind this hosting.")
+            format!("No Docker stack on {label} is behind this website.")
         } else {
             format!(
-                "No Docker stack on {label} publishes the port this hosting forwards to ({upstream}). \
+                "No Docker stack on {label} publishes the port this website forwards to ({upstream}). \
                  A stack is linked when a container publishes that port on the loopback address."
             )
         };
@@ -1566,7 +1570,7 @@ async fn hosting_panel(state: &SharedState, ctx: &AuthCtx, selector: &str) -> Ho
             "muted",
             text,
             "/docker",
-            "Stacks on every node →",
+            "Stacks on every server →",
         ));
     };
     let sv = stack_view(&canonical, p);
@@ -1933,10 +1937,10 @@ pub async fn get_docker_logs(
             }
         }
         Ok(_) => {
-            panel.error = Some("The node sent something unexpected.".to_string());
+            panel.error = Some("The server sent something unexpected.".to_string());
         }
         Err(e) => {
-            panel.error = Some(format!("The node did not answer: {e}"));
+            panel.error = Some(format!("The server did not answer: {e}"));
             if is_poll {
                 panel.stopped = Some(LOG_POLL_NOTE.to_string());
             }
@@ -2084,13 +2088,15 @@ pub async fn post_remove_cluster(
                 }
             }
             if !failed.is_empty() {
-                reporter.step("Some nodes did not answer.", 95, &log).await;
+                reporter
+                    .step("Some servers did not answer.", 95, &log)
+                    .await;
                 reporter
                     .finish(
                         false,
                         Some(format!(
                             "The module stays on because {} did not answer. It is still listed, so \
-                             you can remove it there when the node is back.",
+                             you can remove it there when the server is back.",
                             failed.join(", ")
                         )),
                     )
@@ -2259,7 +2265,7 @@ pub async fn post_node_install(
                             false,
                             Some(format!(
                                 "{label} runs an older agent that does not know the Docker \
-                                 module. Update the node first."
+                                 module. Update the server first."
                             )),
                         )
                         .await;
@@ -2272,7 +2278,7 @@ pub async fn post_node_install(
             };
             reporter
                 .step(
-                    "Recording the node…",
+                    "Recording the server…",
                     80,
                     &format!("Docker {version} answered on {label}.\n"),
                 )
@@ -2518,7 +2524,7 @@ mod tests {
             flash_error: None,
         };
         let html = tpl.render().expect("render");
-        assert!(html.contains("Update the node first"), "{html}");
+        assert!(html.contains("Update the server first"), "{html}");
         assert!(!html.contains("did not answer"), "{html}");
     }
 
@@ -2631,7 +2637,7 @@ mod tests {
         let labels: Vec<String> = stack_updates(&p).into_iter().map(|u| u.label).collect();
         assert_eq!(labels, ["update available"]);
         p.containers = vec![container_with(Some(ImageUpdateState::CannotVerify {
-            reason: "built on this node".into(),
+            reason: "built on this server".into(),
         }))];
         assert!(
             stack_updates(&p).is_empty(),

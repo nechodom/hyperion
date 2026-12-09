@@ -145,7 +145,7 @@ pub(super) fn integrity_panel_request(sel: HostingSelector) -> Request {
 /// the request by name, which reads as gibberish to an operator.
 pub(super) fn integrity_error_text(e: &str) -> String {
     if e.contains("unknown variant") {
-        "this node needs updating to show scan results".into()
+        "this server needs updating to show scan results".into()
     } else {
         e.to_string()
     }
@@ -164,7 +164,7 @@ pub(super) async fn integrity_stored_on_node(
     {
         Ok(RpcResponse::WpIntegrityScan(scan)) => scan,
         Ok(RpcResponse::Error(e)) => integrity_not_checked(integrity_error_text(&e.to_string())),
-        Ok(_) => integrity_not_checked("unexpected response from the node".into()),
+        Ok(_) => integrity_not_checked("unexpected response from the server".into()),
         Err(e) => integrity_not_checked(integrity_error_text(&e.to_string())),
     }
 }
@@ -184,7 +184,7 @@ async fn request_integrity_scan(
     {
         Ok(RpcResponse::WpIntegrityScan(scan)) => Ok(scan),
         Ok(RpcResponse::Error(e)) => Err(integrity_error_text(&e.to_string())),
-        Ok(_) => Err("unexpected response from the node".into()),
+        Ok(_) => Err("unexpected response from the server".into()),
         Err(e) => Err(integrity_error_text(&e.to_string())),
     }
 }
@@ -193,7 +193,7 @@ async fn request_integrity_scan(
 /// actions rejects the request by name.
 pub(super) fn action_error_text(e: &str) -> String {
     if e.contains("unknown variant") {
-        "this node needs updating".into()
+        "this server needs updating".into()
     } else {
         e.strip_prefix("conflict: ").unwrap_or(e).to_string()
     }
@@ -239,7 +239,7 @@ async fn card_extras(
             }
             Ok(_) => (
                 Default::default(),
-                Some("unexpected response from the node".to_string()),
+                Some("unexpected response from the server".to_string()),
             ),
             Err(e) => (Default::default(), Some(action_error_text(&e.to_string()))),
         };
@@ -264,7 +264,7 @@ async fn run_file_action(
     let refused = match crate::dispatcher::dispatch_to_node(state, owner_node, request).await {
         Ok(RpcResponse::WpIntegrityScan(scan)) => return (scan, (true, done)),
         Ok(RpcResponse::Error(e)) => action_error_text(&e.to_string()),
-        Ok(_) => "unexpected response from the node".to_string(),
+        Ok(_) => "unexpected response from the server".to_string(),
         Err(e) => action_error_text(&e.to_string()),
     };
     (
@@ -563,7 +563,7 @@ async fn integrity_content_action(
     let action_notice = match crate::dispatcher::dispatch_to_node(&state, owner, req).await {
         Ok(RpcResponse::ContentScan(_)) => (true, done.to_string()),
         Ok(RpcResponse::Error(e)) => (false, action_error_text(&e.to_string())),
-        Ok(_) => (false, "unexpected response from the node".to_string()),
+        Ok(_) => (false, "unexpected response from the server".to_string()),
         Err(e) => (false, action_error_text(&e.to_string())),
     };
     let scan = integrity_stored_on_node(&state, owner, sel.clone()).await;
@@ -657,7 +657,7 @@ pub async fn post_integrity_vendor_forget(
         ctx,
         selector,
         Capability::WpScanTrust,
-        "Forgotten on this node. Sites on this version are scanned again.".into(),
+        "Forgotten on this server. Sites on this version are scanned again.".into(),
         move |hosting, actor| Request::ScanVendorForget {
             hosting,
             theme,
@@ -709,7 +709,7 @@ async fn integrity_fix(
                         (ok, text)
                     }
                     Ok(RpcResponse::Error(e)) => (false, action_error_text(&e.to_string())),
-                    Ok(_) => (false, "unexpected response from the node".into()),
+                    Ok(_) => (false, "unexpected response from the server".into()),
                     Err(e) => (false, action_error_text(&e.to_string())),
                 };
             // The fix already happened: failing to queue the re-scan must

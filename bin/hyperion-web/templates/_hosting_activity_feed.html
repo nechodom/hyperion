@@ -1,0 +1,47 @@
+{# "What happened": one list, newest first, of what happened to a website,
+   merged from its alerts, e-mails, jobs and the audit log. Swapped into the
+   Activity tab; the buttons and "Show older" ask for the same fragment
+   again, so nothing here needs a script. One line each: when, what kind,
+   one sentence with its detail, and where it can be looked at. #}
+<section class="act-feed" id="act-feed">
+  <div class="act-head">
+    <h2 class="site-h">What happened</h2>
+    {% if total_all > 0 %}
+    <div class="search-segments" role="group" aria-label="Kind of event">
+      {% for b in buttons %}
+      <button type="button" class="seg{% if b.active %} active{% endif %}"
+              hx-get="{{ b.href }}" hx-target="#act-feed" hx-swap="outerHTML"
+              aria-pressed="{% if b.active %}true{% else %}false{% endif %}">{{ b.label }} <span class="seg-count">{{ b.count }}</span></button>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </div>
+  <div class="group act-list">
+    {% if total_all == 0 %}
+    <div class="item"><p class="text-soft small" style="margin:0">Nothing has been recorded about this website yet. Problems found, backups, e-mails and changes appear here as they happen.</p></div>
+    {% else if rows.is_empty() %}
+    <div class="item"><p class="text-soft small" style="margin:0">Nothing of this kind is on the list.</p></div>
+    {% else %}
+    {% for r in rows %}
+    <div class="act-row act-ev{% if r.item.problem %} is-problem{% endif %}" data-kind="{{ r.item.kind.key() }}">
+      <span class="act-when" title="{{ r.when_abs }}">{{ r.when }}</span>
+      <span class="act-kind">{{ r.item.label }}</span>
+      <span class="act-what">
+        <strong>{{ r.item.what }}</strong>
+        {% if !r.item.detail.is_empty() %}<span class="act-sub">{{ r.item.detail }}</span>{% endif %}
+      </span>
+      <a class="row-link" href="{{ r.item.href }}">{{ r.item.link }}</a>
+    </div>
+    {% endfor %}
+    {% endif %}
+  </div>
+  {% if let Some(href) = older_href %}
+  <p class="act-foot">
+    Showing the newest {{ rows.len() }} of {{ total }}.
+    <button type="button" class="row-link" hx-get="{{ href }}" hx-target="#act-feed" hx-swap="outerHTML">Show older</button>
+  </p>
+  {% endif %}
+  {% for m in missing %}
+  <p class="act-foot">{{ m }}</p>
+  {% endfor %}
+</section>

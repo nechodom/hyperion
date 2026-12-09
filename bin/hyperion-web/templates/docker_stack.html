@@ -4,7 +4,7 @@
 <div class="page-header">
   <div>
     <h1>{{ name }} <span class="text-soft" style="font-weight:400;font-size:0.7em">· {{ node_label }}</span></h1>
-    <div class="subtitle">Containers of this stack as of the node's last look, {{ read }}.</div>
+    <div class="subtitle">Containers of this stack as of the server's last look, {{ read }}.</div>
     <nav class="svc-jump small" aria-label="Back">
       <a href="/docker">← All stacks</a>
     </nav>
@@ -27,7 +27,7 @@
 {% if let Some(err) = daemon_error %}
   <div class="flash error">
     <svg class="flash-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-    <div class="flash-body">Docker is not answering on this node: {{ err }} What follows is what it said last.</div>
+    <div class="flash-body">Docker is not answering on this server: {{ err }} What follows is what it said last.</div>
   </div>
 {% endif %}
 
@@ -69,7 +69,7 @@
   <div class="item svc-row">
     <div class="svc-main">
       <div class="svc-title"><a class="svc-link" href="{{ h.href }}"><strong>{{ h.domain }}</strong></a></div>
-      <div class="text-soft small">A reverse-proxy hosting forwards to a port this stack publishes.</div>
+      <div class="text-soft small">A reverse-proxy website forwards to a port this stack publishes.</div>
     </div>
   </div>
   {% endfor %}
@@ -106,7 +106,7 @@
   {% endfor %}
   {% for c in px.conflicts %}
   <div class="item">
-    <p class="text-soft small" style="margin:0">Port {{ c.host }} is not offered: nginx on this node already serves ports 80 and 443. Publish this service on another host port, bound to the loopback address, for example <code>127.0.0.1:8080:{{ c.container }}</code>, and proxy to that.</p>
+    <p class="text-soft small" style="margin:0">Port {{ c.host }} is not offered: nginx on this server already serves ports 80 and 443. Publish this service on another host port, bound to the loopback address, for example <code>127.0.0.1:8080:{{ c.container }}</code>, and proxy to that.</p>
   </div>
   {% endfor %}
   {% for e in px.elsewhere %}

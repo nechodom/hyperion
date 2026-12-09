@@ -120,7 +120,7 @@ pub async fn get_perm_panel(
             Default::default(),
             String::new(),
             true,
-            Some("You do not have access to this hosting.".into()),
+            Some("You do not have access to this website.".into()),
         ));
     }
     let user = detail.system_user.clone();
@@ -162,7 +162,7 @@ pub async fn get_perm_panel(
             Default::default(),
             user,
             autoheal_enabled,
-            Some("unexpected response from the node".into()),
+            Some("unexpected response from the server".into()),
         )),
         Err(e) => Ok(card(
             Default::default(),
@@ -275,7 +275,7 @@ pub async fn post_repair_permissions(
     let (key, msg) = match resp {
         Ok(RpcResponse::HostingRepairPermissions(m)) => ("flash", m),
         Ok(RpcResponse::Error(e)) => ("flash_error", e.to_string()),
-        Ok(_) => ("flash_error", "unexpected response from node".to_string()),
+        Ok(_) => ("flash_error", "unexpected response from server".to_string()),
         Err(e) => ("flash_error", e.to_string()),
     };
     Ok(Redirect::to(&format!(

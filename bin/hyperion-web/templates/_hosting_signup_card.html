@@ -16,7 +16,7 @@
     {% else if reg.grants_privilege() %}<span class="chk-dot err"></span>
     {% else if reg.open %}<span class="chk-dot warn"></span>
     {% else %}<span class="chk-dot ok"></span>{% endif %}
-    <h3 class="chk-name">Public sign-ups</h3>
+    <h3 class="chk-name">Public sign-ups<small class="chk-what">Whether strangers can create accounts</small></h3>
     <span class="chk-sum">
       {% if unknown %}Could not read the registration setting — nothing was changed
       {% else if reg.open %}Open — anyone can create an account (role <code>{{ reg.default_role }}</code>)

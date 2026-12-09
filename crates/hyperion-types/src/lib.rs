@@ -53,6 +53,7 @@ pub mod url_monitor;
 pub mod waf;
 pub mod wp;
 pub mod wpcron;
+pub mod wplogin;
 
 pub use acme_dns::{AcmeDnsConfig, AcmeDnsLabel};
 pub use billing::{
@@ -94,6 +95,10 @@ pub use profile::{HostingProfile, ProfileApply, ProfileInput, WpAssetSummary};
 pub use sitecheck::{SiteCheckFinding, SiteCheckPage, SiteCheckReport};
 pub use spf::SpfCheckResult;
 pub use stats::{decode_mime_header, render_html_shell, CountryTraffic};
+pub use stats::{
+    monitor_hour_strip, monitor_strip_since, MonitorHour, MonitorHourState, MONITOR_SLOW_MS,
+    MONITOR_STRIP_HOURS,
+};
 pub use stats::{
     notification_replaces, notification_topic, AcmeConfigView, AgentConfigView, BackupConfigView,
     BackupRemoteConfigView, BackupRetentionConfigView, BackupStorageRow, ClusterConfigView,

@@ -1448,7 +1448,7 @@ async fn changing_the_address_drops_what_was_learnt_about_the_old_one() {
     assert_eq!(bells.len(), 1, "one card, replaced: {bells:?}");
     assert_eq!(bells[0].0, format!("url.monitor:{id}"));
     assert_eq!(bells[0].1, "info");
-    assert_eq!(bells[0].2, "URL check changed");
+    assert_eq!(bells[0].2, "A watched address was changed");
     assert!(
         bells[0].3.contains("https://old.example.test/"),
         "{bells:?}"
@@ -1475,7 +1475,7 @@ async fn deleting_a_check_with_an_open_alert_replaces_its_card() {
     assert_eq!(bells.len(), 1, "one card, replaced: {bells:?}");
     assert_eq!(bells[0].0, format!("url.monitor:{id}"));
     assert_eq!(bells[0].1, "info");
-    assert_eq!(bells[0].2, "URL check removed");
+    assert_eq!(bells[0].2, "An address is no longer watched");
     assert!(
         bells[0].3.contains("https://gone.example.test/"),
         "{bells:?}"

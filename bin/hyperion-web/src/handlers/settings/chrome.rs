@@ -32,85 +32,85 @@ pub struct Section {
     pub cluster_only: bool,
 }
 
-/// Every Settings page, in sub-navigation order. Grouped by the question the
-/// operator is asking: set the box up, talk to people, keep data safe, keep
-/// people out, run more than one box.
+/// Every Settings page, in overview order. Grouped by the question the
+/// operator is asking: the panel itself, what it tells people, keeping data,
+/// keeping people out and running more than one box.
 pub const SECTIONS: &[Section] = &[
     Section {
         slug: "panel",
-        title: "Panel",
-        group: "Basics",
-        lead: "Where the panel is reached and whether Hyperion updates itself.",
+        title: "The panel",
+        group: "The panel itself",
+        lead: "Where Hyperion lives, how it is reached and which version it runs.",
         cluster_only: false,
     },
     Section {
         slug: "https",
         title: "HTTPS & previews",
-        group: "Basics",
-        lead: "The Let's Encrypt contact, and preview addresses that work before a site's DNS points here.",
+        group: "The panel itself",
+        lead: "Who the certificate authority writes to, and test addresses that work before a website's own domain points here.",
+        cluster_only: false,
+    },
+    Section {
+        slug: "access",
+        title: "Who gets in",
+        group: "The panel itself",
+        lead: "Rules for signing in to the panel. They apply to everyone; a person's own settings are on their profile.",
         cluster_only: false,
     },
     Section {
         slug: "mail",
         title: "Mail",
-        group: "Basics",
-        lead: "How each node sends email: its relay and sender address.",
+        group: "Messages",
+        lead: "How Hyperion sends its own messages from each server. E-mails that websites send are on each website's E-mail tab.",
         cluster_only: false,
     },
     Section {
         slug: "alerts",
         title: "Alerts",
-        group: "Communication",
-        lead: "Who hears about problems, where, in which language and in what words.",
+        group: "Messages",
+        lead: "Who hears about what: by e-mail or chat, in which language and in what words.",
         cluster_only: false,
     },
     Section {
         slug: "letters",
-        title: "Customer letters",
-        group: "Communication",
-        lead: "What site owners receive from you: the care report and the expiry warning.",
+        title: "Letters to customers",
+        group: "Messages",
+        lead: "E-mails Hyperion sends to the owners of websites in your name: the care report and the reminder before a plan runs out.",
         cluster_only: false,
     },
     Section {
         slug: "backups",
         title: "Backups",
         group: "Data",
-        lead: "What is kept, where off-site copies go, how long everything stays.",
+        lead: "The rules every website starts with. A single website can differ; that is set on its own Backups tab.",
         cluster_only: false,
     },
     Section {
         slug: "logs",
-        title: "Log retention",
+        title: "Records",
         group: "Data",
-        lead: "How long each log that records IP or e-mail addresses is kept.",
-        cluster_only: false,
-    },
-    Section {
-        slug: "access",
-        title: "Access",
-        group: "Security",
-        lead: "Who can sign in to the panel, and how they prove it.",
+        lead: "How long records with IP or e-mail addresses are kept. Older ones are deleted by themselves; longer means more to look back on and more disk used.",
         cluster_only: false,
     },
     Section {
         slug: "bans",
-        title: "Brute-force & GeoIP",
-        group: "Security",
-        lead: "When repeated failed logins earn an address a firewall ban, and the country database.",
+        title: "Wrong passwords and countries",
+        group: "Protection and servers",
+        lead: "When Hyperion stops listening to an address that keeps guessing passwords, and the list that tells countries apart. The defaults suit most servers.",
         cluster_only: false,
     },
     Section {
         slug: "antivirus",
         title: "Antivirus",
-        group: "Security",
-        lead: "When each node's ClamAV pass reads its sites' files, and how much memory it waits for.",
+        group: "Protection and servers",
+        lead: "When each server looks through its websites' files for malware, and how much free memory it waits for.",
         cluster_only: false,
     },
     Section {
         slug: "cluster",
-        title: "Cluster",
-        group: "Cluster",
-        lead: "Where new sites go, which nodes are for testing, and how the master talks to its nodes.",
+        title: "Shared between servers",
+        group: "Protection and servers",
+        lead: "Some settings must be the same on every server, or a website behaves differently after it moves. The main server is the source; the others copy from it.",
         cluster_only: true,
     },
 ];
@@ -336,7 +336,7 @@ pub async fn chrome(
         Some(s) => (s.title, s.lead),
         None => (
             "Settings",
-            "Everything that configures this install, by the question it answers.",
+            "Everything that applies to the whole panel rather than to one website. Each line shows what is set now.",
         ),
     };
     let chrome = Chrome {

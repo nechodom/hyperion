@@ -355,6 +355,9 @@ fn every_page_is_reachable_from_the_nav() {
         "/services/mail-diagnostics",
         // Lazy fragment: the PHP versions group's body on Service health.
         "/services/php",
+        // Lazy fragment: the newest audit entries about one website, on its
+        // Activity tab. The log itself is the page.
+        "/audit/recent",
         // Retired page; a redirect to the profile's device list so old
         // bookmarks still land.
         "/settings/sessions",
@@ -1324,64 +1327,30 @@ fn settings_config_forms_follow_the_read_only_switch() {
     assert!(offenders.is_empty(), "{}", offenders.join("\n"));
 }
 
-/// The add-website wizard's step panels and its stepper must list the
-/// same steps.
+/// Add a website is one page: the three questions follow each other and
+/// one button creates the website.
 ///
-/// The wizard shows one `.wizard-step` at a time; the stepper's
-/// `<li data-step="N">` pills drive navigation and JS marks the matching
-/// panel `.is-active`. If a panel's `data-step` has no stepper pill — or
-/// a pill points at a panel that no longer exists — the operator gets a
-/// step they cannot reach, or a pill that activates nothing. That is the
-/// create form's analogue of the blank-tab bug this file already guards
-/// against, so pin the two lists to each other.
+/// It used to be a wizard that showed one `.wizard-step` at a time, driven
+/// by a stepper. A leftover rule or pill from that would hide a question
+/// with no way to reach it, so pin the page to having all three sections
+/// and nothing that hides one.
 #[test]
 fn the_add_website_wizard_steps_match_its_stepper() {
     let body = std::fs::read_to_string(templates_dir().join("hostings_new.html"))
         .expect("read hostings_new.html");
-
-    // data-step values on `<div class="wizard-step …" data-step="N">`.
-    let mut panels = Vec::new();
-    let mut rest = body.as_str();
-    while let Some(start) = rest.find("class=\"wizard-step") {
-        let after = &rest[start..];
-        let tag_end = after.find('>').unwrap_or(after.len());
-        let tag = &after[..tag_end];
-        if let Some(ds) = tag.find("data-step=\"") {
-            let v: String = tag[ds + "data-step=\"".len()..]
-                .chars()
-                .take_while(|c| *c != '"')
-                .collect();
-            if !v.is_empty() {
-                panels.push(v);
-            }
-        }
-        rest = &after[tag_end..];
+    for n in ["1", "2", "3"] {
+        assert!(
+            body.contains(&format!("data-step=\"{n}\"")),
+            "question {n} is missing from the add-website page"
+        );
     }
-    panels.sort();
-    panels.dedup();
-
-    // data-step values on the stepper's `<li data-step="N">` pills.
-    let mut pills = Vec::new();
-    let mut rest = body.as_str();
-    while let Some(start) = rest.find("<li data-step=\"") {
-        let after = &rest[start + "<li data-step=\"".len()..];
-        let v: String = after.chars().take_while(|c| *c != '"').collect();
-        if !v.is_empty() {
-            pills.push(v);
-        }
-        rest = after;
-    }
-    pills.sort();
-    pills.dedup();
-
     assert!(
-        !panels.is_empty(),
-        "no .wizard-step panels found in hostings_new.html — the lint has drifted"
+        !body.contains("<li data-step=\""),
+        "a stepper pill is back; the page has no steps to move between"
     );
-    assert_eq!(
-        panels, pills,
-        "the add-website wizard's step panels {panels:?} and its stepper pills \
-         {pills:?} disagree; every step must appear in both or navigation breaks"
+    assert!(
+        !body.contains(".wizard-step { display: none"),
+        "a rule hides a question on the add-website page"
     );
 }
 

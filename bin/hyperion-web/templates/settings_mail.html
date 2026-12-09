@@ -8,7 +8,7 @@
 {#- A plain GET form with a visible button: submitting on change would
     load another node's page on every arrow key a keyboard user presses. -#}
 <form method="get" action="/settings/mail" class="field" style="max-width:28rem;margin:0 0 1.25rem">
-  <label for="mail-node">Node <span class="hint">each one sends with its own relay</span></label>
+  <label for="mail-node">Server <span class="hint">each one sends with its own relay</span></label>
   <div class="row" style="flex-wrap:nowrap;gap:0.5rem">
     <select id="mail-node" name="node">
       {% for o in picker %}
@@ -21,12 +21,12 @@
 {% endif %}
 
 <fieldset class="group"{{ chrome.ro() }}>
-  <div class="ghead">Outgoing mail{% if chrome.has_nodes %} · {% if is_master %}Master{% else %}{{ node_label }}{% endif %}<span class="scope-tag" title="Every node has its own">Each node</span>{% endif %}</div>
+  <div class="ghead">How messages leave{% if chrome.has_nodes %} · {% if is_master %}Master{% else %}{{ node_label }}{% endif %}<span class="scope-tag" title="Every node has its own">Each server</span>{% endif %}<span class="set-sec-note">Set per server, because each one sends for itself.</span></div>
   <div class="item" id="smtp-relay">
     <div class="row" style="align-items:center;gap:0.6rem;flex-wrap:wrap">
       <h3 style="margin:0">Outgoing relay</h3>
       {% if email_error.is_none() %}
-      {% if email.enabled %}<span class="pill ok">relay on</span>{% else %}<span class="pill warn">relay off</span>{% endif %}
+      {% if email.enabled %}<span class="pill ok">Relay on</span>{% else %}<span class="pill warn">Relay off</span>{% endif %}
       {% if is_master %}
       <span class="grow"></span>
       <button type="button" class="btn small" id="email-autodetect">Detect a local relay</button>
@@ -120,7 +120,7 @@
           Mail sent straight from a VPS to public mailboxes almost always lands in spam.</li>
         <li><strong>SPF</strong> — the receiving server checks that the relay is on the
           permitted-sender list (a DNS TXT record) of the sender address's domain.
-          Each hosting's page shows its own SPF analysis.</li>
+          Each website's page shows its own SPF analysis.</li>
         <li><strong>Sender address</strong> — on a domain you control whose SPF includes
           the relay. A placeholder on somebody else's domain is accepted and then
           silently discarded by the receiver.</li>
@@ -140,7 +140,7 @@
       <h3 style="margin:0">Largest message</h3>
       {% if email_error.is_some() %}
       {% else if email.message_size_limit_mb > 0 %}<span class="pill ok">{{ email.message_size_limit_mb }} MB</span>
-      {% else %}<span class="pill">postfix's own</span>{% endif %}
+      {% else %}<span class="pill">Postfix's own</span>{% endif %}
     </div>
     {% if email_error.is_some() %}
     <p class="text-soft small" style="margin:0.4rem 0 0">Not available while {% if is_master %}the agent{% else %}{{ node_label }}{% endif %} does not answer.</p>
@@ -176,9 +176,14 @@
 </fieldset>
 
 <div class="group">
-  <div class="ghead">Checks{% if chrome.has_nodes %} · {% if is_master %}Master{% else %}{{ node_label }}{% endif %}{% endif %}</div>
+  <div class="ghead">Checks{% if chrome.has_nodes %} · {% if is_master %}Master{% else %}{{ node_label }}{% endif %}{% endif %}<span class="set-sec-note">Is mail getting out from this server right now?</span></div>
   <div class="item" id="mail-test">
-    <h3>Test message</h3>
+    <div class="row" style="align-items:center;gap:0.6rem;flex-wrap:wrap">
+      <h3 style="margin:0">Test message</h3>
+      {% if email_error.is_some() %}<span class="pill warn">Not available</span>
+      {% else if !email.enabled %}<span class="pill muted">Relay off</span>
+      {% else %}<span class="pill muted">Goes to the address you pick</span>{% endif %}
+    </div>
     {% if email_error.is_some() %}
     <p class="text-soft small" style="margin:0">Not available while {% if is_master %}the agent{% else %}{{ node_label }}{% endif %} does not answer.</p>
     {% else if !email.enabled %}

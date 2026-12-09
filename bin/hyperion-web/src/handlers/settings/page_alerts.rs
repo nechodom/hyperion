@@ -40,6 +40,17 @@ struct PageTpl<'a> {
     /// (`en`), not what is set — the Language form is switched off rather
     /// than offering to save a guess.
     lang_error: Option<String>,
+    /// The text around alerts was rewritten (anything but the bare
+    /// placeholders): the Wording row's value.
+    own_wording: bool,
+}
+
+/// Whether any alert template says more than its bare placeholder.
+fn own_wording(n: &hyperion_types::NotificationTemplatesView) -> bool {
+    let set = |v: &str, bare: &str| !v.trim().is_empty() && v.trim() != bare;
+    set(&n.slack_template, "{message}")
+        || set(&n.email_subject_template, "{subject}")
+        || set(&n.email_body_template, "{body}")
 }
 
 pub async fn get_alerts(
@@ -69,6 +80,7 @@ pub async fn get_alerts(
         chrome,
         csrf_token: crate::handlers::session_csrf_token(&state, &ctx),
         csrf_slack_test: csrf_token_for(&state, &ctx, "/settings/slack-test"),
+        own_wording: own_wording(&config.notifications),
         config,
         config_error,
         operator_lang: letters.operator_lang.as_str().to_string(),
@@ -276,6 +288,7 @@ mod tests {
             },
             csrf_token: "session-tok".into(),
             csrf_slack_test: "slack-tok".into(),
+            own_wording: own_wording(&config.notifications),
             config,
             config_error: None,
             operator_lang: lang.into(),

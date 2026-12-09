@@ -183,7 +183,11 @@ pub async fn ensure_on_node(state: &SharedState, node_id: &str, ids: &[i64]) -> 
                 item.original_name
             )
         })?;
-        tracing::info!(node = node_id, asset_id = id, "wp library: copied to node");
+        tracing::info!(
+            node = node_id,
+            asset_id = id,
+            "wp library: copied to server"
+        );
     }
     Ok(())
 }
@@ -242,7 +246,7 @@ pub async fn sync_all(state: &SharedState) {
     let nodes = match crate::handlers::hostings::fetch_remote_nodes(state).await {
         Ok(n) => n,
         Err(e) => {
-            tracing::warn!(error = %e, "wp library sync: node list unavailable");
+            tracing::warn!(error = %e, "wp library sync: server list unavailable");
             return;
         }
     };
@@ -253,7 +257,7 @@ pub async fn sync_all(state: &SharedState) {
                 node = %n.label,
                 copied = r.copied,
                 removed = r.removed,
-                "wp library: synced to node"
+                "wp library: synced to server"
             ),
             Err(e) => tracing::warn!(node = %n.label, error = %e, "wp library: sync failed"),
         }

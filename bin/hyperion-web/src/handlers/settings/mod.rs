@@ -92,10 +92,10 @@ pub(crate) async fn node_email(
     {
         Ok(Ok(RpcResponse::NodeConfigRead(raw))) => email_view_from_masked_toml(&raw),
         Ok(Ok(RpcResponse::Error(e))) => Err(e.to_string()),
-        Ok(Ok(_)) => Err("unexpected answer from the node".into()),
+        Ok(Ok(_)) => Err("unexpected answer from the server".into()),
         // An agent from before NodeConfigRead cannot decode the request.
         Ok(Err(e)) if crate::cluster_sync::is_old_agent(&e) => Err(
-            "it runs an older agent that cannot show its mail settings here — update it from Nodes"
+            "it runs an older agent that cannot show its mail settings here — update it from Servers"
                 .into(),
         ),
         Ok(Err(e)) => Err(e.to_string()),
@@ -966,7 +966,7 @@ pub async fn post_config(
                 Ok(_) => {
                     let mut msg = format!("{label} saved — the agent restarts in about 5 s");
                     if synced && is_master && has_nodes {
-                        msg.push_str("; the other nodes get it within a minute");
+                        msg.push_str("; the other servers get it within a minute");
                     }
                     msg.push('.');
                     chrome::card_url(card, &format!("flash={}{probe}", urlencode(&msg)))
@@ -978,11 +978,11 @@ pub async fn post_config(
                         urlencode(&format!(
                             "{label} saved on this master, but {} did not take it: {}. \
                              Sites on {} keep the previous setting until it is updated — \
-                             the Nodes page shows which nodes have the master's settings.",
+                             the Servers page shows which servers have the master's settings.",
                             if failed.len() == 1 {
-                                "one node"
+                                "one server"
                             } else {
-                                "some nodes"
+                                "some servers"
                             },
                             failed.join("; "),
                             if failed.len() == 1 { "it" } else { "them" },
@@ -1062,7 +1062,7 @@ async fn push_to_unsynced_nodes(
         // here would claim a single-node install; say what happened.
         _ => {
             return Err(vec![
-                "the enrolled-node list could not be read, so no other node was updated"
+                "the enrolled-node list could not be read, so no other server was updated"
                     .to_string(),
             ])
         }
@@ -1191,7 +1191,7 @@ async fn push_to_unsynced_nodes(
         match joined {
             Ok(Ok(())) => ok += 1,
             Ok(Err(why)) => failed.push(why),
-            Err(e) => failed.push(format!("a node update task failed ({e})")),
+            Err(e) => failed.push(format!("a server update task failed ({e})")),
         }
     }
     if failed.is_empty() {
@@ -1324,7 +1324,7 @@ fn card_label(anchor: &str) -> Option<&'static str> {
         "sign-in" => Some("Two-factor sign-in"),
         "hardening" => Some("Channel hardening"),
         "placement" => Some("Placement"),
-        "test-nodes" => Some("Test nodes"),
+        "test-nodes" => Some("Test servers"),
         "preview-address" => Some("Preview address"),
         "trash" => Some("Trash"),
         "alert-templates" => Some("Alert wording"),
@@ -1438,7 +1438,7 @@ pub async fn post_offsite_backfill(
             // lands. The per-site off-site card sends worker sites' owners
             // here too, so a master-only sweep left exactly them behind.
             let mut targets: Vec<(Option<String>, String)> =
-                vec![(None, "master (this server)".to_string())];
+                vec![(None, "main server".to_string())];
             // Not knowing the workers is not "there are none": that becomes a
             // turn of its own, and fails the job so it does not read as
             // estate-wide.
@@ -1516,8 +1516,8 @@ pub async fn post_offsite_backfill(
             let mut last_block = String::new();
             if let Some(problem) = node_list_problem {
                 let outcome = Err(problem);
-                last_block = backfill_node_block("enrolled nodes", &outcome, drop_local);
-                turns.push(("enrolled nodes".to_string(), outcome));
+                last_block = backfill_node_block("enrolled servers", &outcome, drop_local);
+                turns.push(("enrolled servers".to_string(), outcome));
             }
             let (ok, err) = backfill_job_verdict(&turns, drop_local);
             reporter.step("Finished.", 100, &last_block).await;
@@ -1546,7 +1546,7 @@ fn backfill_node_block(
         Ok(r) => r,
         Err(e) => {
             log.push_str(&format!(
-                "NOT RUN:    {e}\n            The backups on this node were not looked at — \
+                "NOT RUN:    {e}\n            The backups on this server were not looked at — \
                  run the copy again once it answers.\n"
             ));
             return log;
@@ -2098,7 +2098,7 @@ pub async fn post_node_wildcard_begin(
         None => {
             return Ok(chrome::back_with_error(
                 "preview-wildcard",
-                "This node has no preview base yet — set the preview address first.",
+                "This server has no preview base yet — set the preview address first.",
             ));
         }
     };
@@ -2753,7 +2753,7 @@ mod tests {
             ("master".to_string(), Ok(clean.clone())),
             (
                 "s5".to_string(),
-                Err("node s5 unreachable: TCP connect refused".to_string()),
+                Err("server s5 unreachable: TCP connect refused".to_string()),
             ),
         ];
         let block = backfill_node_block(&turns[0].0, &turns[0].1, false);

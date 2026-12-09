@@ -590,6 +590,9 @@ pub struct AuditRow {
     /// A payload that isn't a JSON object, shown as-is.
     payload_raw: String,
     when_ago: String,
+    /// Hour and minute in the panel's time zone, for the row; the day is the
+    /// group's heading.
+    when_hm: String,
     when_abs: String,
     actor: String,
     actor_uid: i64,
@@ -721,6 +724,7 @@ fn audit_row(e: AuditEntryWire, sel: &Selection) -> AuditRow {
         fields,
         payload_raw,
         when_ago: crate::handlers::stats::fmt_ago(&e.ts),
+        when_hm: fmt_local(e.ts, "%H:%M"),
         when_abs: fmt_local(e.ts, "%Y-%m-%d %H:%M:%S %:z"),
         actor: e.actor_label,
         actor_uid: e.actor_uid,
@@ -943,6 +947,93 @@ pub async fn get_audit(
         node_auth_warning: fetched.node_auth_warning,
     };
     Ok(Html(tpl.render()?).into_response())
+}
+
+// ── Recent changes for one subject ───────────────────────────────────────
+
+/// Rows the "What changed" block on a website's Activity tab shows.
+const RECENT_ROWS: usize = 8;
+/// Entries asked for, before the ones about other subjects are dropped.
+const RECENT_FETCH: usize = 60;
+
+#[derive(Template)]
+#[template(path = "_audit_recent.html")]
+struct RecentTpl {
+    rows: Vec<AuditRow>,
+    /// The audit log with the same search, for everything older.
+    more_href: String,
+    /// Servers whose entries are missing from the list.
+    missing: String,
+}
+
+/// `GET /audit/recent?q=<text>` — the newest entries about one subject, as a
+/// fragment a page swaps in. The same search as the log's own box, so the
+/// "see all" link under it lands on a list that starts with these rows.
+///
+/// The log is cross-tenant: without `AuditView` the answer is empty and the
+/// block that asked for it stays out of the page.
+pub async fn get_recent(
+    State(state): State<SharedState>,
+    ctx: AuthCtx,
+    Query(query): Query<AuditQuery>,
+) -> Result<Response, AppError> {
+    if !ctx.can(Capability::AuditView) {
+        return Ok(Html(String::new()).into_response());
+    }
+    let sel = Selection::from_query(&AuditQuery {
+        q: query.q,
+        ..AuditQuery::default()
+    });
+    if sel.q.is_empty() {
+        return Ok(Html(String::new()).into_response());
+    }
+    let (mut rows, missing) = recent_about(&state, &sel.q, RECENT_FETCH).await?;
+    rows.truncate(RECENT_ROWS);
+    let tpl = RecentTpl {
+        rows: rows.into_iter().map(|e| audit_row(e, &sel)).collect(),
+        more_href: sel.href("", "", None),
+        missing: missing.join(", "),
+    };
+    Ok(Html(tpl.render()?).into_response())
+}
+
+/// The newest entries whose subject is exactly `subject` (a website's
+/// domain), newest first, from every server, plus the servers that did not
+/// answer. Ids are swapped for domains before the comparison, so an entry
+/// recorded against the website's id is found too.
+///
+/// The search underneath is a substring one ("example.com" also finds
+/// "shop.example.com"), so `fetch` entries are asked for and only the exact
+/// ones are kept. The caller decides who may see the result: the log is
+/// cross-tenant.
+pub(crate) async fn recent_about(
+    state: &SharedState,
+    subject: &str,
+    fetch_limit: usize,
+) -> Result<(Vec<AuditEntryWire>, Vec<String>), AppError> {
+    let sel = Selection {
+        q: subject.trim().to_string(),
+        action: String::new(),
+        cat: "",
+        since: String::new(),
+        before: None,
+    };
+    if sel.q.is_empty() {
+        return Ok((Vec::new(), Vec::new()));
+    }
+    let now = hyperion_types::now_secs();
+    let names = hosting_names(state).await;
+    let alt = alt_needles(&sel.q, &names);
+    let filter = sel.filter(now, fetch_limit, alt);
+    let fetched = fetch(state, &filter).await?;
+    let (mut rows, _) = merge_page(&fetched.batches, fetch_limit);
+    name_targets(&mut rows, &names);
+    rows.retain(|e| {
+        e.target
+            .as_deref()
+            .is_some_and(|t| t.eq_ignore_ascii_case(&sel.q))
+    });
+    Ok((rows, fetched.missing))
 }
 
 // ── CSV export ──────────────────────────────────────────────────────────

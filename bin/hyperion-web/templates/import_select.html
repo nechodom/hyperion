@@ -1,90 +1,91 @@
 {% extends "base.html" %}
-{% block title %}Choose sites to import · Hyperion{% endblock %}
+{% block title %}Choose what to bring over · Hyperion{% endblock %}
 {% block main %}
+
+<nav class="site-crumbs" aria-label="Breadcrumb">
+  <a href="/import">Import</a>
+  <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 6 15 12 9 18"/></svg>
+  <span>From your {% if source_kind == "hestiacp" %}HestiaCP{% else if source_kind == "cloudpanel" %}CloudPanel{% else %}{{ source_kind }}{% endif %} server</span>
+</nav>
 
 <div class="page-header">
   <div>
-    <h1>Choose sites to import</h1>
-    <div class="subtitle">From your <strong>{{ source_kind }}</strong> server — {{ sites.len() }} site(s) found. Tick the ones you want; the waiting source exports just those and streams them here.</div>
+    <h1>Here is what we found. Choose what to bring over.</h1>
+    <div class="subtitle">Nothing has been changed yet, here or on the old server. The waiting old server sends just the websites you tick; they keep running there until you point their domains here.</div>
   </div>
-  <span class="grow"></span>
-  <div class="actions"><a class="btn small ghost" href="/import">← Back</a></div>
 </div>
 
-<div class="card">
-  {# The page's JS folds the ticked rows into the hidden `config` JSON field on
-     submit (one object per chosen site: source/target/profile/billing). All
-     boxes start ticked — a migration usually means "import everything". #}
-  <form method="post" action="/import/select" onsubmit="return hypBuildImportConfig(this);">
-    <input type="hidden" name="_csrf" value="{{ csrf_token }}">
-    <input type="hidden" name="id" value="{{ token_id }}">
-    <input type="hidden" name="config" value="">
-    <label class="field-checkbox" style="margin-bottom:.6rem">
-      <input type="checkbox" checked
-             onclick="var ck=this.checked;this.closest('form').querySelectorAll('.hyp-site').forEach(function(c){c.checked=ck;});">
-      <strong>Select all</strong>
-    </label>
-    {# Sites can be imported in several batches, and on a source box with a
-       small disk they HAVE to be: the export stages a copy and then packs it
-       into an archive beside itself, so packing needs roughly twice the site
-       files plus room for the database dumps. An operator who picks blind
-       finds that out when the export refuses — so the figure is here, next to
-       the boxes they are ticking. #}
-    <p class="text-soft small" id="hyp-selected-total" style="margin:.4rem 0 0"></p>
-    <div class="table-wrap">
-      <table class="table">
-        <thead>
-          <tr>
-            <th></th>
-            <th>Source site</th>
-            <th style="text-align:right">Size</th>
-            <th>Import as</th>
-            {% if !profiles.is_empty() %}<th>Profile</th><th>Bill from</th>{% endif %}
-          </tr>
-        </thead>
-        <tbody>
-        {% for s in sites %}
-          <tr class="hyp-row" data-source="{{ s.domain }}" data-bytes="{{ s.size_bytes }}">
-            <td><input type="checkbox" class="hyp-site" checked></td>
-            <td>
-              <strong>{{ s.domain }}</strong>
-              <div class="text-soft small">{{ s.owner }} · PHP {{ s.php }} · {{ s.dbs }} DB{% if s.dbs != 1 %}s{% endif %}</div>
-            </td>
-            {# Site files only — the database dumps are not measurable until
-               they are taken, and the export budgets ~20% on top for them. #}
-            <td class="numeric" style="text-align:right;white-space:nowrap">{{ s.size }}</td>
-            <td>
-              <input type="text" class="hyp-target" value="{{ s.domain }}" autocomplete="off"
-                     spellcheck="false" style="min-width:14rem">
-            </td>
-            {% if !profiles.is_empty() %}
-            <td>
-              <select class="hyp-profile">
-                <option value="0">— none —</option>
-                {% for p in profiles %}
-                  <option value="{{ p.id }}">{{ p.name }}{% if p.price != "—" %} · {{ p.price }}{% endif %}</option>
-                {% endfor %}
-              </select>
-            </td>
-            <td><input type="date" class="hyp-bill"></td>
-            {% endif %}
-          </tr>
-        {% endfor %}
-        </tbody>
-      </table>
+{# The page's JS folds the ticked rows into the hidden `config` JSON field on
+   submit (one object per chosen site: source/target/profile/billing). All
+   boxes start ticked — a migration usually means "import everything". #}
+<form method="post" action="/import/select" class="wz" onsubmit="return hypBuildImportConfig(this);">
+  <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+  <input type="hidden" name="id" value="{{ token_id }}">
+  <input type="hidden" name="config" value="">
+
+  <section class="wz-q">
+    <div class="imp-head">
+      <h2>{{ sites.len() }} website{% if sites.len() != 1 %}s{% endif %} on the old server</h2>
+      {# Sites can be imported in several batches, and on a source box with a
+         small disk they HAVE to be: the export stages a copy and then packs it
+         into an archive beside itself, so packing needs roughly twice the site
+         files plus room for the database dumps. An operator who picks blind
+         finds that out when the export refuses — so the figure is here, next to
+         the boxes they are ticking. #}
+      <p class="imp-total" id="hyp-selected-total"></p>
     </div>
-    <p class="text-soft small" style="margin:.6rem 0 0">
-      <strong>Import as</strong> renames the site at import — keep the subdomain, swap the base domain
-      (e.g. <code>shop.old.cz</code> → <code>shop.new.cz</code>). WordPress URLs are rewritten automatically.
-      {% if !profiles.is_empty() %}A <strong>profile</strong> applies limits + price; <strong>Bill from</strong> sets the first billing date (else it starts one interval from now).{% endif %}
+    <div class="wz-box imp-sites">
+      <label class="list-row imp-all">
+        <input type="checkbox" checked
+               onclick="var ck=this.checked;this.closest('form').querySelectorAll('.hyp-site').forEach(function(c){c.checked=ck;});">
+        <span class="list-row-main"><strong>Select all</strong></span>
+      </label>
+      {% for s in sites %}
+      <div class="list-row hyp-row" data-source="{{ s.domain }}" data-bytes="{{ s.size_bytes }}">
+        <input type="checkbox" class="hyp-site" checked aria-label="Import {{ s.domain }}">
+        <span class="list-row-main">
+          <strong>{{ s.domain }}</strong>
+          {# Site files only — the database dumps are not measurable until
+             they are taken, and the export budgets ~20% on top for them. #}
+          <span class="list-row-sub">{{ s.owner }} · PHP {{ s.php }} · {{ s.dbs }} database{% if s.dbs != 1 %}s{% endif %} · {{ s.size }}</span>
+        </span>
+        <span class="list-row-end imp-fields">
+          <label class="imp-field"><span>Bring in as</span>
+            <input type="text" class="hyp-target" value="{{ s.domain }}" autocomplete="off" spellcheck="false">
+          </label>
+          {% if !profiles.is_empty() %}
+          <label class="imp-field"><span>Plan</span>
+            <select class="hyp-profile">
+              <option value="0">None</option>
+              {% for p in profiles %}
+                <option value="{{ p.id }}">{{ p.name }}{% if p.price != "—" %} · {{ p.price }}{% endif %}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <label class="imp-field"><span>Bill from</span><input type="date" class="hyp-bill"></label>
+          {% endif %}
+        </span>
+      </div>
+      {% endfor %}
+    </div>
+    <p class="help">
+      <strong>Bring in as</strong> renames the website on the way: keep the subdomain, swap the base domain
+      (for example <code>shop.old.example</code> → <code>shop.new.example</code>). WordPress links are rewritten for you.
+      {% if !profiles.is_empty() %}A <strong>plan</strong> sets limits and the price; <strong>Bill from</strong> sets the first billing date (otherwise it is one period from now).{% endif %}
     </p>
-    <div style="margin-top:1rem;display:flex;gap:.5rem;flex-wrap:wrap">
-      <button class="btn primary" type="submit">Import selected</button>
-      <a class="btn ghost" href="/import">Cancel</a>
-    </div>
-    <p class="text-soft small" style="margin:.7rem 0 0">Mail &amp; DNS are out of scope (reported, never imported). You can close the terminal on the source — it keeps waiting until you click Import here.</p>
-  </form>
-</div>
+  </section>
+
+  <div class="wz-info">
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><line x1="12" y1="11" x2="12" y2="16"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+    <div>Mailboxes and DNS records are listed but never brought in. You can close the terminal on the old server; it keeps waiting until you press Import here.</div>
+  </div>
+
+  <div class="wz-actions">
+    <a class="btn" href="/import">Back</a>
+    <span class="grow"></span>
+    <button class="btn primary lg" type="submit">Import the selected websites</button>
+  </div>
+</form>
 
 <script>
 // Running total of what is ticked, so the operator sees the number that decides
@@ -120,13 +121,13 @@
     if (n === 0) { out.textContent = 'Nothing selected.'; return; }
     var size = (unknown > 0 ? 'at least ' : '') + human(bytes);
     var tail = unknown > 0
-      ? ' (' + unknown + ' site(s) could not be measured on the source)'
+      ? ' (' + unknown + ' could not be measured on the old server)'
       : '';
     // Packing stages a copy and then archives it beside itself, and budgets
     // ~20% for database dumps — the same arithmetic the exporter applies.
     var need = human(Math.round(bytes * 1.2 * 2) + 512 * 1024 * 1024);
-    out.textContent = n + ' site(s) selected · ' + size + ' of site files' + tail +
-      ' · the source server needs about ' + need + ' free to pack this batch.';
+    out.textContent = n + ' selected · ' + size + ' of files' + tail +
+      ' · the old server needs about ' + need + ' free to pack them.';
   }
   document.addEventListener('change', function (e) {
     if (e.target && e.target.classList && e.target.classList.contains('hyp-site')) render();
@@ -156,7 +157,7 @@ function hypBuildImportConfig(form) {
     }
     out.push(obj);
   }
-  if (out.length === 0) { alert('Tick at least one site to import.'); return false; }
+  if (out.length === 0) { alert('Tick at least one website to import.'); return false; }
   form.config.value = JSON.stringify(out);
   return true;
 }

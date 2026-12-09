@@ -214,7 +214,7 @@ mod tests {
         assert!(html.contains(r#"id="f2b_lookback_human">never escalates<"#));
         // fail2ban is synced now; the per-host warning must not come back.
         assert!(!html.contains("This form edits"));
-        assert!(html.contains("All nodes"));
+        assert!(html.contains("All servers"));
     }
 
     #[test]

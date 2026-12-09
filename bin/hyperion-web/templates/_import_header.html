@@ -4,30 +4,39 @@
     switcher never offers a tab that would bounce the operator home. -#}
 <div class="page-header">
   <div>
-    <h1>Import</h1>
-    <div class="subtitle">Bring sites and their databases into Hyperion. <strong>CloudPanel</strong> and <strong>HestiaCP</strong> servers: run one command on the source (no SSH key handed over), or let a node read them over SSH. <strong>A WordPress site anywhere else</strong>: install a plugin in its wp-admin. Another Hyperion node: paste its transfer file link.</div>
+    <h1>Bring websites in</h1>
+    <div class="subtitle">Move a website here from somewhere else. Pick where it lives now; Hyperion shows what it found and what it will create before anything changes. The old website keeps running until you point the domain here.</div>
   </div>
 </div>
 
-<nav class="search-segments import-sources" aria-label="Import source">
-  <a class="seg {% if import_tab == "command" %}active{% endif %}" href="/import"
+<h2 class="site-h sec-h" style="margin-top:0">Where is the website now?</h2>
+<nav class="import-sources src-cards" aria-label="Where the website is now">
+  <a class="src-card {% if import_tab == "command" %}active{% endif %}" href="/import"
      data-require-caps="panel_import"
      {% if import_tab == "command" %}aria-current="page"{% endif %}>
-    One command on the source
+    <strong>Another hosting panel</strong>
+    <span>CloudPanel or HestiaCP. Brings websites, databases, mail settings and schedules.</span>
+    <span class="src-need">You need: to run one command on the old server.</span>
   </a>
-  <a class="seg {% if import_tab == "ssh" %}active{% endif %}" href="/import/ssh"
+  <a class="src-card {% if import_tab == "ssh" %}active{% endif %}" href="/import/ssh"
      data-require-caps="panel_import"
      {% if import_tab == "ssh" %}aria-current="page"{% endif %}>
-    Over SSH or in place
+    <strong>A panel, read over SSH</strong>
+    <span>The same panels, when Hyperion may log in to the old server itself, or sits on it.</span>
+    <span class="src-need">You need: an SSH login to the old server.</span>
   </a>
-  <a class="seg {% if import_tab == "wordpress" %}active{% endif %}" href="/import/wordpress"
+  <a class="src-card {% if import_tab == "wordpress" %}active{% endif %}" href="/import/wordpress"
      data-require-caps="panel_import"
      {% if import_tab == "wordpress" %}aria-current="page"{% endif %}>
-    WordPress plugin
+    <strong>Just a WordPress website</strong>
+    <span>Install a small plugin on the old website and it sends itself here.</span>
+    <span class="src-need">You need: admin access to that WordPress.</span>
   </a>
-  <a class="seg {% if import_tab == "hyperion" %}active{% endif %}" href="/import/hyperion"
+  <a class="src-card {% if import_tab == "hyperion" %}active{% endif %}" href="/import/hyperion"
      data-require-caps="hosting_migrate_clone"
      {% if import_tab == "hyperion" %}aria-current="page"{% endif %}>
-    From another Hyperion node
+    <strong>Another Hyperion</strong>
+    <span>Move or copy a website between two Hyperion installations.</span>
+    <span class="src-need">You need: an export file or a link from the other panel.</span>
   </a>
 </nav>

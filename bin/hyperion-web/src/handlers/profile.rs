@@ -87,14 +87,12 @@ fn build_verdict(user: Option<&WebUserSummary>, gated: bool, live_devices: usize
         return if u.totp_required || gated {
             Verdict {
                 tone: "err",
-                text: "Two-factor authentication is required for your role and is not set up."
-                    .into(),
+                text: "Two-step login is required for your role and is not set up.".into(),
             }
         } else {
             Verdict {
                 tone: "warn",
-                text: "Two-factor authentication is off \u{2014} a password alone protects this account."
-                    .into(),
+                text: "Two-step login is off. Only a password protects this account.".into(),
             }
         };
     }
@@ -102,9 +100,7 @@ fn build_verdict(user: Option<&WebUserSummary>, gated: bool, live_devices: usize
         Some(0) => {
             return Verdict {
                 tone: "warn",
-                text:
-                    "No backup codes left \u{2014} lose your authenticator and you cannot sign in."
-                        .into(),
+                text: "No backup codes left. If you lose your phone you cannot sign in.".into(),
             }
         }
         Some(n) if n <= LOW_BACKUP_CODES => {
@@ -121,7 +117,7 @@ fn build_verdict(user: Option<&WebUserSummary>, gated: bool, live_devices: usize
     Verdict {
         tone: "ok",
         text: format!(
-            "Account protected \u{2014} two-factor on, signed in on {live_devices} device{}.",
+            "Your account is well protected. Two-step login is on, signed in on {live_devices} device{}.",
             if live_devices == 1 { "" } else { "s" }
         ),
     }

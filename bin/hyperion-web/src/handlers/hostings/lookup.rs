@@ -36,7 +36,7 @@ pub async fn find_hosting_anywhere(
             // worth seeing rather than something to route around.
             tracing::error!(
                 asked = ?sel, got = %d.id.as_str(), domain = %d.domain,
-                "master answered HostingGet with a different hosting"
+                "master answered HostingGet with a different website"
             );
             return Err(AppError::NotFound);
         }
@@ -79,7 +79,7 @@ pub async fn find_hosting_anywhere(
                 tracing::error!(
                     node = %n.node_id, asked = ?sel,
                     got_id = %d.id.as_str(), got_domain = %d.domain,
-                    "SECURITY: node answered HostingGet with a hosting that was not asked for"
+                    "SECURITY: server answered HostingGet with a website that was not asked for"
                 );
                 continue;
             }

@@ -224,6 +224,7 @@ pub(super) fn php_alerts(runtimes: &[PhpRuntime]) -> Vec<DashboardAlert> {
         let b = &r.branch;
         match v.state {
             PhpPatchState::Unfixable => out.push(DashboardAlert {
+                title: String::new(),
                 kind: "php_unfixable".into(),
                 severity: "error".into(),
                 message: if live > 0 {
@@ -251,6 +252,7 @@ pub(super) fn php_alerts(runtimes: &[PhpRuntime]) -> Vec<DashboardAlert> {
                         .map(|((a, b, c), _)| format!("{a}.{b}.{c}"))
                         .unwrap_or_else(|| r.branch.clone());
                 out.push(DashboardAlert {
+                    title: String::new(),
                     kind: "php_outdated".into(),
                     severity: "error".into(),
                     message: format!(

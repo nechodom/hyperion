@@ -6,11 +6,14 @@
   <div>
     <h1>Monitoring</h1>
     <div class="subtitle">
-      Every hosting across the cluster with HTTP availability monitoring enabled{% if show_urls %}, and the URL checks the master runs from outside{% endif %}.
-      Sorted <strong>alerting first</strong>, then by lowest success rate.
+      On a timetable Hyperion opens each address the way a visitor would and notes whether it answered and how fast. When one stops answering, the people set for alerts get a message.
+      The ones not answering are first{% if show_urls %}; addresses outside your websites that you asked to be watched are below{% endif %}.
     </div>
   </div>
   <div class="grow"></div>
+  {% if show_urls && can_manage_urls %}
+  <div class="actions"><a class="btn primary" href="/monitoring?new=1#url-form">Watch another address</a></div>
+  {% endif %}
 </div>
 
 {% include "_node_auth_banner.html" %}
@@ -28,32 +31,117 @@
   </div>
 {% endif %}
 
-<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(13rem, 100%), 1fr));gap:1rem;margin-bottom:1.2rem">
-  <div class="card" style="padding:1rem 1.2rem">
-    <div class="text-soft small">Alerting</div>
-    <div style="font-size:1.6rem;font-weight:700;color:var(--danger);margin-top:0.2rem">{{ alerting_count }}</div>
-  </div>
-  <div class="card" style="padding:1rem 1.2rem">
-    <div class="text-soft small">Healthy</div>
-    <div style="font-size:1.6rem;font-weight:700;color:var(--success);margin-top:0.2rem">{{ healthy_count }}</div>
-  </div>
-  <div class="card" style="padding:1rem 1.2rem">
-    <div class="text-soft small">No samples yet</div>
-    <div style="font-size:1.6rem;font-weight:700;color:var(--text-soft);margin-top:0.2rem">{{ unknown_count }}</div>
+{% if alerting_count + healthy_count + unknown_count > 0 %}
+<div class="svc-verdict {% if alerting_count > 0 %}err{% else if unknown_count > 0 %}warn{% else %}ok{% endif %}">
+  <span class="dot"></span>
+  <span>
+    {% if alerting_count == 1 %}1 of {{ alerting_count + healthy_count + unknown_count }} addresses is not answering.
+    {% else if alerting_count > 0 %}{{ alerting_count }} of {{ alerting_count + healthy_count + unknown_count }} addresses are not answering.
+    {% else if healthy_count == 0 %}No address has been checked yet.
+    {% else %}Every watched address is answering.{% endif %}
+  </span>
+  <span class="svc-counts small">{{ healthy_count }} answering{% if unknown_count > 0 %} · {{ unknown_count }} not checked yet{% endif %}</span>
+</div>
+{% endif %}
+
+
+
+{% if items.is_empty() %}
+<div class="card">
+  <div class="empty">
+    <h3>Nothing is watched yet</h3>
+    <p class="text-soft">
+      Turn the uptime check on for a website on its Activity tab. Hyperion then opens it
+      on a timetable and tells you when it stops answering.
+    </p>
+    {% include "_node_auth_empty_note.html" %}
   </div>
 </div>
+{% else %}
+{# Three views of one table. The rows carry their state; the buttons hide
+   the others in the browser, so nothing is asked twice. #}
+<nav class="search-segments mon-filter" aria-label="Which addresses to show" hidden>
+  <button type="button" class="seg active" data-mon="all" aria-pressed="true">All <span class="seg-n">{{ alerting_count + healthy_count + unknown_count }}</span></button>
+  <button type="button" class="seg" data-mon="alerting" aria-pressed="false">Not answering <span class="seg-n">{{ alerting_count }}</span></button>
+  <button type="button" class="seg" data-mon="ok" aria-pressed="false">Answering <span class="seg-n">{{ healthy_count }}</span></button>
+</nav>
+<div class="mon-bar-row">
+  {# The filter buttons are moved in here by the script below; the legend
+     names the four bars. #}
+  <div class="mon-legend" aria-hidden="true">
+    <span><i class="hr-bar up"></i>answered</span>
+    <span><i class="hr-bar slow"></i>slow</span>
+    <span><i class="hr-bar down"></i>did not answer</span>
+    <span><i class="hr-bar none"></i>no check</span>
+  </div>
+</div>
+<div class="card no-pad-table" id="mon-table">
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Address</th>
+          <th>Now</th>
+          <th>Last 24 hours, one bar per hour</th>
+          <th>Answered</th>
+          <th>Speed</th>
+          <th><span class="sr-only">Change</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in items %}
+        <tr data-mon-state="{% if r.it.alert_state == "alerting" %}alerting{% else if r.it.alert_state == "unknown" %}unknown{% else %}ok{% endif %}">
+          <td>
+            <a href="/hostings/{{ r.it.hosting_id }}#monitor"><strong>{{ r.it.domain }}</strong></a>
+            <div class="cell-sub">{% if r.it.url_path == "/" %}Home page{% else %}{{ r.it.url_path }}{% endif %} · {{ r.it.node_id }}</div>
+          </td>
+          <td class="nowrap"{% if r.it.last_sampled_at != 0 %} title="Last checked {{ crate::handlers::stats::fmt_ago(r.it.last_sampled_at) }}"{% endif %}>
+            {% if r.it.alert_state == "alerting" %}
+              <span class="pill err">Down, {{ r.it.consecutive_fails }} checks failed</span>
+            {% else if r.it.alert_state == "unknown" %}
+              <span class="pill muted">Not checked yet</span>
+            {% else %}
+              <span class="pill ok">Up</span>
+            {% endif %}
+          </td>
+          <td>
+            <div class="hr-strip" role="img" aria-label="{{ r.strip.label }}">
+              {%- for b in r.strip.bars %}<span class="hr-bar {{ b.state }}" data-tip="{{ b.tip }}"></span>{% endfor -%}
+            </div>
+          </td>
+          <td class="numeric">
+            {% if r.it.samples_24h == 0 %}
+              <span class="text-soft">No checks yet</span>
+            {% else if r.it.success_pct_24h >= 99 %}
+              {{ r.it.success_pct_24h }}%
+            {% else if r.it.success_pct_24h >= 95 %}
+              <span class="tone-warn">{{ r.it.success_pct_24h }}%</span>
+            {% else %}
+              <span class="tone-err">{{ r.it.success_pct_24h }}%</span>
+            {% endif %}
+          </td>
+          <td class="numeric nowrap">
+            {% if r.speed.is_empty() %}<span class="text-soft">No answer</span>
+            {% else %}{{ r.speed }}{% endif %}
+          </td>
+          <td class="right"><a class="row-link" href="/hostings/{{ r.it.hosting_id }}#uptime">Change</a></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+<p class="list-foot">Every website can have its home page watched. Turn the check on or change it on the website's Activity tab.</p>
+{% endif %}
 
 {% if show_urls %}
 <div class="group" id="url-checks">
   <div class="ghead">
-    URL checks
-    {% if can_manage_urls %}
-    <div class="ghead-tools"><a class="btn small" href="/monitoring?new=1#url-form">Add a URL check</a></div>
-    {% endif %}
+    Other addresses you asked to be watched
   </div>
   {% if urls.is_empty() %}
   <div class="item">
-    <p class="text-soft small" style="margin:0">No URL checks yet. Add an address to have the master fetch it on an interval and alert when it stops answering properly.</p>
+    <p class="text-soft small" style="margin:0">None yet. Add an address and the main server opens it on a timetable and tells you when it stops answering.</p>
   </div>
   {% endif %}
   {% for u in urls %}
@@ -63,19 +151,22 @@
       <div class="svc-facts small">
         <span>{{ u.interval }}</span>
         <span>{{ u.expects }}</span>
-        <span>node: {{ u.node }}</span>
+        <span>server: {{ u.node }}</span>
         <span>last probe {{ u.last_probe }}</span>
         {% if let Some((label, tone)) = u.cert %}<span{% if !tone.is_empty() %} class="{{ tone }}"{% endif %}>{{ label }}</span>{% endif %}
       </div>
       {% if let Some(e) = u.last_error %}<div class="small" style="color:var(--danger)">{{ e }}</div>{% endif %}
     </div>
+    <div class="hr-strip hide-on-phone" role="img" aria-label="{{ u.strip.label }}">
+      {%- for b in u.strip.bars %}<span class="hr-bar {{ b.state }}" data-tip="{{ b.tip }}"></span>{% endfor -%}
+    </div>
     <div class="right numeric hide-on-phone" style="min-width:5rem">
       <span{% if !u.success_tone.is_empty() %} style="color:{{ u.success_tone }}"{% endif %}>{{ u.success }}</span>
       <div class="text-soft small">{{ u.avg }}</div>
     </div>
-    {% if u.state == "alerting" %}<span class="pill err">ALERTING</span>
-    {% else if u.state == "unknown" %}<span class="pill muted">NO SAMPLES</span>
-    {% else %}<span class="pill ok">OK</span>{% endif %}
+    {% if u.state == "alerting" %}<span class="pill err">Not answering</span>
+    {% else if u.state == "unknown" %}<span class="pill muted">Not checked yet</span>
+    {% else %}<span class="pill ok">Answering</span>{% endif %}
     {% if can_manage_urls %}
     <div class="svc-actions">
       <a class="btn small ghost" href="{{ u.edit_href }}">Change</a>
@@ -98,78 +189,35 @@
 {% include "_url_monitors.html" %}
 {% endif %}
 
-{% if items.is_empty() %}
-<div class="card">
-  <div class="empty">
-    <h3>No monitors yet</h3>
-    <p class="text-soft">
-      Enable HTTP monitoring on any hosting from its <em>Observability</em> tab
-      to track availability here. Probes run every 5 min by default; failures
-      trigger email, Slack, or webhook alerts once the configured streak is reached.
-    </p>
-    {% include "_node_auth_empty_note.html" %}
+<section class="note-box" data-require-caps="settings_manage">
+  <div>
+    <h2>Who gets the message</h2>
+    <p>An address must fail several times in a row before anyone is disturbed, and you get one more message when it is back.</p>
   </div>
-</div>
-{% else %}
-<div class="card no-pad-table">
-  <div class="table-wrap">
-    <table>
-      <thead>
-        <tr>
-          <th>Domain</th>
-          <th>State</th>
-          <th class="right">Success · 24 h</th>
-          <th class="right">Avg ms</th>
-          <th class="right hide-on-phone">Samples · 24 h</th>
-          <th class="hide-on-phone">Path</th>
-          <th class="hide-on-phone">Node</th>
-          <th class="hide-on-phone">Last probe</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for it in items %}
-        <tr>
-          <td>
-            <a href="/hostings/{{ it.hosting_id }}#monitor"><strong>{{ it.domain }}</strong></a>
-          </td>
-          <td>
-            {% if it.alert_state == "alerting" %}
-              <span class="pill err">ALERTING · {{ it.consecutive_fails }} fails</span>
-            {% else if it.alert_state == "unknown" %}
-              <span class="pill" style="background:var(--surface-2);color:var(--text-soft)">NO SAMPLES</span>
-            {% else %}
-              <span class="pill ok">OK</span>
-            {% endif %}
-          </td>
-          <td class="right numeric">
-            {% if it.samples_24h == 0 %}
-              <span class="text-soft">—</span>
-            {% else if it.success_pct_24h >= 99 %}
-              <span style="color:var(--success)">{{ it.success_pct_24h }}%</span>
-            {% else if it.success_pct_24h >= 95 %}
-              <span style="color:var(--warn)">{{ it.success_pct_24h }}%</span>
-            {% else %}
-              <span style="color:var(--danger)">{{ it.success_pct_24h }}%</span>
-            {% endif %}
-          </td>
-          <td class="right numeric">
-            {% if it.avg_response_ms_24h == 0 %}<span class="text-soft">—</span>
-            {% else %}{{ it.avg_response_ms_24h }} ms{% endif %}
-          </td>
-          <td class="right numeric hide-on-phone">{{ it.samples_24h }}</td>
-          <td class="hide-on-phone text-soft small"><code>{{ it.url_path }}</code></td>
-          <td class="hide-on-phone">
-            <span class="tag">{{ it.node_id }}</span>
-          </td>
-          <td class="hide-on-phone text-soft small">
-            {% if it.last_sampled_at == 0 %}—{% else %}{{ crate::handlers::stats::fmt_ago(it.last_sampled_at) }}{% endif %}
-          </td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
-</div>
-{% endif %}
+  <a class="btn" href="/settings/mail">Change recipients</a>
+</section>
 
+<script>
+(function () {
+  'use strict';
+  var nav = document.querySelector('.mon-filter');
+  var table = document.getElementById('mon-table');
+  if (!nav || !table) return;
+  nav.hidden = false;
+  var row = document.querySelector('.mon-bar-row');
+  if (row) row.insertBefore(nav, row.firstChild);
+  nav.addEventListener('click', function (ev) {
+    var b = ev.target.closest('button[data-mon]');
+    if (!b) return;
+    var want = b.getAttribute('data-mon');
+    nav.querySelectorAll('button[data-mon]').forEach(function (o) {
+      o.classList.toggle('active', o === b);
+      o.setAttribute('aria-pressed', o === b ? 'true' : 'false');
+    });
+    table.querySelectorAll('tr[data-mon-state]').forEach(function (tr) {
+      tr.hidden = want !== 'all' && tr.getAttribute('data-mon-state') !== want;
+    });
+  });
+})();
+</script>
 {% endblock %}

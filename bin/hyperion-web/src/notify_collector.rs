@@ -46,7 +46,7 @@ pub async fn collect_once(state: &SharedState) -> i64 {
     let nodes = match crate::handlers::hostings::fetch_remote_nodes(state).await {
         Ok(n) => n,
         Err(e) => {
-            tracing::debug!(error = %e, "notifications: node list failed");
+            tracing::debug!(error = %e, "notifications: server list failed");
             return 0;
         }
     };

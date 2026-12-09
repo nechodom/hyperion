@@ -246,7 +246,7 @@ pub(super) fn spf_card_error(selector: &str, domain: &str, why: &str) -> Respons
         Ok(html) => Html(html).into_response(),
         // The template itself failed — plain text still beats a spinner.
         Err(e) => Html(format!(
-            "<div class=\"card hover\"><h2>Email DNS (SPF)</h2>\
+            "<div class=\"card hover\"><h2>Allowed sender (SPF)</h2>\
              <p class=\"muted\">Could not render the SPF card: {e}</p></div>"
         ))
         .into_response(),

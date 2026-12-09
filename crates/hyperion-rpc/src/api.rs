@@ -145,6 +145,23 @@ pub trait AgentApi: Send + Sync + 'static {
         math: Option<bool>,
     ) -> Result<hyperion_types::formguard::FormGuardView, RpcError>;
 
+    /// Whether a one-time WordPress login can be offered for a hosting;
+    /// `admins` also lists the site's administrators.
+    async fn wp_login_view(
+        &self,
+        sel: HostingSelector,
+        admins: bool,
+    ) -> Result<hyperion_types::wplogin::WpLoginView, RpcError>;
+
+    /// Make a one-time link into the site's wp-admin. `actor` is who the
+    /// audit row names.
+    async fn wp_login_link(
+        &self,
+        sel: HostingSelector,
+        user_id: Option<u64>,
+        actor: String,
+    ) -> Result<hyperion_types::wplogin::WpLoginLink, RpcError>;
+
     /// Rotate the Redis password for an already-enabled hosting.
     async fn hosting_rotate_redis_password(
         &self,
@@ -1347,6 +1364,35 @@ pub trait AgentApi: Send + Sync + 'static {
         from: String,
         to: String,
     ) -> Result<(), RpcError>;
+    /// Copy a file, folder or link inside the jail. Returns (copied, skipped).
+    async fn hosting_file_copy(
+        &self,
+        sel: crate::wire::HostingSelector,
+        from: String,
+        to: String,
+    ) -> Result<(u64, u64), RpcError>;
+    /// Pack paths into one .zip; returns it base64-encoded.
+    async fn hosting_file_zip(
+        &self,
+        sel: crate::wire::HostingSelector,
+        paths: Vec<String>,
+    ) -> Result<String, RpcError>;
+    /// Unpack an archive into its own folder. Returns (files, dirs, skipped).
+    async fn hosting_file_unpack(
+        &self,
+        sel: crate::wire::HostingSelector,
+        rel_path: String,
+        overwrite: bool,
+    ) -> Result<(u64, u64, u64), RpcError>;
+    /// Set permissions. Returns (changed, skipped).
+    async fn hosting_file_chmod(
+        &self,
+        sel: crate::wire::HostingSelector,
+        rel_path: String,
+        mode: u32,
+        dir_mode: Option<u32>,
+        recursive: bool,
+    ) -> Result<(u64, u64), RpcError>;
 
     /// Cluster-wide monitor overview: every hosting on THIS node
     /// with monitor enabled, plus computed 24h success rate +

@@ -48,8 +48,8 @@
   <div class="chk-row">
     <div class="chk-head">
       <span class="chk-dot warn"></span>
-      <h3 class="chk-name">This node</h3>
-      <span class="chk-sum"><strong class="tone-warn">Missing {{ view.missing_tools.join(", ") }}</strong> — deploys cannot run here yet. Run <code>update.sh</code> on the node; it installs them.</span>
+      <h3 class="chk-name">This server<small class="chk-what">Whether git is ready here</small></h3>
+      <span class="chk-sum"><strong class="tone-warn">Missing {{ view.missing_tools.join(", ") }}</strong> — deploys cannot run here yet. Run <code>update.sh</code> on the server; it installs them.</span>
     </div>
   </div>
   {% endif %}
@@ -76,7 +76,7 @@
   <div class="chk-row">
     <div class="chk-head">
       <span class="chk-dot ok"></span>
-      <h3 class="chk-name">Source</h3>
+      <h3 class="chk-name">Source<small class="chk-what">The repository and branch</small></h3>
       <span class="chk-sum">
         <a href="{{ r.tree_url }}" target="_blank" rel="noopener">{{ r.slug }}</a>
         · branch <code>{{ view.config.effective_branch() }}</code>
@@ -94,10 +94,10 @@
       {% else if view.config.auth == "pat" && !view.pat_set %}<span class="chk-dot warn"></span>
       {% else if view.last.status == "ok" %}<span class="chk-dot ok"></span>
       {% else %}<span class="chk-dot"></span>{% endif %}
-      <h3 class="chk-name">Access</h3>
+      <h3 class="chk-name">Access<small class="chk-what">How this server signs in to the repository</small></h3>
       <span class="chk-sum">
         {% if view.config.auth == "deploykey" %}Deploy key{% if view.last.status != "ok" %} — must be added to the repository on GitHub{% endif %}
-        {% else if view.config.auth == "pat" %}{% if view.pat_set %}Access token (stored on the node){% else %}<strong class="tone-warn">Access token — none stored</strong>{% endif %}
+        {% else if view.config.auth == "pat" %}{% if view.pat_set %}Access token (stored on the server){% else %}<strong class="tone-warn">Access token — none stored</strong>{% endif %}
         {% else %}Public repository — no credential needed{% endif %}
       </span>
       {% if can_manage %}
@@ -155,7 +155,7 @@
   <div class="chk-row">
     <div class="chk-head">
       {% if view.config.webhook_enabled %}<span class="chk-dot ok"></span>{% else %}<span class="chk-dot"></span>{% endif %}
-      <h3 class="chk-name">Auto-deploy</h3>
+      <h3 class="chk-name">Auto-deploy<small class="chk-what">Deploys on every push</small></h3>
       <span class="chk-sum">
         {% if view.config.webhook_enabled %}On — a push to <code>{{ view.config.effective_branch() }}</code> deploys, once GitHub has the webhook below
         {% else %}Off — deploys run only from <strong>Deploy now</strong>{% endif %}
@@ -191,7 +191,7 @@
       {% else if view.last.at == 0 %}<span class="chk-dot"></span>
       {% else if view.last.status == "ok" %}<span class="chk-dot ok"></span>
       {% else %}<span class="chk-dot err"></span>{% endif %}
-      <h3 class="chk-name">Deploys</h3>
+      <h3 class="chk-name">Deploys<small class="chk-what">The last ones that ran</small></h3>
       <span class="chk-sum">
         {% if view.running %}<span class="spinner-inline"></span> A deploy is running now…
         {% else if view.last.at == 0 %}Not deployed yet — the first deploy replaces what is in the webroot now

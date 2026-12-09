@@ -347,6 +347,25 @@ pub(super) struct DetailTpl<'a> {
 }
 
 impl<'a> DetailTpl<'a> {
+    /// The tab strip, with the dots this page knows about.
+    pub(super) fn site_tabs(&self) -> super::SiteTabs {
+        super::SiteTabs {
+            id: self.detail.id.as_str().to_string(),
+            kind: self.detail.kind.clone(),
+            docker: self.docker_chip,
+            on_files: false,
+            wp_dot: self.wp_plugins.updates_pending + self.wp_themes.updates_pending > 0,
+            cert_dot: if !self.cert_uncovered_names.is_empty() {
+                "err"
+            } else if self.detail.cert.is_none() {
+                "warn"
+            } else {
+                ""
+            },
+            alerting: self.monitor_config.enabled && self.monitor_config.alert_state == "alerting",
+        }
+    }
+
     /// The integrity card goes on the overview for a site that has no WordPress
     /// row for it.
     pub(super) fn integrity_on_overview(&self) -> bool {
@@ -569,6 +588,132 @@ pub struct HealthCheck {
     pub detail: String,
 }
 
+/// Is `name` one of the names the certificate was issued for? A wildcard
+/// covers exactly one label, like a browser reads it.
+pub fn cert_covers(cert: &hyperion_types::CertInfo, name: &str) -> bool {
+    let name = name.trim().trim_end_matches('.').to_ascii_lowercase();
+    std::iter::once(&cert.domain)
+        .chain(cert.sans.iter())
+        .any(|san| {
+            let san = san.to_ascii_lowercase();
+            match san.strip_prefix("*.") {
+                Some(base) => name
+                    .split_once('.')
+                    .is_some_and(|(label, rest)| !label.is_empty() && rest == base),
+                None => san == name,
+            }
+        })
+}
+
+/// How many of the website's addresses the certificate does not list. Zero
+/// without a certificate: that is its own, louder state.
+pub fn cert_uncovered(
+    cert: &Option<hyperion_types::CertInfo>,
+    domain: &str,
+    aliases: &[String],
+) -> usize {
+    let Some(c) = cert else { return 0 };
+    std::iter::once(domain)
+        .chain(aliases.iter().map(String::as_str))
+        .filter(|name| !cert_covers(c, name))
+        .count()
+}
+
+/// Whole days until the certificate runs out; below zero once it has.
+pub fn cert_days_left(cert: &hyperion_types::CertInfo) -> i64 {
+    (cert.not_after - hyperion_types::now_secs()).div_euclid(86_400)
+}
+
+/// A trusted certificate renews about a month ahead, so one this close to its
+/// last day has not managed to.
+pub const CERT_LATE_DAYS: i64 = 7;
+
+/// "ok", "warn" or "err": the certificate as a visitor meets it.
+pub fn cert_tone(cert: &Option<hyperion_types::CertInfo>) -> &'static str {
+    match cert {
+        None => "err",
+        Some(c) if c.issuer == "self-signed" => "warn",
+        Some(c) if cert_days_left(c) < 0 => "err",
+        Some(c) if cert_days_left(c) <= CERT_LATE_DAYS => "warn",
+        Some(_) => "ok",
+    }
+}
+
+/// The one sentence over the certificate block.
+pub fn cert_verdict(cert: &Option<hyperion_types::CertInfo>) -> String {
+    let Some(c) = cert else {
+        return "This website has no certificate.".to_string();
+    };
+    if c.issuer == "self-signed" {
+        return "Browsers warn visitors: the certificate is not a trusted one.".to_string();
+    }
+    match cert_days_left(c) {
+        d if d < 0 => "The certificate has run out. Browsers warn visitors.".to_string(),
+        0 => "The certificate runs out today.".to_string(),
+        1 => "The certificate runs out tomorrow.".to_string(),
+        d if d <= CERT_LATE_DAYS => format!("The certificate runs out in {d} days."),
+        _ => "The certificate is valid and renews by itself.".to_string(),
+    }
+}
+
+impl HealthCheck {
+    /// The check belongs in the "needs you" list: something is wrong, not
+    /// merely switched off (`info`).
+    pub fn needs_you(&self) -> bool {
+        !self.ok && matches!(self.severity, "warn" | "bad")
+    }
+
+    /// The failed check said as the problem it is. The label names what is
+    /// being checked ("Recent backup"), which reads as good news in a list of
+    /// things to fix.
+    pub fn problem(&self) -> &str {
+        match self.label.as_str() {
+            "Website active" => "Visitors cannot reach this website",
+            "Trusted HTTPS certificate" => "Browsers warn visitors about the certificate",
+            "Recent backup" => "There is no recent backup",
+            "WordPress up to date" => "WordPress has updates waiting",
+            "Disk headroom" => "The disk is nearly full",
+            other => other,
+        }
+    }
+
+    /// Where it is fixed: the tab, and what the button says.
+    pub fn fix_href(&self) -> &'static str {
+        match self.label.as_str() {
+            "Website active" => "#danger",
+            "Trusted HTTPS certificate" => "#ssl",
+            "Recent backup" => "#backups",
+            "Uptime monitoring" => "#monitor",
+            "WordPress up to date" => "#wordpress",
+            _ => "#settings",
+        }
+    }
+    pub fn fix_label(&self) -> &'static str {
+        match self.label.as_str() {
+            "Website active" => "Open Settings",
+            "Trusted HTTPS certificate" => "Open Domains",
+            "Recent backup" => "Open Backups",
+            "Uptime monitoring" => "Open Activity",
+            "WordPress up to date" => "Open WordPress",
+            _ => "Open Settings",
+        }
+    }
+}
+
+impl HostingHealth {
+    /// How many checks ask for somebody: the number in the page's verdict.
+    pub fn attention(&self) -> usize {
+        self.checks.iter().filter(|c| c.needs_you()).count()
+    }
+    pub fn verdict(&self) -> String {
+        match self.attention() {
+            0 => "Everything is fine on this website.".to_string(),
+            1 => "1 thing needs you on this website.".to_string(),
+            n => format!("{n} things need you on this website."),
+        }
+    }
+}
+
 /// Composite "is this hosting healthy?" snapshot, computed purely from
 /// data the detail page already fetches (no extra RPC). The non-green
 /// rows double as an onboarding checklist for a freshly-created site.
@@ -715,7 +860,7 @@ pub(crate) fn compute_hosting_health(
     checks.push(HealthCheck {
         severity: if active { "good" } else { "bad" },
         ok: active,
-        label: "Hosting active".into(),
+        label: "Website active".into(),
         detail: if active {
             "Serving normally.".into()
         } else {
@@ -1274,9 +1419,15 @@ pub async fn get_detail(
         },
     );
     let crate::wp_list_cache::WpLists {
-        plugins: wp_plugins,
-        themes: wp_themes,
+        plugins: mut wp_plugins,
+        themes: mut wp_themes,
     } = wp_lists;
+    // The ones worth a look lead: an update waiting, or an update the site
+    // cannot fetch by itself. A stable sort, so the rest keep wp-cli's order.
+    wp_plugins
+        .plugins
+        .sort_by_key(|p| !(p.update_available || p.auto_update_blocked));
+    wp_themes.themes.sort_by_key(|t| !t.update_available);
     // If THIS hosting's user has a password, probe vsftpd to
     // verify it actually accepts the credential. We don't know
     // the password (it's only ever shown once), so we can only
@@ -1566,9 +1717,9 @@ impl BackupTargetPicker {
         // Say what leaving the picker alone actually does. "Every enabled
         // target" reads like a promise when the answer is sometimes none.
         let default_label = match options.iter().filter(|o| o.unusable.is_empty()).count() {
-            0 => "Node default — no target can take a copy, local disk only".to_string(),
-            1 => "Node default — the one enabled target".to_string(),
-            n => format!("Node default — all {n} enabled targets"),
+            0 => "Server default — no target can take a copy, local disk only".to_string(),
+            1 => "Server default — the one enabled target".to_string(),
+            n => format!("Server default — all {n} enabled targets"),
         };
         // A pin that matches nothing still has to appear in the select —
         // otherwise the picker would read "Node default" for a site whose
@@ -2233,8 +2384,107 @@ pub async fn get_health_panel(
             Default::default(),
             tn,
             dbg,
-            Some("unexpected response from the node".into()),
+            Some("unexpected response from the server".into()),
         )),
         Err(e) => Ok(card(Default::default(), tn, dbg, Some(e.to_string()))),
+    }
+}
+
+#[cfg(test)]
+mod health_verdict_tests {
+    use super::{HealthCheck, HostingHealth};
+
+    fn check(label: &str, severity: &'static str, ok: bool) -> HealthCheck {
+        HealthCheck {
+            severity,
+            ok,
+            label: label.into(),
+            detail: String::new(),
+        }
+    }
+
+    fn health(checks: Vec<HealthCheck>) -> HostingHealth {
+        HostingHealth {
+            score: 0,
+            grade: "A",
+            todo: checks.iter().filter(|c| !c.ok).count() as i64,
+            checks,
+        }
+    }
+
+    #[test]
+    fn something_switched_off_is_not_a_problem() {
+        let h = health(vec![
+            check("Website active", "good", true),
+            check("Uptime monitoring", "info", false),
+        ]);
+        assert_eq!(h.attention(), 0);
+        assert_eq!(h.verdict(), "Everything is fine on this website.");
+    }
+
+    #[test]
+    fn failed_checks_are_counted_and_named_as_problems() {
+        let h = health(vec![
+            check("Recent backup", "warn", false),
+            check("Disk headroom", "bad", false),
+            check("Uptime monitoring", "info", false),
+        ]);
+        assert_eq!(h.verdict(), "2 things need you on this website.");
+        assert_eq!(h.checks[0].problem(), "There is no recent backup");
+        assert_eq!(h.checks[0].fix_href(), "#backups");
+        assert_eq!(h.checks[1].fix_href(), "#settings");
+        let one = health(vec![check("Recent backup", "warn", false)]);
+        assert_eq!(one.verdict(), "1 thing needs you on this website.");
+    }
+}
+
+#[cfg(test)]
+mod cert_view_tests {
+    use super::*;
+
+    fn cert(issuer: &str, days: i64, sans: &[&str]) -> Option<hyperion_types::CertInfo> {
+        Some(hyperion_types::CertInfo {
+            domain: "shop.example".to_string(),
+            sans: sans.iter().map(|s| s.to_string()).collect(),
+            issuer: issuer.to_string(),
+            not_after: hyperion_types::now_secs() + days * 86_400 + 3_600,
+            fingerprint_sha256: String::new(),
+        })
+    }
+
+    #[test]
+    fn a_wildcard_covers_one_label_and_not_a_deeper_name() {
+        let c = cert("Let's Encrypt", 60, &["*.shop.example", "other.example"]).unwrap();
+        assert!(cert_covers(&c, "shop.example"));
+        assert!(cert_covers(&c, "WWW.shop.example"));
+        assert!(cert_covers(&c, "other.example"));
+        assert!(!cert_covers(&c, "a.b.shop.example"));
+        assert!(!cert_covers(&c, "www.other.example"));
+    }
+
+    #[test]
+    fn an_address_outside_the_certificate_is_counted() {
+        let c = cert("Let's Encrypt", 60, &["www.shop.example"]);
+        let aliases = vec!["www.shop.example".to_string(), "obchod.example".to_string()];
+        assert_eq!(cert_uncovered(&c, "shop.example", &aliases), 1);
+        assert_eq!(cert_uncovered(&c, "shop.example", &[]), 0);
+        assert_eq!(cert_uncovered(&None, "shop.example", &aliases), 0);
+    }
+
+    #[test]
+    fn the_sentence_follows_what_a_visitor_meets() {
+        assert_eq!(cert_tone(&None), "err");
+        assert_eq!(cert_verdict(&None), "This website has no certificate.");
+        assert_eq!(cert_tone(&cert("self-signed", 300, &[])), "warn");
+        let late = cert("Let's Encrypt", 5, &[]);
+        assert_eq!(cert_tone(&late), "warn");
+        assert_eq!(cert_verdict(&late), "The certificate runs out in 5 days.");
+        assert_eq!(cert_tone(&cert("Let's Encrypt", -2, &[])), "err");
+        let fine = cert("Let's Encrypt", 60, &[]);
+        assert_eq!(cert_tone(&fine), "ok");
+        assert_eq!(
+            cert_verdict(&fine),
+            "The certificate is valid and renews by itself."
+        );
     }
 }

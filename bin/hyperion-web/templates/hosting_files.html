@@ -17,23 +17,33 @@
 {% endmacro %}
 {% block title %}Files · {{ domain }} · Hyperion{% endblock %}
 {% block main %}
-<div class="breadcrumbs">
-  <a href="/hostings">Hostings</a>
-  <span class="sep">›</span>
+<nav class="site-crumbs" aria-label="Breadcrumb">
+  <a href="/hostings">Websites</a>
+  <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 6 15 12 9 18"/></svg>
   <a href="/hostings/{{ selector }}">{{ domain }}</a>
-  <span class="sep">›</span>
+  <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 6 15 12 9 18"/></svg>
   <span>Files</span>
-</div>
-
-<div class="page-header">
-  <div>
-    <h1>Files</h1>
-    <div class="subtitle">
-      The web root of <a href="/hostings/{{ selector }}">{{ domain }}</a>.
-      {% if !can_write %}You can look, but not change anything here.{% endif %}
-    </div>
+</nav>
+<div class="page-header site-bar">
+  <div class="site-bar-id">
+    <h1 title="{{ domain }}">{{ domain }}</h1>
+    <p class="site-sub">
+      <span>The files of this website.{% if !can_write %} You can look, but not change anything here.{% endif %}</span>
+    </p>
+  </div>
+  <div class="site-bar-actions">
+    <a class="btn" href="https://{{ domain }}" target="_blank" rel="noopener noreferrer">
+      Visit website
+      <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 5h5v5M19 5l-8 8M11 7H6v11h11v-5"/></svg>
+    </a>
   </div>
 </div>
+
+{#- The website's own menu, the same partial as on the website's page, so
+    Files reads as one of its tabs and the way to the others stays on screen.
+    Files is a page of its own, so the others are links into the website's
+    page. -#}
+{% include "_site_tabs.html" %}
 
 {% if let Some(e) = error %}
   <div class="flash error" role="alert">
@@ -124,6 +134,144 @@
 
 {% else %}
 {# ───────────── A folder ───────────── #}
+{% if can_write %}
+{#- Asking before something is done: a panel across the page, above the
+    list, never a small box in the middle of the screen. Every one is the
+    same: a title and one sentence, what it is about, then a foot with a
+    note on the left and Cancel and the action on the right. One is open
+    at a time; Escape or Cancel closes it. -#}
+<section class="fm-ask" id="fm-del-panel" aria-labelledby="fm-del-title" hidden>
+  <form class="fm-ask-form" id="fm-del-ask">
+    <div class="fm-ask-head">
+      <h2 id="fm-del-title">Delete</h2>
+      <p class="fm-ask-lead" id="fm-del-body"></p>
+    </div>
+    <ul class="fm-ask-list" id="fm-del-list"></ul>
+    <div class="fm-ask-foot">
+      <div class="fm-ask-note">
+        <label class="fm-ask-field" id="fm-del-require-row" for="fm-del-input" hidden>
+          <span>Type <code id="fm-del-token"></code> to confirm</span>
+          <input type="text" id="fm-del-input" class="mono-input" autocomplete="off" autocapitalize="off" spellcheck="false">
+        </label>
+        <span id="fm-del-note">There is no trash for files; only a backup can bring them back.</span>
+      </div>
+      <div class="fm-ask-acts">
+        <button type="button" class="btn ghost" data-fm-close>Cancel</button>
+        <button type="submit" class="btn danger" id="fm-del-go">Delete</button>
+      </div>
+    </div>
+  </form>
+</section>
+<section class="fm-ask" id="fm-move-panel" aria-labelledby="fm-move-title" hidden>
+  <form class="fm-ask-form" id="fm-move-form">
+    <div class="fm-ask-head">
+      <h2 id="fm-move-title">Move</h2>
+      <p class="fm-ask-lead" id="fm-move-what"></p>
+    </div>
+    <div class="fm-ask-body">
+      <label class="fm-ask-field" for="fm-move-input">
+        <span id="fm-move-label">Folder to move into</span>
+        <input type="text" id="fm-move-input" class="mono-input" list="fm-move-list"
+               autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="wp-content/uploads">
+      </label>
+      <datalist id="fm-move-list">
+        <option value="/">The top folder</option>
+        {% if let Some(up) = parent_path %}<option value="{{ up }}">One level up</option>{% endif %}
+        {% for e in entries %}{% if e.kind == "dir" %}<option value="{{ e.rel_path }}"></option>{% endif %}{% endfor %}
+      </datalist>
+    </div>
+    <div class="fm-ask-foot">
+      <p class="fm-ask-note" id="fm-move-note">Written from the website's top folder. Leave it empty or write / for the top folder itself. The folder must exist; a file with the same name there is replaced.</p>
+      <div class="fm-ask-acts">
+        <button type="button" class="btn ghost" data-fm-close>Cancel</button>
+        <button type="submit" class="btn primary" id="fm-move-go">Move</button>
+      </div>
+    </div>
+  </form>
+</section>
+<section class="fm-ask" id="fm-unpack-panel" aria-labelledby="fm-unpack-title" hidden>
+  <form class="fm-ask-form" method="post" action="/hostings/files/unpack" id="fm-unpack-form">
+    <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+    <input type="hidden" name="selector" value="{{ selector }}">
+    <input type="hidden" name="dir" value="{{ rel_path }}">
+    <input type="hidden" name="rel_path" value="">
+    <div class="fm-ask-head">
+      <h2 id="fm-unpack-title">Unpack here</h2>
+      <p class="fm-ask-lead">Everything in the archive is put into this folder, in the same folders it has inside the archive. The archive itself stays where it is.</p>
+    </div>
+    <div class="fm-ask-body">
+      <label class="fm-choice">
+        <input type="checkbox" name="overwrite" value="1">
+        <span>Replace files that are already here
+          <small>Left unticked, a file that is already here is kept and the one from the archive is left out.</small>
+        </span>
+      </label>
+    </div>
+    <div class="fm-ask-foot">
+      <p class="fm-ask-note">Unpacking runs in the background. The next page shows how it is going, and you can leave it.</p>
+      <div class="fm-ask-acts">
+        <button type="button" class="btn ghost" data-fm-close>Cancel</button>
+        <button type="submit" class="btn primary">Unpack here</button>
+      </div>
+    </div>
+  </form>
+</section>
+<section class="fm-ask" id="fm-perm-panel" aria-labelledby="fm-perm-title" hidden>
+  <form class="fm-ask-form" method="post" action="/hostings/files/chmod" id="fm-perm-form">
+    <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+    <input type="hidden" name="selector" value="{{ selector }}">
+    <input type="hidden" name="dir" value="{{ rel_path }}">
+    <input type="hidden" name="rel_path" value="">
+    <input type="hidden" name="kind" value="">
+    <div class="fm-ask-head">
+      <h2 id="fm-perm-title">Who may change this</h2>
+      <p class="fm-ask-lead" id="fm-perm-now"></p>
+    </div>
+    <div class="fm-ask-body">
+      <label class="fm-choice">
+        <input type="radio" name="preset" value="standard" checked>
+        <span>Only the website can change it, everyone can read it <span class="fm-mono">(644 / 755)</span>
+          <small>The usual setting: 644 for a file, 755 for a folder. Visitors get the file; only the website itself can write to it.</small>
+        </span>
+      </label>
+      <label class="fm-choice">
+        <input type="radio" name="preset" value="private">
+        <span>Only the website can read or change it <span class="fm-mono">(600 / 700)</span>
+          <small>For files that hold passwords, such as wp-config.php. Not for pictures, styles or folders that visitors open: the web server could no longer read them.</small>
+        </span>
+      </label>
+      <label class="fm-choice">
+        <input type="radio" name="preset" value="shared">
+        <span>The website and its group can change it <span class="fm-mono">(664 / 775)</span>
+          <small>Only when a second account in the website's group has to write here.</small>
+        </span>
+      </label>
+      <label class="fm-choice">
+        <input type="radio" name="preset" value="custom" id="fm-perm-custom">
+        <span>Something else
+          <small>Three digits from 0 to 7, the way chmod writes them. For a folder, files inside get the same without the “run” part.</small>
+        </span>
+      </label>
+      <input type="text" name="mode" id="fm-perm-mode" class="mono-input" inputmode="numeric" maxlength="4"
+             autocomplete="off" placeholder="640" aria-label="Permissions as three digits">
+      <p class="fm-dialog-err" id="fm-perm-err" hidden>Write three digits from 0 to 7, for example 640.</p>
+      <label class="fm-choice" id="fm-perm-inside">
+        <input type="checkbox" name="recursive" value="1">
+        <span>Also everything inside this folder
+          <small>Folders inside get the folder setting, files the file setting. Links are left alone. This runs in the background.</small>
+        </span>
+      </label>
+    </div>
+    <div class="fm-ask-foot">
+      <p class="fm-ask-note">The website keeps working while this is changed. Set something too strict and visitors get an error page until it is set back.</p>
+      <div class="fm-ask-acts">
+        <button type="button" class="btn ghost" data-fm-close>Cancel</button>
+        <button type="submit" class="btn primary">Set permissions</button>
+      </div>
+    </div>
+  </form>
+</section>
+{% endif %}
 <div class="group fm-list" id="fm-list"{% if can_write %} data-fm-drop{% endif %}>
   <div class="ghead">
     {% call crumbs(false) %}
@@ -157,21 +305,42 @@
       <p>{% if can_write %}Upload files with the button above or drop them onto this panel. {% endif %}Files added over FTP or SFTP show up here too.</p>
     </div>
   {% else %}
+    {% if can_write %}
+    {#- Shown once something is ticked. One form for delete, move and copy:
+        the script fills in which, and the chosen paths as one JSON list.
+        "Download as one file" posts the same list to its own small form
+        further down, because it answers with a file, not a page. -#}
+    <form method="post" action="/hostings/files/bulk" id="fm-bulk" class="fm-bulk" hidden>
+      <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+      <input type="hidden" name="selector" value="{{ selector }}">
+      <input type="hidden" name="dir" value="{{ rel_path }}">
+      <input type="hidden" name="action" value="delete">
+      <input type="hidden" name="paths" value="[]">
+      <input type="hidden" name="dest" value="">
+      <span class="fm-bulk-count" id="fm-bulk-count" aria-live="polite"></span>
+      <button type="button" class="fm-btn" id="fm-bulk-move">Move to a folder</button>
+      <button type="button" class="fm-btn" id="fm-bulk-copy">Copy to a folder</button>
+      <button type="button" class="fm-btn" id="fm-bulk-zip" title="The ticked files and folders, packed into one .zip file">Download as one file</button>
+      <button type="button" class="fm-btn is-danger" id="fm-bulk-delete">Delete</button>
+      <button type="button" class="fm-bulk-clear" id="fm-bulk-clear">Clear</button>
+    </form>
+    {% endif %}
     <div class="table-wrap">
       <table class="fm-table">
         <thead>
           <tr>
+            {% if can_write %}<th class="fm-col-pick"><input type="checkbox" id="fm-pick-all" aria-label="Select everything in this folder"></th>{% endif %}
             <th>Name</th>
             <th class="right">Size</th>
             <th class="fm-col-mode" title="Permissions, as chmod writes them">Mode</th>
             <th class="fm-col-mod">Modified</th>
-            <th><span class="sr-only">Actions</span></th>
+            <th class="right">What you can do</th>
           </tr>
         </thead>
         <tbody id="fm-rows">
           {% if let Some(up) = parent_path %}
             <tr class="fm-up">
-              <td colspan="5">
+              <td colspan="{% if can_write %}6{% else %}5{% endif %}">
                 <a class="fm-name" href="/hostings/{{ selector }}/files?path={{ up|urlq }}">
                   <svg class="fm-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>
                   <span>Up one level</span>
@@ -180,7 +349,7 @@
             </tr>
           {% endif %}
           {% if entries.is_empty() %}
-            <tr class="fm-none"><td colspan="5">This folder is empty.</td></tr>
+            <tr class="fm-none"><td colspan="{% if can_write %}6{% else %}5{% endif %}">This folder is empty.</td></tr>
           {% endif %}
           {% for e in entries %}
             {#- A dot-prefixed name is "hidden" by Unix convention. Marked
@@ -188,6 +357,7 @@
                 host (.htaccess, .user.ini, .env), so the default stays
                 "shown" and the toggle only quiets the noise. -#}
             <tr{% if e.name.starts_with('.') %} data-dotfile="1"{% endif %}>
+              {% if can_write %}<td class="fm-col-pick"><input type="checkbox" class="fm-pick" value="{{ e.rel_path }}" data-name="{{ e.name }}" data-kind="{{ e.kind }}" aria-label="Select {{ e.name }}"></td>{% endif %}
               <td>
                 {% if e.kind == "dir" %}
                   <a class="fm-name is-dir" href="/hostings/{{ selector }}/files?path={{ e.rel_path|urlq }}">
@@ -219,47 +389,63 @@
               <td class="fm-col-mod fm-dim" title="{{ e.modified_at|datetime }} UTC">{{ crate::handlers::stats::fmt_ago(e.modified_at) }}</td>
               <td class="right">
                 <div class="fm-acts">
+                  {#- The one or two things done most often are named; the
+                      rest wait behind "More", so a row stays one line. -#}
                   {% if e.kind == "file" && e.inline_viewable && can_write %}
-                    <a class="fm-act" href="/hostings/{{ selector }}/files?file={{ e.rel_path|urlq }}&edit=1" title="Edit" aria-label="Edit {{ e.name }}">
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>
-                    </a>
+                    <a class="fm-btn" href="/hostings/{{ selector }}/files?file={{ e.rel_path|urlq }}&edit=1" aria-label="Edit {{ e.name }}">Edit</a>
                   {% endif %}
                   {% if e.kind == "file" %}
-                    <a class="fm-act" href="/hostings/{{ selector }}/files/download?path={{ e.rel_path|urlq }}" title="Download" aria-label="Download {{ e.name }}">
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-                    </a>
+                    <a class="fm-btn" href="/hostings/{{ selector }}/files/download?path={{ e.rel_path|urlq }}" aria-label="Download {{ e.name }}">Download</a>
+                  {% else if e.kind == "dir" %}
+                    <a class="fm-btn" href="/hostings/{{ selector }}/files/zip?path={{ e.rel_path|urlq }}&dir={{ rel_path|urlq }}"
+                       title="Everything in this folder, packed into one .zip file"
+                       aria-label="Download the folder {{ e.name }} as one file">Download</a>
                   {% endif %}
                   {% if can_write %}
-                    <button type="button" class="fm-act" data-fm-name="rename"
-                            data-from="{{ e.rel_path }}" data-current="{{ e.name }}"
-                            title="Rename" aria-label="Rename {{ e.name }}">
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7V5h16v2"/><line x1="12" y1="5" x2="12" y2="19"/><line x1="9" y1="19" x2="15" y2="19"/></svg>
-                    </button>
-                    {#- A folder goes with everything in it, so its name has
-                        to be typed. A file or a link asks once. -#}
-                    <form method="post" action="/hostings/files/delete"
-                          {% if e.kind == "dir" %}
-                          data-confirm-title="Delete the folder {{ e.name }}?"
-                          data-confirm-body="The folder and everything inside it will be removed permanently. There is no undo."
-                          data-confirm-require="{{ e.name }}"
-                          {% else if e.kind == "symlink" %}
-                          data-confirm-title="Delete the link {{ e.name }}?"
-                          data-confirm-body="Only the link is removed. Whatever it points to stays where it is."
-                          {% else %}
-                          data-confirm-title="Delete {{ e.name }}?"
-                          data-confirm-body="This file will be removed permanently. There is no undo."
-                          {% endif %}
-                          data-confirm-confirm-label="Delete"
-                          data-confirm-variant="danger">
-                      <input type="hidden" name="_csrf" value="{{ csrf_token }}">
-                      <input type="hidden" name="selector" value="{{ selector }}">
-                      <input type="hidden" name="rel_path" value="{{ e.rel_path }}">
-                      <input type="hidden" name="dir" value="{{ rel_path }}">
-                      {% if e.kind == "dir" %}<input type="hidden" name="recursive" value="1">{% endif %}
-                      <button class="fm-act is-danger" type="submit" title="Delete" aria-label="Delete {{ e.name }}">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
+                    {% if e.kind == "file" && crate::handlers::files::is_archive(e.name) %}
+                      <button type="button" class="fm-btn" data-fm-unpack="{{ e.rel_path }}" data-name="{{ e.name }}"
+                              aria-label="Unpack {{ e.name }} into this folder">Unpack here</button>
+                    {% endif %}
+                    <div class="fm-more">
+                      <button type="button" class="fm-btn fm-more-btn" aria-haspopup="menu" aria-expanded="false"
+                              aria-controls="fm-menu-{{ loop.index }}" aria-label="More for {{ e.name }}">More
+                        <svg class="fm-more-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
                       </button>
-                    </form>
+                      <div class="fm-menu" id="fm-menu-{{ loop.index }}" role="menu" aria-label="More for {{ e.name }}" hidden>
+                        <button type="button" class="fm-menu-item" role="menuitem" data-fm-name="rename"
+                                data-from="{{ e.rel_path }}" data-current="{{ e.name }}">Rename</button>
+                        <button type="button" class="fm-menu-item" role="menuitem" data-fm-move="{{ e.rel_path }}" data-name="{{ e.name }}">Move</button>
+                        <button type="button" class="fm-menu-item" role="menuitem" data-fm-copy="{{ e.rel_path }}" data-name="{{ e.name }}">Make a copy</button>
+                        {% if e.kind == "file" || e.kind == "dir" %}
+                          <button type="button" class="fm-menu-item" role="menuitem" data-fm-perm="{{ e.rel_path }}" data-name="{{ e.name }}"
+                                  data-kind="{{ e.kind }}" data-mode="{{ e.mode|mode }}"
+                                  title="Who may read and change this">Permissions</button>
+                        {% endif %}
+                        {#- Asks in the panel above the list first. A folder
+                            goes with everything in it, so its name has to be
+                            typed; a file or a link asks once. -#}
+                        <form method="post" action="/hostings/files/delete" class="fm-del-form"
+                              data-name="{{ e.name }}" data-kind="{{ e.kind }}"
+                              {% if e.kind == "dir" %}
+                              data-fm-del-title="Delete the folder {{ e.name }}?"
+                              data-fm-del-body="The folder and everything inside it will be removed permanently. There is no undo."
+                              data-fm-del-require="{{ e.name }}"
+                              {% else if e.kind == "symlink" %}
+                              data-fm-del-title="Delete the link {{ e.name }}?"
+                              data-fm-del-body="Only the link is removed. Whatever it points to stays where it is."
+                              {% else %}
+                              data-fm-del-title="Delete {{ e.name }}?"
+                              data-fm-del-body="This file will be removed permanently. There is no undo."
+                              {% endif %}>
+                          <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+                          <input type="hidden" name="selector" value="{{ selector }}">
+                          <input type="hidden" name="rel_path" value="{{ e.rel_path }}">
+                          <input type="hidden" name="dir" value="{{ rel_path }}">
+                          {% if e.kind == "dir" %}<input type="hidden" name="recursive" value="1">{% endif %}
+                          <button class="fm-menu-item is-danger" role="menuitem" type="submit">Delete</button>
+                        </form>
+                      </div>
+                    </div>
                   {% endif %}
                 </div>
               </td>
@@ -294,6 +480,12 @@
     </div>
   </form>
 </dialog>
+{#- The ticked rows as one .zip. A form of its own: the answer is a file. -#}
+<form method="post" action="/hostings/{{ selector }}/files/zip" id="fm-zip-form" hidden>
+  <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+  <input type="hidden" name="dir" value="{{ rel_path }}">
+  <input type="hidden" name="paths" value="[]">
+</form>
 {% endif %}
 {% endif %}
 
@@ -329,6 +521,356 @@
     };
     box.addEventListener('change', applyHidden);
     applyHidden();
+  }
+
+  // ── Panels: asking before something is done ───────────────────────────
+  // Delete, move, copy, unpack and permissions ask in a panel across the
+  // page, above the list. One at a time; Cancel or Escape closes it and puts
+  // the focus back where it came from.
+  var fmPanels = Array.prototype.slice.call(document.querySelectorAll('.fm-ask'));
+  var fmPanelBack = null;
+  // A menu item is hidden once the menu closes: go back to its "More".
+  var fmBackTarget = function (t) {
+    var more = t && t.closest ? t.closest('.fm-more') : null;
+    return more ? more.querySelector('.fm-more-btn') : t;
+  };
+  var fmPanelOpen = function (panel, from, focusEl) {
+    fmPanels.forEach(function (p) { if (p !== panel) p.hidden = true; });
+    fmPanelBack = fmBackTarget(from);
+    panel.hidden = false;
+    panel.scrollIntoView({ block: 'nearest' });
+    var f = focusEl || panel.querySelector('input:not([type="hidden"]):not([hidden]), button');
+    if (f) f.focus({ preventScroll: true });
+  };
+  var fmPanelClose = function (panel) {
+    if (!panel || panel.hidden) return;
+    panel.hidden = true;
+    if (fmPanelBack && document.body.contains(fmPanelBack)) fmPanelBack.focus();
+    fmPanelBack = null;
+  };
+  document.addEventListener('click', function (ev) {
+    var closer = ev.target.closest('[data-fm-close]');
+    if (closer) fmPanelClose(closer.closest('.fm-ask'));
+  });
+  fmPanels.forEach(function (p) {
+    p.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Escape') { ev.preventDefault(); fmPanelClose(p); }
+    });
+  });
+
+  // ── "More" on a row: a small menu ─────────────────────────────────────
+  // Fixed to the screen, so the table's own scrolling never clips it, and
+  // kept inside the screen on a phone. One open at a time.
+  var fmMenuOpen = null;
+  var fmMenuItems = function (menu) {
+    return Array.prototype.slice.call(menu.querySelectorAll('.fm-menu-item'));
+  };
+  var fmMenuClose = function (focusBtn) {
+    if (!fmMenuOpen) return;
+    var m = fmMenuOpen;
+    fmMenuOpen = null;
+    m.menu.hidden = true;
+    m.btn.setAttribute('aria-expanded', 'false');
+    if (focusBtn) m.btn.focus();
+  };
+  var fmMenuPlace = function (btn, menu) {
+    var r = btn.getBoundingClientRect();
+    var vw = document.documentElement.clientWidth;
+    var vh = document.documentElement.clientHeight;
+    menu.style.position = 'fixed';
+    menu.style.left = '0px';
+    menu.style.top = '0px';
+    var w = menu.offsetWidth, h = menu.offsetHeight;
+    var left = Math.min(Math.max(8, r.right - w), vw - w - 8);
+    var top = r.bottom + 4;
+    if (top + h > vh - 8 && r.top - h - 4 > 8) top = r.top - h - 4;
+    menu.style.left = Math.max(8, left) + 'px';
+    menu.style.top = top + 'px';
+  };
+  var fmMenuShow = function (btn, toLast) {
+    var menu = document.getElementById(btn.getAttribute('aria-controls'));
+    if (!menu) return;
+    fmMenuClose(false);
+    menu.hidden = false;
+    btn.setAttribute('aria-expanded', 'true');
+    fmMenuPlace(btn, menu);
+    fmMenuOpen = { btn: btn, menu: menu };
+    var items = fmMenuItems(menu);
+    if (items.length) items[toLast ? items.length - 1 : 0].focus();
+  };
+  document.addEventListener('click', function (ev) {
+    var btn = ev.target.closest('.fm-more-btn');
+    if (btn) {
+      if (fmMenuOpen && fmMenuOpen.btn === btn) fmMenuClose(true);
+      else fmMenuShow(btn, false);
+      return;
+    }
+    // A choice in the menu, or a click anywhere else, closes it. The choice
+    // itself is handled by its own listener (it opens a panel). Delete is a
+    // form's button: its menu closes when the form is sent.
+    if (!fmMenuOpen) return;
+    if (fmMenuOpen.menu.contains(ev.target) && ev.target.closest('button[type="submit"]')) return;
+    fmMenuClose(false);
+  });
+  document.addEventListener('keydown', function (ev) {
+    var btn = ev.target.closest && ev.target.closest('.fm-more-btn');
+    if (btn && (ev.key === 'ArrowDown' || ev.key === 'ArrowUp')) {
+      ev.preventDefault();
+      fmMenuShow(btn, ev.key === 'ArrowUp');
+      return;
+    }
+    if (!fmMenuOpen) return;
+    var items = fmMenuItems(fmMenuOpen.menu);
+    var at = items.indexOf(document.activeElement);
+    if (ev.key === 'Escape') {
+      ev.preventDefault();
+      fmMenuClose(true);
+    } else if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+      ev.preventDefault();
+      var step = ev.key === 'ArrowDown' ? 1 : -1;
+      items[(at + step + items.length) % items.length].focus();
+    } else if (ev.key === 'Home' || ev.key === 'End') {
+      ev.preventDefault();
+      items[ev.key === 'Home' ? 0 : items.length - 1].focus();
+    } else if (ev.key === 'Tab') {
+      fmMenuClose(false);
+    }
+  });
+  document.addEventListener('focusin', function (ev) {
+    if (fmMenuOpen && !fmMenuOpen.menu.contains(ev.target) && ev.target !== fmMenuOpen.btn) fmMenuClose(false);
+  });
+  window.addEventListener('resize', function () { fmMenuClose(false); });
+  window.addEventListener('scroll', function () { fmMenuClose(false); }, true);
+
+  // ── Delete: one row from its menu, or the ticked rows ─────────────────
+  var delPanel = document.getElementById('fm-del-panel');
+  var fmDelRun = null;
+  if (delPanel) {
+    var delAsk = document.getElementById('fm-del-ask');
+    var delInput = document.getElementById('fm-del-input');
+    var delGo = document.getElementById('fm-del-go');
+    var delNeed = '';
+    var fmDelGate = function () {
+      delGo.disabled = !!delNeed && delInput.value.trim() !== delNeed;
+    };
+    // `items` are {name, kind}; `run` does the deleting once confirmed.
+    fmDelRun = function (from, title, body, need, items, goLabel, run) {
+      document.getElementById('fm-del-title').textContent = title;
+      document.getElementById('fm-del-body').textContent = body;
+      var list = document.getElementById('fm-del-list');
+      list.textContent = '';
+      items.slice(0, 8).forEach(function (it) {
+        var li = document.createElement('li');
+        var n = document.createElement('span');
+        n.className = 'fm-ask-name';
+        n.textContent = it.name;
+        var k = document.createElement('span');
+        k.className = 'fm-ask-kind';
+        k.textContent = it.kind === 'dir' ? 'Folder, with everything inside' : it.kind === 'symlink' ? 'Link' : 'File';
+        li.appendChild(n);
+        li.appendChild(k);
+        list.appendChild(li);
+      });
+      if (items.length > 8) {
+        var more = document.createElement('li');
+        more.className = 'fm-ask-kind';
+        more.textContent = 'and ' + (items.length - 8) + ' more';
+        list.appendChild(more);
+      }
+      delNeed = need || '';
+      document.getElementById('fm-del-require-row').hidden = !delNeed;
+      document.getElementById('fm-del-note').hidden = !!delNeed;
+      document.getElementById('fm-del-token').textContent = delNeed;
+      delInput.value = '';
+      delGo.textContent = goLabel;
+      fmDelGate();
+      delAsk.onsubmit = function (ev) {
+        ev.preventDefault();
+        if (delGo.disabled) return;
+        delGo.disabled = true;
+        run();
+      };
+      fmPanelOpen(delPanel, from, delNeed ? delInput : delGo);
+    };
+    delInput.addEventListener('input', fmDelGate);
+    // A row's Delete posts its own small form, after the panel.
+    document.addEventListener('submit', function (ev) {
+      var f = ev.target;
+      if (!f.classList || !f.classList.contains('fm-del-form')) return;
+      ev.preventDefault();
+      fmMenuClose(false);
+      fmDelRun(ev.submitter || f.querySelector('button'),
+        f.getAttribute('data-fm-del-title'), f.getAttribute('data-fm-del-body'),
+        f.getAttribute('data-fm-del-require'),
+        [{ name: f.getAttribute('data-name'), kind: f.getAttribute('data-kind') }],
+        'Delete', function () { f.submit(); });
+    }, true);
+  }
+
+  // ── Ticking rows: delete or move several at once ──────────────────────
+  var bulk = document.getElementById('fm-bulk');
+  if (bulk) {
+    var picks = function () { return Array.prototype.slice.call(document.querySelectorAll('.fm-pick')); };
+    var chosen = function () { return picks().filter(function (c) { return c.checked && !c.closest('tr').hidden; }); };
+    var all = document.getElementById('fm-pick-all');
+    var count = document.getElementById('fm-bulk-count');
+    var movePanel = document.getElementById('fm-move-panel');
+    var moveInput = document.getElementById('fm-move-input');
+    var moving = [];
+    var refresh = function () {
+      var c = chosen();
+      bulk.hidden = c.length === 0;
+      picks().forEach(function (p) { p.closest('tr').classList.toggle('is-picked', p.checked); });
+      if (c.length) {
+        var names = c.slice(0, 3).map(function (p) { return p.getAttribute('data-name'); }).join(', ');
+        count.textContent = c.length + ' selected: ' + names + (c.length > 3 ? ' and ' + (c.length - 3) + ' more' : '');
+        document.getElementById('fm-bulk-delete').textContent = 'Delete ' + c.length;
+      }
+      if (all) {
+        var shown = picks().filter(function (p) { return !p.closest('tr').hidden; });
+        all.checked = shown.length > 0 && c.length === shown.length;
+        all.indeterminate = c.length > 0 && c.length < shown.length;
+      }
+    };
+    document.addEventListener('change', function (ev) {
+      if (ev.target === all) {
+        picks().forEach(function (p) { if (!p.closest('tr').hidden) p.checked = all.checked; });
+      }
+      if (ev.target === all || ev.target.classList.contains('fm-pick') || ev.target.id === 'show-hidden') refresh();
+    });
+    document.getElementById('fm-bulk-clear').addEventListener('click', function () {
+      picks().forEach(function (p) { p.checked = false; });
+      refresh();
+    });
+    var fill = function (action, paths, dest) {
+      bulk.elements.action.value = action;
+      bulk.elements.paths.value = JSON.stringify(paths);
+      bulk.elements.dest.value = dest || '';
+    };
+    // Delete: the same panel as a row's Delete. Anything with a folder in
+    // it, or more than one thing, asks for a word to be typed.
+    document.getElementById('fm-bulk-delete').addEventListener('click', function (ev) {
+      var c = chosen();
+      if (!c.length || !fmDelRun) return;
+      var folders = c.filter(function (p) { return p.getAttribute('data-kind') === 'dir'; }).length;
+      var what = c.length === 1 ? c[0].getAttribute('data-name') : c.length + ' items';
+      var paths = c.map(function (p) { return p.value; });
+      fmDelRun(ev.currentTarget, 'Delete ' + what + '?',
+        (folders ? 'This includes ' + folders + ' folder' + (folders === 1 ? '' : 's') + ' with everything inside. ' : '') +
+        'They are removed for good.',
+        folders || c.length > 1 ? 'delete' : '',
+        c.map(function (p) { return { name: p.getAttribute('data-name'), kind: p.getAttribute('data-kind') }; }),
+        'Delete for good',
+        function () { fill('delete', paths, ''); bulk.submit(); });
+    });
+    // The same "which folder" panel serves move and copy; only the words
+    // and what an untouched field means differ.
+    var destAction = 'move';
+    var DEST = {
+      move: { label: 'Folder to move into', go: 'Move',
+              note: document.getElementById('fm-move-note').textContent },
+      copy: { label: 'Folder to put the copy in', go: 'Make a copy',
+              note: 'Written from the website\'s top folder; / is the top folder itself. The folder must exist. ' +
+                    'A copy that stays in this folder gets “copy” added to its name. ' +
+                    'In another folder, a name that is already taken is not replaced.' }
+    };
+    var askWhere = function (from, paths, names, title, action) {
+      moving = paths;
+      destAction = action === 'copy' ? 'copy' : 'move';
+      document.getElementById('fm-move-title').textContent = title;
+      document.getElementById('fm-move-what').textContent =
+        (names.length > 3 ? names.slice(0, 3).join(', ') + ' and ' + (names.length - 3) + ' more' : names.join(', '));
+      document.getElementById('fm-move-label').textContent = DEST[destAction].label;
+      document.getElementById('fm-move-note').textContent = DEST[destAction].note;
+      document.getElementById('fm-move-go').textContent = DEST[destAction].go;
+      // A copy starts out aimed at the folder on screen.
+      moveInput.value = destAction === 'copy' ? (bulk.elements.dir.value || '/') : '';
+      fmPanelOpen(movePanel, from, moveInput);
+    };
+    var chosenNames = function (c) { return c.map(function (p) { return p.getAttribute('data-name'); }); };
+    document.getElementById('fm-bulk-move').addEventListener('click', function (ev) {
+      var c = chosen();
+      if (c.length) askWhere(ev.currentTarget, c.map(function (p) { return p.value; }), chosenNames(c), 'Move ' + c.length + ' item' + (c.length === 1 ? '' : 's'));
+    });
+    document.addEventListener('click', function (ev) {
+      var t = ev.target.closest('[data-fm-move]');
+      if (t) askWhere(t, [t.getAttribute('data-fm-move')], [t.getAttribute('data-name')], 'Move ' + t.getAttribute('data-name'));
+      var cp = ev.target.closest('[data-fm-copy]');
+      if (cp) askWhere(cp, [cp.getAttribute('data-fm-copy')], [cp.getAttribute('data-name')], 'Make a copy of ' + cp.getAttribute('data-name'), 'copy');
+    });
+    document.getElementById('fm-bulk-copy').addEventListener('click', function (ev) {
+      var c = chosen();
+      if (c.length) askWhere(ev.currentTarget, c.map(function (p) { return p.value; }), chosenNames(c), 'Copy ' + c.length + ' item' + (c.length === 1 ? '' : 's'), 'copy');
+    });
+    // Download as one file: the answer is a .zip, so the page stays.
+    var zipForm = document.getElementById('fm-zip-form');
+    document.getElementById('fm-bulk-zip').addEventListener('click', function () {
+      var c = chosen();
+      if (!c.length || !zipForm) return;
+      zipForm.elements.paths.value = JSON.stringify(c.map(function (p) { return p.value; }));
+      zipForm.submit();
+    });
+    document.getElementById('fm-move-form').addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      fill(destAction, moving, moveInput.value);
+      bulk.submit();
+    });
+    refresh();
+  }
+
+  // ── Unpack here, and permissions ──────────────────────────────────────
+  var unpackPanel = document.getElementById('fm-unpack-panel');
+  if (unpackPanel) {
+    var unpackForm = document.getElementById('fm-unpack-form');
+    document.addEventListener('click', function (ev) {
+      var t = ev.target.closest('[data-fm-unpack]');
+      if (!t) return;
+      unpackForm.elements.rel_path.value = t.getAttribute('data-fm-unpack');
+      unpackForm.elements.overwrite.checked = false;
+      document.getElementById('fm-unpack-title').textContent = 'Unpack ' + t.getAttribute('data-name') + ' here';
+      fmPanelOpen(unpackPanel, t, unpackForm.elements.overwrite);
+    });
+  }
+  var permPanel = document.getElementById('fm-perm-panel');
+  if (permPanel) {
+    var permForm = document.getElementById('fm-perm-form');
+    var permMode = document.getElementById('fm-perm-mode');
+    var permErr = document.getElementById('fm-perm-err');
+    // What each choice sets, to tick the one a row already has.
+    var PERM_NOW = {
+      file: { '644': 'standard', '600': 'private', '664': 'shared' },
+      dir:  { '755': 'standard', '700': 'private', '775': 'shared' }
+    };
+    var permPick = function (value) {
+      Array.prototype.forEach.call(permForm.elements.preset, function (r) { r.checked = r.value === value; });
+    };
+    document.addEventListener('click', function (ev) {
+      var t = ev.target.closest('[data-fm-perm]');
+      if (!t) return;
+      var kind = t.getAttribute('data-kind') === 'dir' ? 'dir' : 'file';
+      var now = t.getAttribute('data-mode') || '';
+      permForm.elements.rel_path.value = t.getAttribute('data-fm-perm');
+      permForm.elements.kind.value = kind;
+      permForm.elements.recursive.checked = false;
+      document.getElementById('fm-perm-inside').hidden = kind !== 'dir';
+      document.getElementById('fm-perm-title').textContent = 'Who may change ' + t.getAttribute('data-name');
+      document.getElementById('fm-perm-now').textContent =
+        /^[0-7]{3}$/.test(now) ? 'Set to ' + now + ' at the moment.' : '';
+      var known = PERM_NOW[kind][now];
+      permMode.value = known || !/^[0-7]{3}$/.test(now) ? '' : now;
+      permPick(known || (permMode.value ? 'custom' : 'standard'));
+      permErr.hidden = true;
+      var picked = Array.prototype.filter.call(permForm.elements.preset, function (r) { return r.checked; })[0];
+      fmPanelOpen(permPanel, t, picked);
+    });
+    permMode.addEventListener('input', function () { permErr.hidden = true; permPick('custom'); });
+    permForm.addEventListener('submit', function (ev) {
+      if (document.getElementById('fm-perm-custom').checked && !/^0?[0-7]{3}$/.test(permMode.value.trim())) {
+        ev.preventDefault();
+        permErr.hidden = false;
+        permMode.focus();
+      }
+    });
   }
 
   // ── Name dialog: new folder, new file, rename ─────────────────────────

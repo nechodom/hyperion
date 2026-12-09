@@ -359,6 +359,54 @@ pub async fn history(
     Ok(out)
 }
 
+/// One UTC hour of one hosting's uptime check, rolled up from the samples.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MonitorHourRow {
+    pub hosting_id: HostingId,
+    /// Start of the hour, unix seconds (a multiple of 3600).
+    pub hour_start: i64,
+    pub samples: i64,
+    pub ok: i64,
+    /// Mean response of the successful samples; 0 when there is none.
+    pub avg_ms: i64,
+}
+
+/// Every hosting's samples from `since` on, one row per hosting and UTC
+/// hour, ordered by hosting then hour. One round for the whole node: the
+/// Monitoring page draws a bar per hour for every check at once.
+///
+/// An hour is half-open, `[hour, hour + 3600)`: a sample on the boundary
+/// belongs to the hour it starts. Hours without a sample have no row.
+pub async fn hours_since(pool: &SqlitePool, since: i64) -> Result<Vec<MonitorHourRow>, StateError> {
+    // NOTE: exactly ONE positional bind (`since`).
+    let rows: Vec<(String, i64, i64, i64, Option<f64>)> = sqlx::query_as(
+        "SELECT hosting_id,
+                (sampled_at / 3600) * 3600 AS hour_start,
+                COUNT(*),
+                COALESCE(SUM(success), 0),
+                AVG(CASE WHEN success = 1 THEN response_ms END)
+         FROM monitor_samples
+         WHERE sampled_at >= ?
+         GROUP BY hosting_id, hour_start
+         ORDER BY hosting_id, hour_start",
+    )
+    .bind(since)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(
+            |(hosting_id, hour_start, samples, ok, avg)| MonitorHourRow {
+                hosting_id: HostingId(hosting_id),
+                hour_start,
+                samples,
+                ok,
+                avg_ms: avg.map_or(0, |a| a.round() as i64),
+            },
+        )
+        .collect())
+}
+
 pub async fn prune_older_than(pool: &SqlitePool, cutoff_at: i64) -> Result<u64, StateError> {
     let r = sqlx::query("DELETE FROM monitor_samples WHERE sampled_at < ?")
         .bind(cutoff_at)
@@ -566,5 +614,80 @@ mod tests {
         set_alert_state(&pool, &id, "ok", None).await.expect("ok");
         let cfg = get(&pool, &id).await.expect("get").expect("present");
         assert_eq!(cfg.alert_state, "ok");
+    }
+
+    /// 2026-12-09 10:00:00 UTC, the start of an hour.
+    const H: i64 = 1_796_810_400;
+
+    async fn sample(pool: &SqlitePool, id: &HostingId, at: i64, ok: bool, ms: i64) {
+        insert_sample(pool, id, at, ok, ok.then_some(200), ms, None)
+            .await
+            .expect("sample");
+    }
+
+    #[tokio::test]
+    async fn hours_are_utc_half_open_and_a_boundary_sample_starts_its_hour() {
+        let pool = open_memory().await.expect("open");
+        let id = fresh_hosting(&pool, "hours").await;
+        assert_eq!(H % 3600, 0);
+        // The last second of 09:xx, then 10:00:00 exactly, then 10:59:59.
+        sample(&pool, &id, H - 1, true, 100).await;
+        sample(&pool, &id, H, true, 200).await;
+        sample(&pool, &id, H + 3599, false, 5000).await;
+        // 11:00:00 opens the next hour.
+        sample(&pool, &id, H + 3600, true, 400).await;
+
+        let rows = hours_since(&pool, H - 3600).await.expect("hours");
+        let got: Vec<(i64, i64, i64, i64)> = rows
+            .iter()
+            .map(|r| (r.hour_start, r.samples, r.ok, r.avg_ms))
+            .collect();
+        assert_eq!(
+            got,
+            vec![
+                (H - 3600, 1, 1, 100),
+                // The failed sample counts, but not towards the speed.
+                (H, 2, 1, 200),
+                (H + 3600, 1, 1, 400),
+            ]
+        );
+        assert!(rows.iter().all(|r| r.hosting_id == id));
+    }
+
+    #[tokio::test]
+    async fn hours_leave_out_older_samples_and_keep_sites_apart() {
+        let pool = open_memory().await.expect("open");
+        let a = fresh_hosting(&pool, "alpha").await;
+        let b = fresh_hosting(&pool, "bravo").await;
+        sample(&pool, &a, H - 1, true, 100).await; // before `since`
+        sample(&pool, &a, H + 10, true, 100).await;
+        sample(&pool, &a, H + 70, true, 300).await;
+        sample(&pool, &b, H + 10, false, 0).await;
+
+        let rows = hours_since(&pool, H).await.expect("hours");
+        assert_eq!(rows.len(), 2);
+        let of = |id: &HostingId| rows.iter().find(|r| &r.hosting_id == id).expect("row");
+        assert_eq!((of(&a).samples, of(&a).ok, of(&a).avg_ms), (2, 2, 200));
+        // An hour of nothing but failures has no speed, not a zero-second one.
+        assert_eq!((of(&b).samples, of(&b).ok, of(&b).avg_ms), (1, 0, 0));
+        // A site that never ran a check has no row at all.
+        assert!(hours_since(&pool, H + 7200)
+            .await
+            .expect("hours")
+            .is_empty());
+    }
+
+    #[tokio::test]
+    async fn pruning_takes_the_hours_with_the_samples() {
+        let pool = open_memory().await.expect("open");
+        let id = fresh_hosting(&pool, "prune").await;
+        sample(&pool, &id, H + 5, true, 100).await;
+        sample(&pool, &id, H + 3605, true, 100).await;
+        assert_eq!(hours_since(&pool, 0).await.expect("hours").len(), 2);
+        let gone = prune_older_than(&pool, H + 3600).await.expect("prune");
+        assert_eq!(gone, 1);
+        let left = hours_since(&pool, 0).await.expect("hours");
+        assert_eq!(left.len(), 1);
+        assert_eq!(left[0].hour_start, H + 3600);
     }
 }

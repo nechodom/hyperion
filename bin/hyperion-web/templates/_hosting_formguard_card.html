@@ -11,7 +11,7 @@
     {% else if view.enabled && (!view.installed || !view.has_elementor_pro || view.refused_7d.is_none() || (view.math && !view.math_installed)) %}<span class="chk-dot warn"></span>
     {% else if view.enabled %}<span class="chk-dot ok"></span>
     {% else %}<span class="chk-dot"></span>{% endif %}
-    <h3 class="chk-name">Contact form guard</h3>
+    <h3 class="chk-name">Contact form guard<small class="chk-what">Stops junk sent through forms</small></h3>
     <span class="chk-sum">
       {% if !view.is_wordpress %}Not a WordPress site — nothing to guard yet
       {% else if view.enabled && !view.installed %}On, but the plugin file is missing — re-installs on the next toggle

@@ -1,3 +1,10 @@
+{% macro crumb(group, href, page) %}
+    <nav class="site-crumbs" aria-label="Breadcrumb">
+      {% if href.is_empty() %}<span class="crumb-group">{{ group }}</span>{% else %}<a href="{{ href }}">{{ group }}</a>{% endif %}
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 6 15 12 9 18"/></svg>
+      <span>{{ page }}</span>
+    </nav>
+{% endmacro %}
 <!doctype html>
 <html lang="en">
 <head>
@@ -7,15 +14,41 @@
   <link rel="stylesheet" href="/static/app.css?v={{ css_version }}">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta name="color-scheme" content="light dark">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%236366f1'/%3E%3Cpath d='M9 9 L9 23 M9 16 L17 16 M17 9 L17 23 M21 14 L24 14 L24 23 M21 11 L21 14' stroke='white' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23000000'/%3E%3Cg fill='white' transform='translate(6 6) scale(.8333)'%3E%3Crect x='3' y='3' width='5' height='18' rx='1.2'/%3E%3Crect x='16' y='3' width='5' height='18' rx='1.2'/%3E%3Cpath d='M8 14a4 4 0 0 1 8 0z'/%3E%3C/g%3E%3C/svg%3E">
 </head>
 <body>
 {% block shell %}
 <div class="app">
   <aside class="sidebar">
-    <a class="brand" href="/">
-      <span class="accent">HY</span><span class="sep">·</span>PERION
-    </a>
+    {#- The mark, then the two things that tell you something changed:
+        what is new in the panel, and what the panel wants you to know.
+        They sit at the top so they are found without scrolling a long menu. -#}
+    <div class="sidebar-top">
+      <a class="brand" href="/">
+        <svg class="brand-mark" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="3" y="3" width="5" height="18" rx="1.2"/><rect x="16" y="3" width="5" height="18" rx="1.2"/><path d="M8 14a4 4 0 0 1 8 0z"/></svg>
+        hyperion
+      </a>
+      {# What's new — added features, from /api/whatsnew. Not alerts:
+         those stay on the bell. Staff only; the feed refuses the same
+         roles, so this is presentation. #}
+      <div class="bell-wrap" data-hide-roles="customer,viewer">
+        <button class="bell-btn" id="whatsnew-btn" type="button"
+                title="What's new" aria-label="What's new" aria-haspopup="true" aria-expanded="false">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 12 20 22 4 22 4 12"/><rect x="2" y="7" width="20" height="5"/><line x1="12" y1="22" x2="12" y2="7"/><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/></svg>
+          <span class="bell-badge whatsnew-dot" id="whatsnew-dot" hidden></span>
+        </button>
+      </div>
+      {# Notification bell — populated by /api/notifications/feed.
+         Dropdown lives in a portal at the bottom of body (after
+         the modal) so it can escape any overflow:hidden ancestors. #}
+      <div class="bell-wrap">
+        <button class="bell-btn" id="bell-btn" type="button"
+                title="Notifications" aria-label="Notifications" aria-haspopup="true" aria-expanded="false">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+          <span class="bell-badge" id="bell-badge" hidden>0</span>
+        </button>
+      </div>
+    </div>
     {# Mobile menu button (hidden ≥881px). CSS-only: the checkbox's
        :checked state opens .sidebar-nav, a later sibling. #}
     <input type="checkbox" id="nav-toggle" class="nav-toggle-cb" aria-label="Menu">
@@ -39,8 +72,14 @@
        one thing that is about MORE THAN ONE BOX: nodes. Sections whose
        every link is hidden for a role disappear on their own (the shim
        below), so nothing here needs extra gating. #}
-    <nav class="nav-section">
-      <span class="nav-label">Overview</span>
+    {#- Opens the command palette (Ctrl/⌘ K). A visible way in for people who
+        do not know the shortcut: "where is X" is the question a new user has. -#}
+    <button type="button" class="nav-search" id="nav-search">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="16.5" y1="16.5" x2="21" y2="21"/></svg>
+      <span>Search or run a command</span>
+      <kbd>⌘K</kbd>
+    </button>
+    <nav class="nav-section nav-top">
       <a class="nav-link {% if active == "dashboard" %}active{% endif %}" href="/"
          data-hide-roles="customer">
         <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="14" y="12" width="7" height="9"/><rect x="3" y="16" width="7" height="5"/></svg>
@@ -48,7 +87,7 @@
       </a>
       <a class="nav-link {% if active == "hostings" %}active{% endif %}" href="/hostings">
         <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
-        Hostings
+        Websites
       </a>
       <a class="nav-link {% if active == "stats" %}active{% endif %}" href="/stats"
          data-require-caps="monitoring_view" data-require-scope-all>
@@ -68,7 +107,9 @@
       </a>
     </nav>
     <nav class="nav-section" data-hide-roles="customer,viewer">
-      <span class="nav-label">Operations</span>
+      {#- Folded until its page is open: one line per group instead of 5 links. -#}
+      <details class="nav-group" data-group="operations"{% if active == "jobs" || active == "services" || active == "docker" || active == "import" || active == "trash" %} open{% endif %}>
+      <summary class="nav-group-head"><svg class="nav-group-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16M15 4v4M9 10v4M17 16v4"/></svg><span class="nav-group-name">Operations</span><span class="nav-group-badge" hidden></span><svg class="nav-group-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 6 15 12 9 18"/></svg></summary>
       <a class="nav-link {% if active == "jobs" %}active{% endif %}" href="/jobs"
          data-role-min="admin">
         <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v4"/><path d="M12 18v4"/><path d="m4.93 4.93 2.83 2.83"/><path d="m16.24 16.24 2.83 2.83"/><path d="M2 12h4"/><path d="M18 12h4"/><path d="m4.93 19.07 2.83-2.83"/><path d="m16.24 7.76 2.83-2.83"/></svg>
@@ -82,7 +123,7 @@
       <a class="nav-link {% if active == "services" %}active{% endif %}" href="/services"
          data-require-caps="services_view">
         <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
-        Service health
+        Services
       </a>
       {# Starts hidden: the module is off until an administrator turns it on,
          and a sidebar entry for a page that only redirects is noise. The
@@ -108,22 +149,17 @@
         <span id="nav-trash-badge" class="tab-badge" hidden
               style="margin-left:auto;background:var(--warn);color:white">0</span>
       </a>
-    </nav>
-    <nav class="nav-section" data-hide-roles="customer">
-      <span class="nav-label">Products</span>
-      <a class="nav-link {% if active == "profiles" %}active{% endif %}" href="/profiles"
-         data-require-caps="profiles_manage">
-        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7h-9"/><path d="M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></svg>
-        Profiles &amp; limits
-      </a>
-      <a class="nav-link {% if active == "packages" %}active{% endif %}" href="/packages"
-         data-require-caps="profiles_manage">
-        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41 13.42 20.58a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
-        Care packages
-      </a>
+      </details>
     </nav>
     <nav class="nav-section" data-hide-roles="customer,viewer">
-      <span class="nav-label">Security</span>
+      {#- Folded until its page is open: one line per group instead of 5 links. -#}
+      <details class="nav-group" data-group="security"{% if active == "security" || active == "certs" || active == "vulns" || active == "protection" || active == "antivirus" || active == "firewall" %} open{% endif %}>
+      <summary class="nav-group-head"><svg class="nav-group-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.2 7.9-8 9-4.8-1.1-8-4.5-8-9V6z"/></svg><span class="nav-group-name">Security</span><span class="nav-group-badge" hidden></span><svg class="nav-group-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 6 15 12 9 18"/></svg></summary>
+      <a class="nav-link {% if active == "security" %}active{% endif %}" href="/security"
+         data-require-caps="security_manage" data-require-scope-all>
+        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.2 7.9-8 9-4.8-1.1-8-4.5-8-9V6z"/><polyline points="9 12 11 14 15 10"/></svg>
+        Overview
+      </a>
       <a class="nav-link {% if active == "certs" %}active{% endif %}" href="/certs"
          data-require-caps="cert_manage" data-require-scope-all>
         <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
@@ -151,9 +187,33 @@
         <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/><path d="M2 8h20"/></svg>
         Firewall
       </a>
+      </details>
+    </nav>
+    <nav class="nav-section" data-hide-roles="customer">
+      {#- Folded until its page is open: one line per group instead of 2 links. -#}
+      <details class="nav-group" data-group="products"{% if active == "profiles" || active == "packages" || active == "wp-assets" %} open{% endif %}>
+      <summary class="nav-group-head"><svg class="nav-group-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8"/></svg><span class="nav-group-name">Products</span><span class="nav-group-badge" hidden></span><svg class="nav-group-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 6 15 12 9 18"/></svg></summary>
+      <a class="nav-link {% if active == "profiles" %}active{% endif %}" href="/profiles"
+         data-require-caps="profiles_manage">
+        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7h-9"/><path d="M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></svg>
+        Plans
+      </a>
+      <a class="nav-link {% if active == "packages" %}active{% endif %}" href="/packages"
+         data-require-caps="profiles_manage">
+        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41 13.42 20.58a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
+        Care packages
+      </a>
+      <a class="nav-link {% if active == "wp-assets" %}active{% endif %}" href="/profiles/wp-assets"
+         data-require-caps="profiles_manage">
+        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+        WordPress library
+      </a>
+      </details>
     </nav>
     <nav class="nav-section" data-hide-roles="customer,viewer">
-      <span class="nav-label">Logs</span>
+      {#- Folded until its page is open: one line per group instead of 2 links. -#}
+      <details class="nav-group" data-group="logs"{% if active == "audit" || active == "emails" %} open{% endif %}>
+      <summary class="nav-group-head"><svg class="nav-group-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg><span class="nav-group-name">Logs</span><span class="nav-group-badge" hidden></span><svg class="nav-group-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 6 15 12 9 18"/></svg></summary>
       <a class="nav-link {% if active == "audit" %}active{% endif %}" href="/audit"
          data-require-caps="audit_view">
         <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="9" y1="15" x2="15" y2="15"/><line x1="9" y1="11" x2="15" y2="11"/></svg>
@@ -162,26 +222,21 @@
       <a class="nav-link {% if active == "emails" %}active{% endif %}" href="/emails"
          data-require-caps="email_log_view">
         <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
-        Email log
+        E-mail log
       </a>
+      </details>
     </nav>
     <nav class="nav-section" data-hide-roles="customer">
-      <span class="nav-label">Cluster</span>
       <a class="nav-link {% if active == "install" %}active{% endif %}" href="/install"
          data-role-min="super_admin">
         <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
-        Nodes
-      </a>
-    </nav>
-    <nav class="nav-section">
-      <span class="nav-label">Account</span>
-      <a class="nav-link {% if active == "profile" %}active{% endif %}" href="/profile">
-        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-        My profile
+        Servers
       </a>
     </nav>
     <nav class="nav-section" data-hide-roles="customer,viewer">
-      <span class="nav-label">Administration</span>
+      {#- Folded until its page is open: one line per group instead of 4 links. -#}
+      <details class="nav-group" data-group="administration"{% if active == "users" || active == "roles" || active == "api-keys" || active == "settings" %} open{% endif %}>
+      <summary class="nav-group-head"><svg class="nav-group-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 20c0-3.3 3.6-5 8-5s8 1.7 8 5"/></svg><span class="nav-group-name">Administration</span><span class="nav-group-badge" hidden></span><svg class="nav-group-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 6 15 12 9 18"/></svg></summary>
       {# Users sat behind no navigation at all — the only link to it in the
          whole panel was a passing mention inside the role editor, which you
          reach by editing a role you may not have. It belongs next to Roles:
@@ -202,13 +257,14 @@
       <a class="nav-link {% if active == "api-keys" %}active{% endif %}" href="/admin/api-keys"
          data-require-caps="api_keys_manage">
         <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>
-        API keys
+        Keys for scripts
       </a>
       <a class="nav-link {% if active == "settings" %}active{% endif %}" href="/settings"
          data-require-caps="settings_manage">
         <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
         Settings
       </a>
+      </details>
     </nav>
     </div>
     <div class="sidebar-footer">
@@ -217,34 +273,14 @@
           {{ user_initial }}
           <img class="user-avatar-img" src="/avatar/me" alt="" onerror="this.remove()">
         </div>
-        <div class="user-info">
+        <a class="user-info" href="/profile" title="My profile">
           <div class="user-name">{{ username }}</div>
           {# Filled by the role-aware JS shim below. Server-side
              rendering is intentionally avoided to keep this Tpl
              field-free (every template extends base.html — adding
              a role field to all of them is a much bigger edit). #}
           <div class="user-role" id="sidebar-role">Loading…</div>
-        </div>
-        {# Notification bell — populated by /api/notifications/feed.
-           Dropdown lives in a portal at the bottom of body (after
-           the modal) so it can escape any overflow:hidden ancestors. #}
-        <div class="bell-wrap">
-          <button class="bell-btn" id="bell-btn" type="button"
-                  title="Notifications" aria-label="Notifications" aria-haspopup="true" aria-expanded="false">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
-            <span class="bell-badge" id="bell-badge" hidden>0</span>
-          </button>
-        </div>
-        {# What's new — added features, from /api/whatsnew. Not alerts:
-           those stay on the bell. Staff only; the feed refuses the same
-           roles, so this is presentation. #}
-        <div class="bell-wrap" data-hide-roles="customer,viewer">
-          <button class="bell-btn" id="whatsnew-btn" type="button"
-                  title="What's new" aria-label="What's new" aria-haspopup="true" aria-expanded="false">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 12 20 22 4 22 4 12"/><rect x="2" y="7" width="20" height="5"/><line x1="12" y1="22" x2="12" y2="7"/><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/></svg>
-            <span class="bell-badge whatsnew-dot" id="whatsnew-dot" hidden></span>
-          </button>
-        </div>
+        </a>
         <form method="post" action="/logout" style="margin:0">
           <button class="signout" type="submit" title="Sign out" aria-label="Sign out">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
@@ -255,6 +291,25 @@
   </aside>
 
   <main class="content">
+    {% block crumbs %}
+    {% if active == "jobs" %}{% call crumb("Operations", "", "Background jobs") %}
+    {% else if active == "services" %}{% call crumb("Operations", "", "Services") %}
+    {% else if active == "docker" %}{% call crumb("Operations", "", "Docker") %}
+    {% else if active == "import" %}{% call crumb("Operations", "", "Import") %}
+    {% else if active == "trash" %}{% call crumb("Operations", "", "Trash") %}
+    {% else if active == "profiles" %}{% call crumb("Products", "", "Plans") %}
+    {% else if active == "packages" %}{% call crumb("Products", "", "Care packages") %}
+    {% else if active == "wp-assets" %}{% call crumb("Products", "", "WordPress library") %}
+    {% else if active == "certs" %}{% call crumb("Security", "/security", "Certificates") %}
+    {% else if active == "vulns" %}{% call crumb("Security", "/security", "WordPress updates") %}
+    {% else if active == "protection" %}{% call crumb("Security", "/security", "Protection") %}
+    {% else if active == "antivirus" %}{% call crumb("Security", "/security", "Antivirus") %}
+    {% else if active == "firewall" %}{% call crumb("Security", "/security", "Firewall") %}
+    {% else if active == "audit" %}{% call crumb("Logs", "", "Audit log") %}
+    {% else if active == "emails" %}{% call crumb("Logs", "", "E-mail log") %}
+    {% else if active == "roles" %}{% call crumb("Users", "/admin/users", "Roles") %}
+    {% endif %}
+    {% endblock %}
     {% block main %}{% endblock %}
   </main>
 </div>
@@ -283,7 +338,7 @@
     <h2>Keyboard shortcuts</h2>
     <div class="shortcuts-grid">
       <kbd>⌘ K</kbd><span class="desc">Open command palette</span>
-      <kbd>g</kbd> <kbd>h</kbd><span class="desc">Go to Hostings</span>
+      <kbd>g</kbd> <kbd>h</kbd><span class="desc">Go to Websites</span>
       <kbd>g</kbd> <kbd>d</kbd><span class="desc">Go to Dashboard</span>
       <kbd>g</kbd> <kbd>s</kbd><span class="desc">Go to Stats</span>
       <kbd>g</kbd> <kbd>u</kbd><span class="desc">Go to Users</span>
@@ -345,14 +400,14 @@
         <span id="app-modal-title-text">Confirm</span>
       </h2>
     </div>
-    <div id="app-modal-body" style="padding:0.6rem 1.3rem 1.2rem;color:var(--text-soft);line-height:1.55;font-size:0.93rem">
+    <div id="app-modal-body" style="padding:0.6rem 1.3rem 1.2rem;color:var(--text-soft);line-height:1.55;font-size:14px">
     </div>
     {# Optional type-to-confirm row. Used by destructive actions
        (delete hosting, drop DB) — the operator MUST type a known
        string (e.g. the hosting domain) into this input before the
        Confirm button enables. #}
     <div id="app-modal-require-row" style="display:none;padding:0 1.3rem 0.8rem">
-      <label style="display:block;margin:0 0 0.35rem;font-size:0.82rem;color:var(--text-soft)">
+      <label style="display:block;margin:0 0 0.35rem;font-size:13px;color:var(--text-soft)">
         Type <code id="app-modal-require-token" style="font-weight:600;color:var(--danger)"></code> to confirm
       </label>
       <input id="app-modal-require-input" type="text" autocomplete="off" spellcheck="false"
@@ -412,10 +467,10 @@
    live progress bar for every running job (import, backup, cert
    issuance, …) so the operator always sees work in flight, even
    after navigating away from /jobs/<id>. Auto-hides when idle.
-   Fed by /api/jobs-active (admins only); styles are inline so it
-   needs no CSS-file change.
+   Fed by /api/jobs-active (admins only). One panel, not a stack of
+   cards: it can be folded to its header so it never sits on top of
+   what the operator is reading. Styles: `.job-dock` in app.css.
    ============================================================ #}
-<div id="job-toast" hidden
-     style="position:fixed;right:16px;bottom:16px;width:320px;max-width:calc(100vw - 32px);z-index:9999;display:flex;flex-direction:column;gap:8px"></div>
+<div id="job-toast" class="job-dock" hidden></div>
 </body>
 </html>

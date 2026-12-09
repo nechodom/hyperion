@@ -7,12 +7,12 @@
 {% endif %}
 
 <fieldset class="group"{{ chrome.ro() }}{% if config_error.is_some() %} disabled{% endif %}>
-  <div class="ghead">Slack{% if chrome.has_nodes %}<span class="scope-tag" title="Used by the master only">Master</span>{% endif %}</div>
+  <div class="ghead">Who is told{% if chrome.has_nodes %}<span class="scope-tag" title="Used by the master only">Master</span>{% endif %}<span class="set-sec-note">Everyone here hears about every server and website. A plan can add more people for its own websites.</span></div>
   <div class="item" id="slack">
     <div class="row" style="align-items:center;gap:0.6rem;flex-wrap:wrap">
       <h3 style="margin:0">Slack</h3>
-      {% if config.slack.default_webhook_set %}<span class="pill ok">connected</span>
-      {% else %}<span class="pill muted">not connected</span>{% endif %}
+      {% if config.slack.default_webhook_set %}<span class="pill ok">Connected</span>
+      {% else %}<span class="pill muted">Not connected</span>{% endif %}
     </div>
     <p class="text-soft small" style="margin:0.4rem 0 0">
       Alerts post to one channel: backup and certificate failures, monitors
@@ -21,7 +21,7 @@
     </p>
     {% if chrome.has_nodes %}
     <p class="text-soft small" style="margin:0.4rem 0 0">
-      Only the master posts here: this webhook is not copied to worker nodes,
+      Only the master posts here: this webhook is not copied to other servers,
       so an alert a worker raises reaches Slack only through that site's own webhook.
     </p>
     {% endif %}
@@ -76,24 +76,24 @@
 {#- Not switched off with the others when the master's config cannot be
     read: each node's row is read from that node, and a node that does not
     answer already gets no form. -#}
-<fieldset class="group"{{ chrome.ro() }}>
-  <div class="ghead">Email{% if chrome.has_nodes %}<span class="scope-tag" title="Every node has its own">Each node</span>{% endif %}</div>
+<fieldset class="group set-cont"{{ chrome.ro() }}>
   <div class="item" id="alert-recipients">
     <h3>Recipients</h3>
+      {% if chrome.has_nodes %}<span class="scope-tag" title="Every node has its own">Each server</span>{% endif %}
     <p class="text-soft small" style="margin:0">
       Administrator addresses that get every alert not meant for one
-      customer{% if chrome.has_nodes %} — each node mails its own alerts to its own list{% endif %}.
+      customer{% if chrome.has_nodes %} — each server mails its own alerts to its own list{% endif %}.
     </p>
     {#- One row per node, read from every node at once: lazy, so a slow node
         holds this card, not the page. -#}
     <div hx-get="/settings/alerts/recipients" hx-trigger="load" hx-swap="innerHTML">
-      <p class="text-soft small" style="margin:0.8rem 0 0">Reading {% if chrome.has_nodes %}each node's addresses{% else %}the addresses{% endif %}…</p>
+      <p class="text-soft small" style="margin:0.8rem 0 0">Reading {% if chrome.has_nodes %}each server's addresses{% else %}the addresses{% endif %}…</p>
     </div>
     <details class="howto">
       <summary>Where else alerts go</summary>
       <ul>
         <li>Everyone listed gets expiry warnings, backup and certificate failures and
-          every other alert the node raises on its own. A letter addressed to a
+          every other alert the server raises on its own. A letter addressed to a
           customer goes to that customer only.</li>
         <li><strong>Per plan</strong> — extra recipients on each plan in <a href="/profiles">Profiles</a>.</li>
         <li><strong>Per site</strong> — email, Slack or a webhook on each site's Monitoring &amp; logs tab.</li>
@@ -105,9 +105,14 @@
 </fieldset>
 
 <fieldset class="group"{{ chrome.ro() }}{% if config_error.is_some() %} disabled{% endif %}>
-  <div class="ghead">Language &amp; wording{% if chrome.has_nodes %}<span class="scope-tag" title="Set here, copied to every node by the settings sync">All nodes</span>{% endif %}</div>
+  <div class="ghead">Wording{% if chrome.has_nodes %}<span class="scope-tag" title="Set here, copied to every node by the settings sync">All servers</span>{% endif %}<span class="set-sec-note">What alerts to your team are written in, and the text around them.</span></div>
   <div class="item" id="alert-language">
-    <h3>Language</h3>
+    <div class="row" style="align-items:center;gap:0.6rem;flex-wrap:wrap">
+      <h3 style="margin:0">Language</h3>
+      {% if lang_error.is_some() %}<span class="pill warn">Unknown</span>
+      {% else if operator_lang == "cs" %}<span class="pill muted">Czech</span>
+      {% else %}<span class="pill muted">English</span>{% endif %}
+    </div>
     <p class="text-soft small" style="margin:0 0 0.8rem">
       What the notification bell and alert email to your administrators are
       written in. Customer letters have their own, in
@@ -140,7 +145,11 @@
   </div>
 
   <div class="item" id="alert-templates">
-    <h3>Wording</h3>
+    <div class="row" style="align-items:center;gap:0.6rem;flex-wrap:wrap">
+      <h3 style="margin:0">Wording</h3>
+      {% if own_wording %}<span class="pill ok">Your own text</span>
+      {% else %}<span class="pill muted">As sent, nothing added</span>{% endif %}
+    </div>
     <p class="text-soft small" style="margin:0 0 0.9rem">
       The text around every Slack post and alert email. The preview fills in
       sample data as you type; an empty field sends the alert as it is.
@@ -158,33 +167,33 @@
         <label for="nt_slack">Slack message
           <span class="hint">placeholders <code>{message}</code> <code>{time}</code> <code>{panel}</code></span></label>
         <textarea id="nt_slack" name="slack_template" rows="3"
-                  style="width:100%;font-family:var(--font-mono);font-size:0.85rem"
+                  style="width:100%;font-family:var(--font-mono);font-size:13px"
                   placeholder="{message}">{{ config.notifications.slack_template }}</textarea>
         <div class="text-soft small">Preview</div>
         <div id="nt_slack_preview"
-             style="white-space:pre-wrap;overflow-wrap:anywhere;background:var(--surface-2);border-radius:var(--radius-xs);padding:0.55rem 0.7rem;font-size:0.85rem;min-height:1.4rem"></div>
+             style="white-space:pre-wrap;overflow-wrap:anywhere;background:var(--surface-2);border-radius:var(--radius-xs);padding:0.55rem 0.7rem;font-size:13px;min-height:1.4rem"></div>
       </div>
 
       <div class="field">
         <label for="nt_subject">Email subject
           <span class="hint">placeholders <code>{subject}</code> <code>{time}</code></span></label>
         <input id="nt_subject" name="email_subject_template" type="text"
-               style="font-family:var(--font-mono);font-size:0.85rem"
+               style="font-family:var(--font-mono);font-size:13px"
                placeholder="{subject}" value="{{ config.notifications.email_subject_template }}">
         <div class="text-soft small">Preview</div>
         <div id="nt_subject_preview"
-             style="overflow-wrap:anywhere;background:var(--surface-2);border-radius:var(--radius-xs);padding:0.45rem 0.7rem;font-size:0.85rem;font-weight:600;min-height:1.3rem"></div>
+             style="overflow-wrap:anywhere;background:var(--surface-2);border-radius:var(--radius-xs);padding:0.45rem 0.7rem;font-size:13px;font-weight:600;min-height:1.3rem"></div>
       </div>
 
       <div class="field" style="margin-bottom:0">
         <label for="nt_body">Email body
           <span class="hint">placeholders <code>{body}</code> <code>{time}</code> <code>{panel}</code> <code>{kind}</code></span></label>
         <textarea id="nt_body" name="email_body_template" rows="5"
-                  style="width:100%;font-family:var(--font-mono);font-size:0.85rem"
+                  style="width:100%;font-family:var(--font-mono);font-size:13px"
                   placeholder="{body}">{{ config.notifications.email_body_template }}</textarea>
         <div class="text-soft small">Preview</div>
         <div id="nt_body_preview"
-             style="white-space:pre-wrap;overflow-wrap:anywhere;background:var(--surface-2);border-radius:var(--radius-xs);padding:0.55rem 0.7rem;font-size:0.85rem;min-height:2.2rem"></div>
+             style="white-space:pre-wrap;overflow-wrap:anywhere;background:var(--surface-2);border-radius:var(--radius-xs);padding:0.55rem 0.7rem;font-size:13px;min-height:2.2rem"></div>
       </div>
       <div class="item-actions"><button type="submit" class="btn primary">Save</button></div>
     </form>

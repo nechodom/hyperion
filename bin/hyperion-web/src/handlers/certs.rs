@@ -41,6 +41,9 @@ struct CertsTpl<'a> {
     /// Master-hosted sites still on a bootstrap self-signed cert — drives the
     /// "Issue all" bulk button (hidden when zero).
     self_signed: usize,
+    /// Every certificate no browser trusts, on any server. The sentence on
+    /// top counts these; the bulk button can only issue the ones above.
+    untrusted: usize,
     /// Flash banner state (set after redirect from /certs/renew-all).
     flash: Option<String>,
     flash_error: Option<String>,
@@ -94,6 +97,8 @@ pub async fn get_certs(
         .filter(|i| i.issuer == "self-signed" && i.node_id.is_empty())
         .count();
 
+    let untrusted = all.iter().filter(|i| i.issuer == "self-signed").count();
+
     let tpl = CertsTpl {
         username: &ctx.username,
         user_initial: super::user_initial(&ctx.username),
@@ -106,6 +111,7 @@ pub async fn get_certs(
         warning,
         ok,
         self_signed,
+        untrusted,
         flash: q.flash.filter(|s| !s.is_empty()),
         flash_error: q.flash_error.filter(|s| !s.is_empty()),
         csrf_token: super::session_csrf_token(&state, &ctx),
@@ -220,7 +226,7 @@ pub async fn post_renew_all(
         }
     }
     let msg = format!(
-        "Cert renew sweep: {total_renewed} renewed, {total_skipped} skipped (still healthy), {total_failed} failed across {nodes_hit} nodes ({nodes_failed} unreachable)."
+        "Cert renew sweep: {total_renewed} renewed, {total_skipped} skipped (still healthy), {total_failed} failed across {nodes_hit} servers ({nodes_failed} unreachable)."
     );
     let key = if total_failed > 0 || nodes_failed > 0 {
         "flash_error"

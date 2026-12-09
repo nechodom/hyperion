@@ -1,0 +1,58 @@
+{# Requests per day for two weeks, or per hour for a day, swapped into a
+   website's Activity tab. One series, so one colour and no legend: the title
+   names it. The drawing is an inline SVG made on the server; colours come
+   from the stylesheet, so it follows light and dark. Every column answers
+   the pointer (`data-tip`, shown by app.js through a listener on the
+   document, so a swapped-in card works at once), and the same numbers are a
+   table one click away. #}
+<section class="card day-card vis-card" id="daily">
+  <div class="day-head">
+    <h2>Requests per {{ self.unit() }}, last {{ self.span() }}</h2>
+    <div class="search-segments vis-range" role="group" aria-label="How far back the chart goes">
+      <button type="button" class="seg{% if self.hours() %} active{% endif %}"
+              hx-get="/hostings/{{ selector }}/daily-panel?range=24h" hx-target="#daily" hx-swap="outerHTML"
+              aria-pressed="{% if self.hours() %}true{% else %}false{% endif %}">24 hours</button>
+      <button type="button" class="seg{% if !self.hours() %} active{% endif %}"
+              hx-get="/hostings/{{ selector }}/daily-panel" hx-target="#daily" hx-swap="outerHTML"
+              aria-pressed="{% if !self.hours() %}true{% else %}false{% endif %}">14 days</button>
+    </div>
+  </div>
+  {% if let Some(c) = chart %}
+  {% if c.known == 0 %}
+  <p class="vis-empty">Nothing has been counted for this website yet. The server counts requests every five minutes, so the first bar appears shortly.</p>
+  {% else %}
+  <p class="day-note">{% if let Some((label, n)) = c.busiest %}Busiest: {{ label }}, {{ n }} requests · {% endif %}{{ c.total }} in total</p>
+  <svg class="vis-svg" role="img" viewBox="0 0 1040 200" aria-label="Requests per {{ self.unit() }} for the last {{ self.span() }}, {{ c.total }} in total{% if let Some((label, n)) = c.busiest %}, most {{ label }} with {{ n }}{% endif %}">
+    <g class="vis-grid"><line x1="44" y1="20" x2="1030" y2="20"/><line x1="44" y1="90" x2="1030" y2="90"/><line x1="44" y1="160" x2="1030" y2="160"/></g>
+    <g class="vis-axis"><text x="36" y="24" text-anchor="end">{{ c.y_max }}</text><text x="36" y="94" text-anchor="end">{{ c.y_mid }}</text><text x="36" y="164" text-anchor="end">0</text>
+      {%- for m in c.marks %}{% if !m.axis.is_empty() %}<text x="{{ m.mid_x }}" y="182" text-anchor="middle">{{ m.axis }}</text>{% endif %}{% endfor -%}
+    </g>
+    {#- One group per column: the bar and the area that answers the pointer,
+        so the column under the pointer can draw its bar stronger. -#}
+    <g class="vis-bars">
+      {%- for m in c.marks %}<g class="vis-col">{% if !m.path.is_empty() %}<path class="vis-bar"{% if c.is_peak(m) %} data-top="1"{% endif %} d="{{ m.path }}"/>{% endif %}<rect class="vis-hit{% if !m.known %} is-unknown{% endif %}" x="{{ m.slot_x }}" y="8" width="{{ m.slot_w }}" height="152" data-tip="{{ m.tip }}"/></g>{% endfor -%}
+    </g>
+    {% if let Some((x, y, n)) = c.peak %}<text class="vis-peak" x="{{ x }}" y="{{ y }}" text-anchor="middle">{{ n }}</text>{% endif %}
+  </svg>
+  <details class="day-table">
+    <summary>Show the numbers as a table</summary>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>{% if self.hours() %}Hour{% else %}Day{% endif %}</th><th class="right">Requests</th></tr></thead>
+        <tbody>
+          {% for m in c.marks %}
+          <tr><td>{{ m.label }}</td><td class="right numeric">{% if m.known %}{{ m.requests }}{% else %}<span class="text-soft">Not counted</span>{% endif %}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </details>
+  <p class="day-foot">
+    {% if c.known < 2 %}Counting started recently, so most of the chart is still empty. It fills in as the {{ self.unit() }}s pass. {% endif %}
+    A request is one file a visitor's browser asked for, so one visit is several requests. The last bar is still growing.
+  </p>
+  {% endif %}
+  {% else %}
+  <p class="vis-empty">The server this website is on did not answer, so the numbers cannot be shown right now. Open the tab again in a moment.</p>
+  {% endif %}
+</section>

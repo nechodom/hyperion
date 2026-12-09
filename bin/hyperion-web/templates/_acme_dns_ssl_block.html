@@ -7,7 +7,7 @@
   <div class="row" style="align-items:center;gap:0.6rem;flex-wrap:wrap">
     {% if !acme_ssl.heading.is_empty() %}<strong>{{ acme_ssl.heading }}</strong> <code>*.{{ acme_ssl.base }}</code>{% endif %}
     <span class="pill {{ acme_ssl.tone() }}">{{ acme_ssl.verdict() }}</span>
-    {% if acme_ssl.auto_on() %}<span class="pill ok">renews itself</span>{% endif %}
+    {% if acme_ssl.auto_on() %}<span class="pill ok">Renews itself</span>{% endif %}
   </div>
   {% if !acme_ssl.note().is_empty() %}<p class="text-soft small" style="margin:0.3rem 0 0">{{ acme_ssl.note() }}</p>{% endif %}
   {% if acme_ssl.unreadable.is_some() %}

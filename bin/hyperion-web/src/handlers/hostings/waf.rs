@@ -314,8 +314,8 @@ impl WafPanelTpl {
 
 pub(super) fn waf_panel_error(cause: &str) -> String {
     format!(
-        "Could not read WAF activity from this site's node ({cause}). A node that runs an \
-         older Hyperion does not record it — update the node if that is the case."
+        "Could not read WAF activity from this site's server ({cause}). A server that runs an \
+         older Hyperion does not record it — update the server if that is the case."
     )
 }
 
@@ -429,8 +429,10 @@ pub async fn post_waf_autoban(
     .await;
     let notice = match saved {
         Ok(RpcResponse::HostingKvSet) => None,
-        Ok(RpcResponse::Error(e)) => Some(format!("the owning node refused the change: {e}")),
-        Ok(_) => Some("unexpected response from the owning node".into()),
+        Ok(RpcResponse::Error(e)) => {
+            Some(format!("the server it lives on refused the change: {e}"))
+        }
+        Ok(_) => Some("unexpected response from the server it lives on".into()),
         Err(e) => Some(e.to_string()),
     };
     render_waf_panel(
@@ -560,7 +562,7 @@ pub async fn post_waf_rule(
                 .into_response());
         }
         Ok(RpcResponse::Error(e)) => Some(format!("not saved: {e}")),
-        Ok(_) => Some("unexpected response from the owning node".into()),
+        Ok(_) => Some("unexpected response from the server it lives on".into()),
         Err(e) => Some(format!("not saved: {e}")),
     };
     render_waf_panel(
@@ -736,7 +738,7 @@ pub async fn post_modsec_install(
         move |reporter| async move {
             reporter
                 .step(
-                    "Installing ModSecurity and the OWASP Core Rule Set on the node…",
+                    "Installing ModSecurity and the OWASP Core Rule Set on the server…",
                     10,
                     "",
                 )

@@ -1802,7 +1802,7 @@ struct RawThemeRow {
 /// (ignoring whatever surrounds it) and keep the value that consumed the most
 /// bytes. The real payload dwarfs any stray `[]`/`{}` that might appear inside
 /// a warning line, so longest-consumed reliably picks it regardless of side.
-fn parse_wp_json<T: serde::de::DeserializeOwned>(
+pub(crate) fn parse_wp_json<T: serde::de::DeserializeOwned>(
     raw: &str,
     cmd_label: &str,
 ) -> Result<T, AdapterError> {

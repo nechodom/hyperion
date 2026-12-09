@@ -1,20 +1,22 @@
 {% extends "_setup_layout.html" %}
-{% block title %}Confirm this is your server{% endblock %}
-{% block heading %}Confirm this is your server{% endblock %}
-{% block lead %}Enter the setup code the installer printed. It came with the link, so it is usually filled in already.{% endblock %}
+{% block title %}Confirm it is your server{% endblock %}
+{% block heading %}Is this your server?{% endblock %}
+{% block lead %}Type the code the installer printed at the end. It came with the link, so it is usually filled in already.{% endblock %}
 {% block pane %}
-<form method="post" action="/setup/access" class="group" autocomplete="off">
-  <div class="item">
-    <div class="field">
-      <label for="code">Setup code</label>
-      <input id="code" name="code" type="text" class="mono setup-code" value="{{ code }}"
-             placeholder="XXXX-XXXX-XXXX-XXXX" required autofocus
-             autocapitalize="characters" spellcheck="false" maxlength="40">
-    </div>
-    <p class="text-soft small">Lost it? Run <code>hyperion setup-link</code> on the server for a new one. A code works once and expires after 24 hours.</p>
+<form method="post" action="/setup/access" class="wz setup-form" autocomplete="off">
+  <div class="field">
+    <label for="code">Setup code</label>
+    <input id="code" name="code" type="text" class="mono setup-code" value="{{ code }}"
+           placeholder="XXXX-XXXX-XXXX-XXXX" required autofocus
+           autocapitalize="characters" spellcheck="false" maxlength="40">
+    <p class="help">Works once and for 24 hours.</p>
   </div>
-  <div class="item setup-actions">
-    <span class="setup-spacer"></span>
+  <div class="wz-info">
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><line x1="12" y1="11" x2="12" y2="16"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+    <div>Lost it? Log in to the server and run <code>hyperion setup-link</code>. It prints a new link with a new code.</div>
+  </div>
+  <div class="wz-actions">
+    <span class="grow"></span>
     <button class="btn primary" type="submit">Start setup</button>
   </div>
 </form>

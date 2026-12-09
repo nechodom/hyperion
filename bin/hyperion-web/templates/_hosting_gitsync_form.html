@@ -34,7 +34,7 @@
       </label>
       <label class="gs-auth-opt">
         <input type="radio" name="auth" value="deploykey"{% if form.auth == "deploykey" %} checked{% endif %}>
-        <span><strong>Deploy key</strong> <span class="pill" style="font-size:0.6rem">recommended for private</span><span class="hint">Hyperion makes a key; you add it to this one repository, read-only.</span></span>
+        <span><strong>Deploy key</strong> <span class="pill" style="font-size:12px">recommended for private</span><span class="hint">Hyperion makes a key; you add it to this one repository, read-only.</span></span>
       </label>
       <label class="gs-auth-opt">
         <input type="radio" name="auth" value="pat"{% if form.auth == "pat" %} checked{% endif %}>
@@ -54,7 +54,7 @@
              placeholder="{% if view.pat_set %}(unchanged){% else %}github_pat_…{% endif %}">
       <p class="hint" style="margin:0.3rem 0 0">
         Create a <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">fine-grained token</a>
-        for this one repository with <em>Contents: Read-only</em>. It is stored on the site's node only, and the site's own user can read it during a deploy.
+        for this one repository with <em>Contents: Read-only</em>. It is stored on the site's server only, and the site's own user can read it during a deploy.
       </p>
     </div>
   </fieldset>

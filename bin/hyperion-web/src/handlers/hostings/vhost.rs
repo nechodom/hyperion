@@ -461,7 +461,7 @@ pub async fn post_normalize_www(
     let Some(bare) = bare_name_of(&detail.domain) else {
         return Ok(Redirect::to(&format!(
             "/hostings/{sel_url}?flash_error={}",
-            urlencoding("This hosting's name does not start with www. — nothing to move.")
+            urlencoding("This website's name does not start with www. — nothing to move.")
         ))
         .into_response());
     };
@@ -538,7 +538,7 @@ pub(super) async fn normalize_www_steps(
             .any(|h| h.id != detail.id && h.domain.eq_ignore_ascii_case(bare))
         {
             return Err(format!(
-                "{bare} is already a separate hosting in this cluster."
+                "{bare} is already a separate website in this cluster."
             ));
         }
     }

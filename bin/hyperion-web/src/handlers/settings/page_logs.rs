@@ -171,7 +171,7 @@ mod tests {
         assert!(html.contains("GDPR"));
         // The care report's floor is said out loud.
         assert!(html.contains("can stay longer than set here"));
-        assert!(html.contains("All nodes"));
+        assert!(html.contains("All servers"));
     }
 
     #[test]
@@ -185,6 +185,6 @@ mod tests {
     #[test]
     fn the_form_locks_for_non_owners() {
         let html = page(Some(LogRetention::default()), false);
-        assert!(html.contains(r#"<fieldset class="group" disabled>"#));
+        assert!(html.contains(r#"<fieldset class="group set-bare" disabled>"#));
     }
 }

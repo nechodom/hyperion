@@ -44,19 +44,19 @@
       <input id="r_name" name="name" type="text" required maxlength="64" value="{{ name }}" placeholder="Junior support">
     </div>
 
-    <h2 style="font-size:0.95rem;margin:1.5rem 0 0.4rem">Hosting scope</h2>
+    <h2 style="font-size:14px;margin:1.5rem 0 0.4rem">Website scope</h2>
     <div class="field" style="display:flex;flex-direction:column;gap:0.4rem">
       <label class="cap-row" style="cursor:pointer">
         <input type="radio" name="scope" value="all"{% if scope_all %} checked{% endif %}>
-        <span><strong>All hostings</strong> <span class="text-soft small">— this role can act on every hosting in the cluster (subject to its capabilities)</span></span>
+        <span><strong>All websites</strong> <span class="text-soft small">— this role can act on every website in the cluster (subject to its capabilities)</span></span>
       </label>
       <label class="cap-row" style="cursor:pointer">
         <input type="radio" name="scope" value="assigned"{% if !scope_all %} checked{% endif %}>
-        <span><strong>Only assigned</strong> <span class="text-soft small">— only hostings explicitly granted to the user on each hosting's Access tab</span></span>
+        <span><strong>Only assigned</strong> <span class="text-soft small">— only websites explicitly granted to the user on each website's Access tab</span></span>
       </label>
     </div>
 
-    <h2 style="font-size:0.95rem;margin:1.5rem 0 0.4rem">Capabilities</h2>
+    <h2 style="font-size:14px;margin:1.5rem 0 0.4rem">Capabilities</h2>
     <div class="cap-groups">
       {% for g in groups %}
       <div class="cap-group">
@@ -105,7 +105,7 @@
     padding: 0.5rem 0.75rem;
     border-bottom: 1px solid var(--border);
   }
-  .cap-group-title { font-weight: 600; font-size: 0.85rem; }
+  .cap-group-title { font-weight: 600; font-size: 13px; }
   .cap-group-body { padding: 0.3rem 0.4rem 0.5rem; }
   .cap-row {
     display: flex;
@@ -114,7 +114,7 @@
     padding: 0.35rem 0.55rem;
     border-radius: var(--radius-xs);
     cursor: pointer;
-    font-size: 0.85rem;
+    font-size: 13px;
   }
   .cap-row:hover { background: var(--surface-2); }
   .cap-row input { margin: 0; flex: none; }

@@ -1133,8 +1133,8 @@ pub static STRINGS: &[LetterString] = &[
         id: "ops.trash.title",
         group: "Operator alerts — hostings",
         note: "A site was moved to the trash.",
-        en: "Hosting moved to trash",
-        cs: "Hosting přesunut do koše",
+        en: "A website was moved to the trash",
+        cs: "Web byl přesunut do koše",
     },
     LetterString {
         id: "ops.trash.body",
@@ -1147,8 +1147,8 @@ pub static STRINGS: &[LetterString] = &[
         id: "ops.site_down.title",
         group: "Operator alerts — hostings",
         note: "The uptime monitor decided the site is down.",
-        en: "Site is down",
-        cs: "Web nefunguje",
+        en: "The website stopped answering",
+        cs: "Web přestal odpovídat",
     },
     LetterString {
         id: "ops.site_down.body",
@@ -1161,8 +1161,8 @@ pub static STRINGS: &[LetterString] = &[
         id: "ops.site_up.title",
         group: "Operator alerts — hostings",
         note: "The uptime monitor saw the site recover.",
-        en: "Site is back up",
-        cs: "Web opět funguje",
+        en: "The website is answering again",
+        cs: "Web znovu odpovídá",
     },
     LetterString {
         id: "ops.site_up.body",
@@ -1175,8 +1175,8 @@ pub static STRINGS: &[LetterString] = &[
         id: "ops.quota_over.title",
         group: "Operator alerts — hostings",
         note: "A site went over its disk quota.",
-        en: "Site over its disk quota",
-        cs: "Web překročil diskovou kvótu",
+        en: "The website has used up its disk space",
+        cs: "Web vyčerpal své místo na disku",
     },
     LetterString {
         id: "ops.quota_over.body",
@@ -1189,8 +1189,8 @@ pub static STRINGS: &[LetterString] = &[
         id: "ops.quota_resolved.title",
         group: "Operator alerts — hostings",
         note: "A site suspended for its quota dropped back under it and was resumed.",
-        en: "Site back under its disk quota",
-        cs: "Web je zpět pod diskovou kvótou",
+        en: "The website fits in its disk space again",
+        cs: "Web se znovu vejde do svého místa na disku",
     },
     LetterString {
         id: "ops.quota_resolved.body",
@@ -1203,8 +1203,8 @@ pub static STRINGS: &[LetterString] = &[
         id: "ops.signup_flood.title",
         group: "Operator alerts — hostings",
         note: "Far more WordPress registrations than normal.",
-        en: "Sign-up flood on a WordPress site",
-        cs: "Záplava registrací na WordPressu",
+        en: "Unusually many new sign-ups on the website",
+        cs: "Na webu je nezvykle mnoho nových registrací",
     },
     LetterString {
         id: "ops.signup_flood.body",
@@ -1219,8 +1219,8 @@ pub static STRINGS: &[LetterString] = &[
         id: "ops.pages_broken.title",
         group: "Operator alerts — hostings",
         note: "The weekly page walk found pages that do not work.",
-        en: "Pages on this site are broken",
-        cs: "Na tomto webu nefungují stránky",
+        en: "Some pages of the website do not work",
+        cs: "Některé stránky webu nefungují",
     },
     LetterString {
         id: "ops.pages_broken.body",
@@ -1234,8 +1234,8 @@ pub static STRINGS: &[LetterString] = &[
         group: "Operator alerts — hostings",
         note: "Visitors were affected by a full PHP-FPM pool, and the automatic max_children \
                cannot help.",
-        en: "Visitors affected: site out of PHP workers",
-        cs: "Dopad na návštěvníky: webu došly PHP procesy",
+        en: "Visitors had to wait: the website was too busy",
+        cs: "Návštěvníci museli čekat: web byl příliš vytížený",
     },
     LetterString {
         id: "ops.php_workers_full.body",
@@ -1309,8 +1309,8 @@ pub static STRINGS: &[LetterString] = &[
         id: "ops.php_mem_raised.title",
         group: "Operator alerts — hostings",
         note: "The automatic memory_limit raised a site's PHP memory.",
-        en: "PHP memory raised for a site",
-        cs: "Webu byla navýšena paměť PHP",
+        en: "The website was given more memory",
+        cs: "Web dostal více paměti",
     },
     LetterString {
         id: "ops.php_mem_raised.body",
@@ -1327,8 +1327,8 @@ pub static STRINGS: &[LetterString] = &[
         id: "ops.php_mem_capped.title",
         group: "Operator alerts — hostings",
         note: "A site keeps running out of PHP memory at its automatic ceiling.",
-        en: "Site still runs out of PHP memory at its ceiling",
-        cs: "Webu dochází paměť PHP i na stropu",
+        en: "The website keeps running out of memory",
+        cs: "Webu opakovaně dochází paměť",
     },
     LetterString {
         id: "ops.php_mem_capped.body",
@@ -1345,8 +1345,8 @@ pub static STRINGS: &[LetterString] = &[
         id: "ops.php_mem_capped_ram.title",
         group: "Operator alerts — hostings",
         note: "A site runs out of PHP memory but the node's RAM stops a further raise.",
-        en: "Site runs out of PHP memory; server RAM blocks a raise",
-        cs: "Webu dochází paměť PHP; RAM serveru brání navýšení",
+        en: "The website keeps running out of memory and the server has none to spare",
+        cs: "Webu opakovaně dochází paměť a server už žádnou volnou nemá",
     },
     LetterString {
         id: "ops.php_mem_capped_ram.body",
@@ -1365,8 +1365,8 @@ pub static STRINGS: &[LetterString] = &[
         id: "ops.mail_override.title",
         group: "Operator alerts — WordPress",
         note: "Hyperion took mail off a failing SMTP plugin.",
-        en: "Hyperion took over WordPress mail",
-        cs: "Hyperion převzal odesílání pošty WordPressu",
+        en: "Hyperion now sends the website's e-mail",
+        cs: "E-maily webu teď odesílá Hyperion",
     },
     LetterString {
         id: "ops.mail_override.body",
@@ -1383,8 +1383,8 @@ pub static STRINGS: &[LetterString] = &[
         id: "ops.mail_failing.title",
         group: "Operator alerts — WordPress",
         note: "Mail is still failing after Hyperion took it over — nothing further is automatic.",
-        en: "WordPress mail is still failing",
-        cs: "Pošta WordPressu stále selhává",
+        en: "The website's e-mail is still not being delivered",
+        cs: "E-maily webu se stále nedaří doručit",
     },
     LetterString {
         id: "ops.mail_failing.body",
@@ -1401,8 +1401,8 @@ pub static STRINGS: &[LetterString] = &[
         id: "ops.update_paused.title",
         group: "Operator alerts — WordPress",
         note: "A plugin's auto-update kept failing and was paused.",
-        en: "WordPress auto-update paused",
-        cs: "Automatická aktualizace WordPressu pozastavena",
+        en: "Automatic updates of one plugin were paused",
+        cs: "Automatické aktualizace jednoho pluginu byly pozastaveny",
     },
     LetterString {
         id: "ops.update_paused.body",
@@ -1419,8 +1419,8 @@ pub static STRINGS: &[LetterString] = &[
         id: "ops.core_failed.title",
         group: "Operator alerts — WordPress",
         note: "A minor core release could not be applied — the site stays on a known-vulnerable core.",
-        en: "WordPress core update failed",
-        cs: "Aktualizace jádra WordPressu selhala",
+        en: "A WordPress update could not be installed",
+        cs: "Aktualizaci WordPressu se nepodařilo nainstalovat",
     },
     LetterString {
         id: "ops.core_failed.body",
@@ -1437,8 +1437,8 @@ pub static STRINGS: &[LetterString] = &[
         id: "ops.package_protection.title",
         group: "Operator alerts — protection",
         note: "A care plan sells protection that is not actually running on the site.",
-        en: "Care plan protection is not running",
-        cs: "Ochrana z balíčku péče neběží",
+        en: "Protection the care plan promises is not running",
+        cs: "Ochrana slíbená v balíčku péče neběží",
     },
     LetterString {
         id: "ops.package_protection.body",
@@ -1482,8 +1482,8 @@ pub static STRINGS: &[LetterString] = &[
         id: "ops.preupdate_backup_failed.title",
         group: "Operator alerts — WordPress",
         note: "The backup before an automatic update batch failed, so no update was applied.",
-        en: "Updates skipped: backup before updating failed",
-        cs: "Aktualizace vynechány: záloha před aktualizací selhala",
+        en: "Updates were skipped because the backup before them failed",
+        cs: "Aktualizace byly vynechány, protože se nepodařila záloha před nimi",
     },
     LetterString {
         id: "ops.preupdate_backup_failed.body",
@@ -1498,8 +1498,8 @@ pub static STRINGS: &[LetterString] = &[
         id: "ops.major_update.title",
         group: "Operator alerts — WordPress",
         note: "A major update is available and is deliberately not applied unattended.",
-        en: "WordPress major update available",
-        cs: "K dispozici je velká aktualizace WordPressu",
+        en: "A big update is waiting for your decision",
+        cs: "Velká aktualizace čeká na vaše rozhodnutí",
     },
     LetterString {
         id: "ops.major_update.body",
@@ -1512,8 +1512,8 @@ pub static STRINGS: &[LetterString] = &[
         id: "ops.integrity.title",
         group: "Operator alerts — WordPress",
         note: "The file check found files that differ from what should be there.",
-        en: "WordPress integrity check found changes",
-        cs: "Kontrola integrity WordPressu našla změny",
+        en: "Files of the website were changed unexpectedly",
+        cs: "Soubory webu byly nečekaně změněny",
     },
     LetterString {
         id: "ops.integrity.body",
@@ -1530,8 +1530,8 @@ pub static STRINGS: &[LetterString] = &[
         id: "ops.integrity_review.title",
         group: "Operator alerts — WordPress",
         note: "The file check left changes that need a person to say whether they are expected.",
-        en: "Site integrity check: changes to review",
-        cs: "Kontrola integrity webu: změny k posouzení",
+        en: "Changed files of the website are waiting for you to look at them",
+        cs: "Změněné soubory webu čekají, až se na ně podíváte",
     },
     LetterString {
         id: "ops.integrity_review.body",
@@ -1547,8 +1547,8 @@ pub static STRINGS: &[LetterString] = &[
         id: "ops.content.title",
         group: "Operator alerts — WordPress",
         note: "The content monitor found hidden links, a suspicious script or content shown only to search engines.",
-        en: "Site content check: injected content",
-        cs: "Kontrola obsahu webu: vložený obsah",
+        en: "Foreign content was found in the website's pages",
+        cs: "Na stránkách webu byl nalezen cizí obsah",
     },
     LetterString {
         id: "ops.content.body",
@@ -1566,8 +1566,8 @@ pub static STRINGS: &[LetterString] = &[
         id: "ops.content_review.title",
         group: "Operator alerts — WordPress",
         note: "The content monitor saw a script, frame or redirect host the site didn't have before.",
-        en: "Site content check: new hosts to review",
-        cs: "Kontrola obsahu webu: nové adresy k posouzení",
+        en: "The website's pages load something from a new address",
+        cs: "Stránky webu načítají něco z nové adresy",
     },
     LetterString {
         id: "ops.content_review.body",
@@ -1583,8 +1583,8 @@ pub static STRINGS: &[LetterString] = &[
         id: "ops.cert_failed.title",
         group: "Operator alerts — certificates",
         note: "Renewal failed. Red only once the certificate has actually expired.",
-        en: "Cert renewal failed",
-        cs: "Obnova certifikátu selhala",
+        en: "The website's certificate could not be renewed",
+        cs: "Certifikát webu se nepodařilo obnovit",
     },
     LetterString {
         id: "ops.cert_failed.body",
@@ -1597,8 +1597,8 @@ pub static STRINGS: &[LetterString] = &[
         id: "ops.cert_renewed_late.title",
         group: "Operator alerts — certificates",
         note: "Renewal worked, but only just — worth knowing the margin was thin.",
-        en: "Cert renewed close to expiry",
-        cs: "Certifikát obnoven těsně před vypršením",
+        en: "The certificate was renewed at the last moment",
+        cs: "Certifikát byl obnoven na poslední chvíli",
     },
     LetterString {
         id: "ops.cert_renewed_late.body",
@@ -1611,8 +1611,8 @@ pub static STRINGS: &[LetterString] = &[
         id: "ops.cert_wildcard_manual.title",
         group: "Operator alerts — certificates",
         note: "A wildcard cert cannot be renewed unattended (DNS-01 needs a token).",
-        en: "Wildcard cert needs manual renewal",
-        cs: "Wildcard certifikát je potřeba obnovit ručně",
+        en: "A certificate is waiting for you to renew it by hand",
+        cs: "Certifikát čeká, až ho ručně obnovíte",
     },
     LetterString {
         id: "ops.cert_wildcard_manual.body",
@@ -1634,8 +1634,8 @@ pub static STRINGS: &[LetterString] = &[
         id: "ops.cert_wildcard_auto_failed.title",
         group: "Operator alerts — certificates",
         note: "Automatic wildcard renewal over the delegated acme zone failed.",
-        en: "Automatic wildcard renewal failed",
-        cs: "Automatická obnova wildcard certifikátu selhala",
+        en: "A certificate for all subdomains could not be renewed",
+        cs: "Certifikát pro všechny subdomény se nepodařilo obnovit",
     },
     LetterString {
         id: "ops.cert_wildcard_auto_failed.body",
@@ -1648,8 +1648,8 @@ pub static STRINGS: &[LetterString] = &[
         id: "ops.acme_dns_zone_broken.title",
         group: "Operator alerts — certificates",
         note: "The delegated acme zone no longer reaches the responder.",
-        en: "Delegated acme zone is not reachable",
-        cs: "Delegovaná acme zóna není dostupná",
+        en: "Automatic renewal of certificates for all subdomains stopped working",
+        cs: "Automatická obnova certifikátů pro všechny subdomény přestala fungovat",
     },
     LetterString {
         id: "ops.acme_dns_zone_broken.body",
@@ -1662,8 +1662,8 @@ pub static STRINGS: &[LetterString] = &[
         id: "ops.docker_project_down.title",
         group: "Operator alerts — Docker",
         note: "A compose project has had a problem for several minutes.",
-        en: "Docker project has a problem",
-        cs: "Docker projekt má problém",
+        en: "An app in Docker has a problem",
+        cs: "Aplikace v Dockeru má problém",
     },
     LetterString {
         id: "ops.docker_project_down.body",
@@ -1676,8 +1676,8 @@ pub static STRINGS: &[LetterString] = &[
         id: "ops.docker_project_up.title",
         group: "Operator alerts — Docker",
         note: "A compose project that was alerting is healthy again.",
-        en: "Docker project recovered",
-        cs: "Docker projekt je opět v pořádku",
+        en: "The app in Docker works again",
+        cs: "Aplikace v Dockeru znovu funguje",
     },
     LetterString {
         id: "ops.docker_project_up.body",
@@ -1690,8 +1690,8 @@ pub static STRINGS: &[LetterString] = &[
         id: "ops.docker_project_gone.title",
         group: "Operator alerts — Docker",
         note: "A compose project this node knew has no containers left.",
-        en: "Docker project is gone",
-        cs: "Docker projekt zmizel",
+        en: "An app in Docker is no longer there",
+        cs: "Aplikace v Dockeru už neexistuje",
     },
     LetterString {
         id: "ops.docker_project_gone.body",
@@ -1704,8 +1704,8 @@ pub static STRINGS: &[LetterString] = &[
         id: "ops.docker_daemon_down.title",
         group: "Operator alerts — Docker",
         note: "The Docker daemon has not answered for several minutes.",
-        en: "Docker is not responding",
-        cs: "Docker neodpovídá",
+        en: "Docker stopped answering",
+        cs: "Docker přestal odpovídat",
     },
     LetterString {
         id: "ops.docker_daemon_down.body",
@@ -1718,8 +1718,8 @@ pub static STRINGS: &[LetterString] = &[
         id: "ops.docker_daemon_up.title",
         group: "Operator alerts — Docker",
         note: "The Docker daemon answers again.",
-        en: "Docker responds again",
-        cs: "Docker opět odpovídá",
+        en: "Docker is answering again",
+        cs: "Docker znovu odpovídá",
     },
     LetterString {
         id: "ops.docker_daemon_up.body",
@@ -1732,8 +1732,8 @@ pub static STRINGS: &[LetterString] = &[
         id: "ops.docker_node_silent.title",
         group: "Operator alerts — Docker",
         note: "A server with the Docker module has not answered the master for several minutes.",
-        en: "Docker node has gone silent",
-        cs: "Docker uzel neodpovídá",
+        en: "A server with Docker stopped answering",
+        cs: "Server s Dockerem přestal odpovídat",
     },
     LetterString {
         id: "ops.docker_node_silent.body",
@@ -1746,8 +1746,8 @@ pub static STRINGS: &[LetterString] = &[
         id: "ops.docker_node_back.title",
         group: "Operator alerts — Docker",
         note: "A server that had gone silent answers the master again.",
-        en: "Docker node answers again",
-        cs: "Docker uzel opět odpovídá",
+        en: "The server with Docker is answering again",
+        cs: "Server s Dockerem znovu odpovídá",
     },
     LetterString {
         id: "ops.docker_node_back.body",
@@ -1760,8 +1760,8 @@ pub static STRINGS: &[LetterString] = &[
         id: "ops.docker_updates.title",
         group: "Operator alerts — Docker",
         note: "Bell only, never Slack or mail. One card per server, replaced when there is news again.",
-        en: "Docker image updates available",
-        cs: "Jsou dostupné aktualizace Docker obrazů",
+        en: "Newer versions of apps in Docker are available",
+        cs: "Pro aplikace v Dockeru jsou dostupné novější verze",
     },
     LetterString {
         id: "ops.docker_updates.body",
@@ -1788,8 +1788,8 @@ pub static STRINGS: &[LetterString] = &[
         id: "ops.docker_more.title",
         group: "Operator alerts — Docker",
         note: "Sent instead of the Docker alerts of one batch that are past the sending cap.",
-        en: "More Docker alerts",
-        cs: "Další Docker upozornění",
+        en: "More problems with apps in Docker",
+        cs: "Další problémy s aplikacemi v Dockeru",
     },
     LetterString {
         id: "ops.docker_more.body",
@@ -1802,8 +1802,8 @@ pub static STRINGS: &[LetterString] = &[
         id: "ops.url_down.title",
         group: "Operator alerts — URL checks",
         note: "A URL check failed enough times in a row.",
-        en: "URL check is failing",
-        cs: "Kontrola URL selhává",
+        en: "A watched address stopped answering",
+        cs: "Sledovaná adresa přestala odpovídat",
     },
     LetterString {
         id: "ops.url_down.body",
@@ -1830,8 +1830,8 @@ pub static STRINGS: &[LetterString] = &[
         id: "ops.url_check_changed.title",
         group: "Operator alerts — URL checks",
         note: "Replaces the open failing-check card when the check is pointed at another address.",
-        en: "URL check changed",
-        cs: "Kontrola URL byla změněna",
+        en: "A watched address was changed",
+        cs: "Sledovaná adresa byla změněna",
     },
     LetterString {
         id: "ops.url_check_changed.body",
@@ -1844,8 +1844,8 @@ pub static STRINGS: &[LetterString] = &[
         id: "ops.url_check_removed.title",
         group: "Operator alerts — URL checks",
         note: "Replaces the open failing-check card when the check is deleted.",
-        en: "URL check removed",
-        cs: "Kontrola URL byla odstraněna",
+        en: "An address is no longer watched",
+        cs: "Adresa se už nesleduje",
     },
     LetterString {
         id: "ops.url_check_removed.body",
@@ -1858,8 +1858,8 @@ pub static STRINGS: &[LetterString] = &[
         id: "ops.url_up.title",
         group: "Operator alerts — URL checks",
         note: "A URL check that was failing answers properly again.",
-        en: "URL check recovered",
-        cs: "Kontrola URL je opět v pořádku",
+        en: "The watched address is answering again",
+        cs: "Sledovaná adresa znovu odpovídá",
     },
     LetterString {
         id: "ops.url_up.body",
@@ -1872,8 +1872,8 @@ pub static STRINGS: &[LetterString] = &[
         id: "ops.url_cert.title",
         group: "Operator alerts — URL checks",
         note: "The https certificate behind a URL check is close to expiring.",
-        en: "Certificate is about to expire",
-        cs: "Certifikát brzy vyprší",
+        en: "The certificate of a watched address runs out soon",
+        cs: "Certifikát sledované adresy brzy vyprší",
     },
     LetterString {
         id: "ops.url_cert.body",
@@ -1886,8 +1886,8 @@ pub static STRINGS: &[LetterString] = &[
         id: "ops.url_cert_expired.title",
         group: "Operator alerts — URL checks",
         note: "The https certificate behind a URL check has expired.",
-        en: "Certificate has expired",
-        cs: "Certifikát vypršel",
+        en: "The certificate of a watched address has run out",
+        cs: "Certifikát sledované adresy vypršel",
     },
     LetterString {
         id: "ops.url_cert_expired.body",
@@ -1900,8 +1900,8 @@ pub static STRINGS: &[LetterString] = &[
         id: "ops.rofs_by_design.title",
         group: "Operator alerts — this server",
         note: "The node runs an immutable image; hyperion cannot manage packages on it.",
-        en: "Root filesystem is read-only by design",
-        cs: "Kořenový systém souborů je záměrně jen pro čtení",
+        en: "The server's system disk cannot be written to",
+        cs: "Na systémový disk serveru nelze zapisovat",
     },
     LetterString {
         id: "ops.rofs_by_design.body",
@@ -1918,8 +1918,8 @@ pub static STRINGS: &[LetterString] = &[
         id: "ops.rofs_stood_down.title",
         group: "Operator alerts — this server",
         note: "The watchdog stopped remounting — repeating it can make corruption worse.",
-        en: "Root filesystem keeps going read-only",
-        cs: "Kořenový systém souborů se opakovaně přepíná jen pro čtení",
+        en: "The server's disk keeps locking itself and Hyperion stopped unlocking it",
+        cs: "Disk serveru se opakovaně zamyká a Hyperion ho přestal odemykat",
     },
     LetterString {
         id: "ops.rofs_stood_down.body",
@@ -1940,8 +1940,8 @@ pub static STRINGS: &[LetterString] = &[
         id: "ops.rofs_repeats.title",
         group: "Operator alerts — this server",
         note: "Repairs are working, but a filesystem only does this in response to I/O errors.",
-        en: "Root filesystem keeps going read-only",
-        cs: "Kořenový systém souborů se opakovaně přepíná jen pro čtení",
+        en: "The server's disk keeps locking itself against changes",
+        cs: "Disk serveru se opakovaně zamyká proti změnám",
     },
     LetterString {
         id: "ops.rofs_repeats.body",
@@ -1960,8 +1960,8 @@ pub static STRINGS: &[LetterString] = &[
         id: "ops.rofs_repair_failed.title",
         group: "Operator alerts — this server",
         note: "The remount itself was refused. Needs a person.",
-        en: "Root filesystem is read-only and the automatic repair failed",
-        cs: "Kořenový systém souborů je jen pro čtení a automatická oprava selhala",
+        en: "The server's disk is locked against changes and could not be unlocked",
+        cs: "Disk serveru je zamčený proti změnám a nepodařilo se ho odemknout",
     },
     LetterString {
         id: "ops.rofs_repair_failed.body",
@@ -1973,6 +1973,132 @@ pub static STRINGS: &[LetterString] = &[
         cs: "Hyperion zjistil kořenový systém souborů jen pro čtení a pokusil se ho připojit pro \
              zápis, ale připojení bylo odmítnuto. Tohle vyžaduje člověka: úplnou diagnostiku \
              najdete v Services → Read-only rootfs.",
+    },
+    // ── The dashboard's "needs you" list ─────────────────────────────────
+    //
+    // One plain title per kind of row, shown above the row's own detail. The
+    // detail stays technical on purpose; the title is what a person who does
+    // not run servers reads first. A new kind of row gets its title here: the
+    // test `every_dashboard_alert_kind_has_a_plain_title` reads the sources
+    // and fails without one.
+    LetterString {
+        id: "dash.care_report_blocked.title",
+        group: "Operator alerts — dashboard",
+        note: "A care report is paid for but has nowhere to go.",
+        en: "A care report has nowhere to be sent",
+        cs: "Zprávu o péči není kam poslat",
+    },
+    LetterString {
+        id: "dash.hosting_failed.title",
+        group: "Operator alerts — dashboard",
+        note: "A site's set-up did not finish; its state is Failed.",
+        en: "A website could not be set up",
+        cs: "Web se nepodařilo zprovoznit",
+    },
+    LetterString {
+        id: "dash.cert_expired.title",
+        group: "Operator alerts — dashboard",
+        note: "A site's certificate is past its last day.",
+        en: "The certificate has run out",
+        cs: "Certifikát vypršel",
+    },
+    LetterString {
+        id: "dash.cert_self_signed.title",
+        group: "Operator alerts — dashboard",
+        note: "A site still serves the temporary self-signed certificate.",
+        en: "The website has only a temporary certificate",
+        cs: "Web má jen dočasný certifikát",
+    },
+    LetterString {
+        id: "dash.cert_expiring.title",
+        group: "Operator alerts — dashboard",
+        note: "A site's certificate is inside its last 30 days. Tokens: {days} {unit} (the word for day in the right form).",
+        en: "The certificate runs out in {days} {unit}",
+        cs: "Certifikát vyprší za {days} {unit}",
+    },
+    LetterString {
+        id: "dash.cert_expiring_today.title",
+        group: "Operator alerts — dashboard",
+        note: "As above, on the last day.",
+        en: "The certificate runs out today",
+        cs: "Certifikát vyprší dnes",
+    },
+    LetterString {
+        id: "dash.backup_stale.title",
+        group: "Operator alerts — dashboard",
+        note: "The newest good backup of a site is over a week old.",
+        en: "The last backup is more than a week old",
+        cs: "Poslední záloha je starší než týden",
+    },
+    LetterString {
+        id: "dash.backup_failing.title",
+        group: "Operator alerts — dashboard",
+        note: "A site has backup runs on record and none of them finished.",
+        en: "A backup did not finish",
+        cs: "Záloha se nedokončila",
+    },
+    LetterString {
+        id: "dash.high_load.title",
+        group: "Operator alerts — dashboard",
+        note: "The node's one-minute load is high.",
+        en: "The server is very busy",
+        cs: "Server je velmi vytížený",
+    },
+    LetterString {
+        id: "dash.high_memory.title",
+        group: "Operator alerts — dashboard",
+        note: "Over 90 % of the node's memory is in use.",
+        en: "The server is almost out of memory",
+        cs: "Serveru téměř došla paměť",
+    },
+    LetterString {
+        id: "dash.disk_critical.title",
+        group: "Operator alerts — dashboard",
+        note: "A disk is 95 % full or more.",
+        en: "The server's disk is almost full",
+        cs: "Disk serveru je téměř plný",
+    },
+    LetterString {
+        id: "dash.disk_warn.title",
+        group: "Operator alerts — dashboard",
+        note: "A disk is 80 % full or more.",
+        en: "The server's disk is filling up",
+        cs: "Disk serveru se zaplňuje",
+    },
+    LetterString {
+        id: "dash.os_security_updates.title",
+        group: "Operator alerts — dashboard",
+        note: "Security updates of the operating system have been waiting past the grace time.",
+        en: "Security updates for the server are waiting",
+        cs: "Na serveru čekají bezpečnostní aktualizace",
+    },
+    LetterString {
+        id: "dash.os_reboot_required.title",
+        group: "Operator alerts — dashboard",
+        note: "Installed updates take effect only after a restart.",
+        en: "The server has to be restarted to finish its updates",
+        cs: "Server je potřeba restartovat, aby se dokončily aktualizace",
+    },
+    LetterString {
+        id: "dash.os_index_stale.title",
+        group: "Operator alerts — dashboard",
+        note: "The package index has not refreshed for days.",
+        en: "The server has not looked for updates for days",
+        cs: "Server už několik dní nehledal aktualizace",
+    },
+    LetterString {
+        id: "dash.php_unfixable.title",
+        group: "Operator alerts — dashboard",
+        note: "A PHP branch past end of life with known holes is installed.",
+        en: "A version of PHP on the server can no longer be made safe",
+        cs: "Jednu verzi PHP na serveru už nelze zabezpečit",
+    },
+    LetterString {
+        id: "dash.php_outdated.title",
+        group: "Operator alerts — dashboard",
+        note: "A PHP build is behind a published security fix.",
+        en: "A security update for PHP on the server is waiting",
+        cs: "Pro PHP na serveru čeká bezpečnostní aktualizace",
     },
     // ── Slack, and the quota letters that go with it ────────────────────
     //
@@ -2146,15 +2272,15 @@ pub static STRINGS: &[LetterString] = &[
         id: "quota.over.slack",
         group: "Disk quota",
         note: "Tokens: {domain} {used} {cap} {action}.",
-        en: ":floppy_disk: *Disk quota exceeded*\n• site: `{domain}`\n• usage: {used} MiB / {cap} MiB cap\n• action: {action}",
-        cs: ":floppy_disk: *Překročena disková kvóta*\n• web: `{domain}`\n• využito: {used} MiB z {cap} MiB\n• akce: {action}",
+        en: ":floppy_disk: *The website has used up its disk space*\n• site: `{domain}`\n• usage: {used} MiB / {cap} MiB cap\n• action: {action}",
+        cs: ":floppy_disk: *Web vyčerpal své místo na disku*\n• web: `{domain}`\n• využito: {used} MiB z {cap} MiB\n• akce: {action}",
     },
     LetterString {
         id: "quota.over.subject",
         group: "Disk quota",
         note: "Token: {domain}.",
-        en: "[Hyperion] Disk quota exceeded — {domain}",
-        cs: "[Hyperion] Překročena disková kvóta — {domain}",
+        en: "[Hyperion] The website has used up its disk space — {domain}",
+        cs: "[Hyperion] Web vyčerpal své místo na disku — {domain}",
     },
     LetterString {
         id: "quota.over.body",
@@ -2181,15 +2307,15 @@ pub static STRINGS: &[LetterString] = &[
         id: "quota.resolved.slack",
         group: "Disk quota",
         note: "Tokens: {domain} {used} {cap}.",
-        en: ":white_check_mark: *Disk usage back under quota*\n• site: `{domain}`\n• usage: {used} MiB / {cap} MiB cap\n• action: resumed",
-        cs: ":white_check_mark: *Využití disku je zpět pod kvótou*\n• web: `{domain}`\n• využito: {used} MiB z {cap} MiB\n• akce: obnoveno",
+        en: ":white_check_mark: *The website fits in its disk space again*\n• site: `{domain}`\n• usage: {used} MiB / {cap} MiB cap\n• action: resumed",
+        cs: ":white_check_mark: *Web se znovu vejde do svého místa na disku*\n• web: `{domain}`\n• využito: {used} MiB z {cap} MiB\n• akce: obnoveno",
     },
     LetterString {
         id: "quota.resolved.subject",
         group: "Disk quota",
         note: "Token: {domain}.",
-        en: "[Hyperion] Disk usage back under quota — {domain}",
-        cs: "[Hyperion] Využití disku je zpět pod kvótou — {domain}",
+        en: "[Hyperion] The website fits in its disk space again — {domain}",
+        cs: "[Hyperion] Web se znovu vejde do svého místa na disku — {domain}",
     },
     LetterString {
         id: "quota.resolved.body",
@@ -2309,6 +2435,196 @@ mod tests {
             assert!(!s.note.trim().is_empty(), "{} has no note", s.id);
             assert!(!s.group.trim().is_empty(), "{} has no group", s.id);
         }
+    }
+
+    /// Every `*.rs` directly in `src/service` (the tests live a directory
+    /// down and are left out), as `(file name, source)`.
+    fn service_sources() -> Vec<(String, String)> {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/service");
+        let mut out = Vec::new();
+        for e in std::fs::read_dir(&dir).expect("src/service") {
+            let p = e.expect("entry").path();
+            if p.extension().and_then(|x| x.to_str()) == Some("rs") {
+                out.push((
+                    p.file_name()
+                        .and_then(|n| n.to_str())
+                        .unwrap_or("")
+                        .to_string(),
+                    std::fs::read_to_string(&p).expect("source"),
+                ));
+            }
+        }
+        assert!(out.len() > 30, "found only {} service sources", out.len());
+        out
+    }
+
+    /// Every string literal in `src` that starts `prefix` and is made of
+    /// lower-case letters, digits, `_` and `.` up to its closing quote.
+    fn id_literals(src: &str, prefix: &str) -> Vec<String> {
+        let needle = format!("\"{prefix}");
+        let mut out = Vec::new();
+        let mut rest = src;
+        while let Some(i) = rest.find(&needle) {
+            let tail = &rest[i + 1..];
+            let end = tail.find('"').unwrap_or(tail.len());
+            let lit = &tail[..end];
+            if lit
+                .chars()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '.')
+            {
+                out.push(lit.to_string());
+            }
+            rest = &tail[end..];
+        }
+        out
+    }
+
+    /// The guard for "a new alert without a title". The node's code names an
+    /// alert by its stem (`"ops.site_down"`) and the sender adds `.title` and
+    /// `.body`. So every `"ops.…"` literal in the service sources must either
+    /// be an id of its own or have BOTH halves in the catalogue. Add an
+    /// alert, forget its title, and this fails with the stem.
+    #[test]
+    fn every_alert_kind_has_a_title_and_a_body() {
+        let mut stems = 0;
+        for (file, src) in service_sources() {
+            for lit in id_literals(&src, "ops.") {
+                if lookup(&lit).is_some() {
+                    continue;
+                }
+                stems += 1;
+                for half in ["title", "body"] {
+                    assert!(
+                        lookup(&format!("{lit}.{half}")).is_some(),
+                        "{file} raises the alert {lit:?}, but the catalogue has no \
+                         \"{lit}.{half}\". Add it to STRINGS with a plain title."
+                    );
+                }
+            }
+        }
+        // The scan itself must keep finding the alerts, or it guards nothing.
+        assert!(stems >= 40, "only {stems} alert stems found in the sources");
+    }
+
+    /// The same guard for the dashboard's list: a row is made with
+    /// `kind: "…".into()` inside a `DashboardAlert { … }`, and its title is
+    /// `dash.<kind>.title`.
+    #[test]
+    fn every_dashboard_alert_kind_has_a_plain_title() {
+        let mut kinds: Vec<String> = Vec::new();
+        for (file, src) in service_sources() {
+            let mut rest = src.as_str();
+            while let Some(i) = rest.find("DashboardAlert {") {
+                let body = &rest[i..];
+                let body = &body[..body.len().min(600)];
+                if let Some(k) = body.find("kind: \"") {
+                    let tail = &body[k + 7..];
+                    let kind = &tail[..tail.find('"').unwrap_or(0)];
+                    assert!(
+                        lookup(&format!("dash.{kind}.title")).is_some(),
+                        "{file} puts a {kind:?} row on the dashboard, but the catalogue \
+                         has no \"dash.{kind}.title\". Add a plain title to STRINGS."
+                    );
+                    kinds.push(kind.to_string());
+                }
+                rest = &rest[i + 16..];
+            }
+        }
+        kinds.sort();
+        kinds.dedup();
+        assert!(kinds.len() >= 16, "only found {kinds:?}");
+    }
+
+    /// A title is for the person who owns the website, not the one who runs
+    /// the server: no abbreviations and no names of server parts. The detail
+    /// belongs in the body.
+    #[test]
+    fn alert_titles_are_plain_language() {
+        const JARGON: &[&str] = &[
+            "cert",
+            "certs",
+            "quota",
+            "rootfs",
+            "filesystem",
+            "wildcard",
+            "acme",
+            "url",
+            "fpm",
+            "daemon",
+            "node",
+            "hosting",
+            "core",
+            "integrity",
+            "dns",
+            "site",
+            "cron",
+            "smtp",
+            "ssl",
+            "tls",
+            "http",
+            "https",
+            "oom",
+            "ram",
+            "cpu",
+            "workers",
+            "pool",
+        ];
+        let mut seen = 0;
+        for s in STRINGS {
+            let ops = s.id.starts_with("ops.");
+            if !(s.id.ends_with(".title") && (ops || s.id.starts_with("dash."))) {
+                continue;
+            }
+            // The frame around a Docker alert carries another title inside.
+            if s.id == "ops.docker_alert.title" {
+                continue;
+            }
+            seen += 1;
+            for word in
+                s.en.split(|c: char| !c.is_ascii_alphanumeric())
+                    .map(str::to_ascii_lowercase)
+            {
+                assert!(
+                    !JARGON.contains(&word.as_str()) && !(ops && word == "php"),
+                    "{}: {:?} uses the technical word {word:?}",
+                    s.id,
+                    s.en
+                );
+            }
+            assert!(
+                s.en.chars().next().is_some_and(char::is_uppercase),
+                "{} does not start a sentence",
+                s.id
+            );
+            assert!(!s.en.ends_with('.'), "{} is a title, not a sentence", s.id);
+            assert!(s.en.len() <= 80, "{} is too long for a title", s.id);
+        }
+        assert!(seen >= 60, "only {seen} titles checked");
+
+        let en = LetterCatalog::default();
+        assert_eq!(
+            en.get("ops.site_down.title"),
+            "The website stopped answering"
+        );
+        assert_eq!(
+            en.get("ops.site_up.title"),
+            "The website is answering again"
+        );
+        assert_eq!(
+            en.get("ops.cert_failed.title"),
+            "The website's certificate could not be renewed"
+        );
+        assert_eq!(
+            en.get("dash.backup_failing.title"),
+            "A backup did not finish"
+        );
+        assert_eq!(
+            en.render(
+                "dash.cert_expiring.title",
+                &[("days", "5"), ("unit", "days")]
+            ),
+            "The certificate runs out in 5 days"
+        );
     }
 
     #[test]

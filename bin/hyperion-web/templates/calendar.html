@@ -30,8 +30,8 @@
   <div class="ghead cal-head">
     <span class="cal-month">{{ month_name }}</span>
     <span class="cal-nav">
-      <a class="btn ghost small" href="/calendar?month={{ prev }}" aria-label="Previous month" title="Previous month">‹</a>
-      <a class="btn ghost small" href="/calendar?month={{ next }}" aria-label="Next month" title="Next month">›</a>
+      <a class="btn ghost small" href="/calendar?month={{ prev }}" aria-label="Previous month" title="Previous month"><svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></a>
+      <a class="btn ghost small" href="/calendar?month={{ next }}" aria-label="Next month" title="Next month"><svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></a>
       {% if !is_current %}<a class="btn ghost small" href="/calendar">Today</a>{% endif %}
     </span>
     <span class="grow"></span>
@@ -130,7 +130,7 @@
       <tbody>
         {% for e in own %}
         <tr>
-          <td>{{ e.name }} <span class="pill">{% if e.event %}Event{% else %}External hosting{% endif %}</span></td>
+          <td>{{ e.name }} <span class="pill neutral">{% if e.event %}Event{% else %}External hosting{% endif %}</span></td>
           <td class="nowrap">{{ e.date }}</td>
           <td class="hide-on-phone">{{ e.repeat }}</td>
           <td class="right nowrap num">{{ e.amount }}</td>
@@ -292,7 +292,7 @@
         <tr>
           <th>Website</th>
           {% if multi_node %}<th class="hide-on-phone">Server</th>{% endif %}
-          <th class="hide-on-phone">Profile</th>
+          <th class="hide-on-phone">Plan</th>
           <th>Hosting</th>
           <th class="hide-on-phone">Care packages</th>
           <th class="nowrap">Next payment</th>
@@ -302,14 +302,14 @@
       <tbody>
         {% for s in sites %}
         <tr>
-          <td>
-            {% if s.external %}{{ s.domain }} <span class="pill" title="Hosted elsewhere — one of your own entries">External</span>{% else %}<a href="/hostings/{{ s.hosting_id }}">{{ s.domain }}</a>{% endif %}
+          <td class="cal-site">
+            {% if s.external %}{{ s.domain }} <span class="pill neutral" title="Hosted elsewhere — one of your own entries">External</span>{% else %}<a href="/hostings/{{ s.hosting_id }}">{{ s.domain }}</a>{% endif %}
             {% if s.suspended %}<span class="pill warn" title="Suspended websites are still billed">Suspended</span>{% endif %}
           </td>
-          {% if multi_node %}<td class="hide-on-phone text-soft">{{ s.node }}</td>{% endif %}
+          {% if multi_node %}<td class="hide-on-phone text-soft cal-node" title="{{ s.node }}">{{ s.node }}</td>{% endif %}
           <td class="hide-on-phone">{{ s.profile }}</td>
           <td class="nowrap num">{{ s.price }}</td>
-          <td class="hide-on-phone">
+          <td class="hide-on-phone cal-care">
             {% if s.care.is_empty() %}<span class="text-soft">—</span>{% endif %}
             {% for c in s.care %}<div>{{ c }}</div>{% endfor %}
           </td>

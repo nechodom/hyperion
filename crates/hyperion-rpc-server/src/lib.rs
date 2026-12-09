@@ -236,6 +236,18 @@ async fn dispatch_request(api: Arc<dyn AgentApi>, req: Request) -> Response {
                 Err(e) => Response::Error(e),
             }
         }
+        Request::WpLoginView { sel, admins } => match api.wp_login_view(sel, admins).await {
+            Ok(v) => Response::WpLoginView(v),
+            Err(e) => Response::Error(e),
+        },
+        Request::WpLoginLink {
+            sel,
+            user_id,
+            actor,
+        } => match api.wp_login_link(sel, user_id, actor).await {
+            Ok(v) => Response::WpLoginLink(v),
+            Err(e) => Response::Error(e),
+        },
         Request::HostingRotateRedisPassword { sel } => {
             match api.hosting_rotate_redis_password(sel).await {
                 Ok(v) => Response::HostingRotateRedisPassword(v),
@@ -1540,6 +1552,41 @@ async fn dispatch_request(api: Arc<dyn AgentApi>, req: Request) -> Response {
                 Err(e) => Response::Error(e),
             }
         }
+        Request::HostingFileCopy { sel, from, to } => {
+            match api.hosting_file_copy(sel, from, to).await {
+                Ok((copied, skipped)) => Response::HostingFileCopy { copied, skipped },
+                Err(e) => Response::Error(e),
+            }
+        }
+        Request::HostingFileZip { sel, paths } => match api.hosting_file_zip(sel, paths).await {
+            Ok(bytes_b64) => Response::HostingFileZip { bytes_b64 },
+            Err(e) => Response::Error(e),
+        },
+        Request::HostingFileUnpack {
+            sel,
+            rel_path,
+            overwrite,
+        } => match api.hosting_file_unpack(sel, rel_path, overwrite).await {
+            Ok((files, dirs, skipped)) => Response::HostingFileUnpack {
+                files,
+                dirs,
+                skipped,
+            },
+            Err(e) => Response::Error(e),
+        },
+        Request::HostingFileChmod {
+            sel,
+            rel_path,
+            mode,
+            dir_mode,
+            recursive,
+        } => match api
+            .hosting_file_chmod(sel, rel_path, mode, dir_mode, recursive)
+            .await
+        {
+            Ok((changed, skipped)) => Response::HostingFileChmod { changed, skipped },
+            Err(e) => Response::Error(e),
+        },
         Request::MonitorOverview => match api.monitor_overview().await {
             Ok(items) => Response::MonitorOverview(items),
             Err(e) => Response::Error(e),
@@ -2672,6 +2719,21 @@ mod tests {
             _: HostingSelector,
         ) -> Result<hyperion_types::formguard::FormGuardView, RpcError> {
             Ok(hyperion_types::formguard::FormGuardView::default())
+        }
+        async fn wp_login_view(
+            &self,
+            _sel: HostingSelector,
+            _admins: bool,
+        ) -> Result<hyperion_types::wplogin::WpLoginView, RpcError> {
+            Ok(hyperion_types::wplogin::WpLoginView::default())
+        }
+        async fn wp_login_link(
+            &self,
+            _sel: HostingSelector,
+            _user_id: Option<u64>,
+            _actor: String,
+        ) -> Result<hyperion_types::wplogin::WpLoginLink, RpcError> {
+            Ok(hyperion_types::wplogin::WpLoginLink::default())
         }
         async fn formguard_set(
             &self,
@@ -3850,6 +3912,39 @@ mod tests {
             _: String,
         ) -> Result<(), RpcError> {
             Ok(())
+        }
+        async fn hosting_file_copy(
+            &self,
+            _: HostingSelector,
+            _: String,
+            _: String,
+        ) -> Result<(u64, u64), RpcError> {
+            Ok((0, 0))
+        }
+        async fn hosting_file_zip(
+            &self,
+            _: HostingSelector,
+            _: Vec<String>,
+        ) -> Result<String, RpcError> {
+            Ok(String::new())
+        }
+        async fn hosting_file_unpack(
+            &self,
+            _: HostingSelector,
+            _: String,
+            _: bool,
+        ) -> Result<(u64, u64, u64), RpcError> {
+            Ok((0, 0, 0))
+        }
+        async fn hosting_file_chmod(
+            &self,
+            _: HostingSelector,
+            _: String,
+            _: u32,
+            _: Option<u32>,
+            _: bool,
+        ) -> Result<(u64, u64), RpcError> {
+            Ok((0, 0))
         }
         async fn monitor_overview(
             &self,

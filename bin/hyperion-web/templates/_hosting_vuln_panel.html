@@ -11,7 +11,7 @@
     {% else if waiting > 0 %}<span class="chk-dot warn"></span>
     {% else if !comps.is_empty() %}<span class="chk-dot info"></span>
     {% else %}<span class="chk-dot ok"></span>{% endif %}
-    <h3 class="chk-name">Updates</h3>
+    <h3 class="chk-name">Updates<small class="chk-what">WordPress, plugins and themes</small></h3>
     <span class="chk-sum">
       {% if scan.feed_unavailable %}Couldn't read plugins and themes — not a clean result
       {% else if comps.is_empty() %}Everything up to date · {% if scan.core_checked && !scan.core_version.is_empty() %}WordPress {{ scan.core_version }} is the latest release{% else if scan.core_checked %}core current{% else %}core not checked{% endif %} · {{ scan.checked }} plugins &amp; themes checked

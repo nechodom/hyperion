@@ -54,10 +54,7 @@
   <div>
     <h1>WordPress updates</h1>
     <div class="subtitle">
-      Every WordPress site in the cluster and what its plugins, themes and
-      core need. Minor and patch updates apply themselves overnight on sites
-      with auto-update on; majors, and anything auto-update can't do, wait
-      here for you — open a site's row to update any of them now.
+      Hyperion installs safe updates by itself every night on websites that have automatic updates on, and takes a snapshot first, so each one can be undone. What is listed here is waiting for a person: big version jumps and updates a website cannot fetch by itself. Open a website's row to update it now.
     </div>
   </div>
 </div>
@@ -78,7 +75,7 @@
     <h3>No WordPress sites yet</h3>
     <p class="text-soft">
       Sites running WordPress show up here — installed by Hyperion, imported,
-      or uploaded by the customer. Each node checks them nightly.
+      or uploaded by the customer. Each server checks them nightly.
     </p>
     {% include "_node_auth_empty_note.html" %}
   </div>
@@ -99,7 +96,7 @@
     </div>
     {% if nodes.len() > 1 %}
     <select name="node" aria-label="Node" onchange="this.form.submit()">
-      <option value="" {% if node_filter.is_empty() %}selected{% endif %}>All nodes</option>
+      <option value="" {% if node_filter.is_empty() %}selected{% endif %}>All servers</option>
       {% for n in nodes %}
         <option value="{{ n }}" {% if node_filter == n.as_str() %}selected{% endif %}>{{ n }}</option>
       {% endfor %}
@@ -138,7 +135,7 @@
 </div>
 
 <p class="text-soft small" style="margin-top:1rem">
-  Every node sweeps its own sites once a night, between 02:00 and 06:00
+  Every server sweeps its own sites once a night, between 02:00 and 06:00
   server time. Where auto-update is on and an update is waiting, it takes a
   full backup and then applies the minor and patch updates; it alerts you
   once about each new major. A plugin whose

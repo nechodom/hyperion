@@ -1,10 +1,10 @@
 {% extends "base.html" %}
-{% block title %}Service health · Hyperion{% endblock %}
+{% block title %}Services · Hyperion{% endblock %}
 {% block main %}
 <div class="page-header">
   <div>
-    <h1>Service health <span class="text-soft" style="font-weight:400;font-size:0.7em">· all nodes</span></h1>
-    <div class="subtitle">systemd units Hyperion depends on, checked live on every node.</div>
+    <h1>Services</h1>
+    <div class="subtitle">A service is a program that runs all the time on a server. Websites need several of them. If one stops, Hyperion tries to start it again by itself; this page shows the ones it could not.</div>
   </div>
 </div>
 
@@ -33,38 +33,93 @@
     <span>{{ verdict }}</span>
   </div>
 
-  <div class="group">
-    <div class="ghead">Nodes</div>
+  {# What needs you, one row each: a server that does not answer, then a
+     service that is down. #}
+  {% if tone != "ok" %}
+  <div class="dash-queue svc-queue">
     {% for c in cards %}
-    <a class="svc-row node-row" href="/services?node={{ c.param }}">
-      <span class="svc-dot {{ c.tone }}"></span>
-      <div class="svc-main">
-        <div class="svc-title">
-          <strong>{{ c.label }}</strong>
-          {% if let Some(ip) = c.ip %}<code class="text-soft">{{ ip }}</code>{% endif %}
-        </div>
-        {% if c.auth_failed() %}
-          <div class="small" style="color:var(--danger)">{{ c.verdict }}</div>
-        {% else if let Some(why) = c.unreachable_reason() %}
-          <div class="text-soft small">{{ c.verdict }} {{ why }}</div>
-        {% else if c.attention.is_empty() %}
-          <div class="text-soft small">{{ c.verdict }}</div>
-        {% else %}
-          <div class="svc-attn">
-            {% for r in c.attention %}<span class="pill {{ r.tone }}">{{ r.name }} {{ r.status }}{% if let Some(cause) = r.cause %} · {{ cause }}{% endif %}{% if let Some(rs) = r.restarts %} · {{ rs }}{% endif %}</span>{% endfor %}
-          </div>
-        {% endif %}
+    {% if c.fail.is_some() %}
+    <div class="dash-row">
+      <span class="dash-ico err" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><line x1="9" y1="9" x2="15" y2="15"/><line x1="15" y1="9" x2="9" y2="15"/></svg></span>
+      <div class="dash-row-body">
+        <div class="dash-row-title"><span class="tone-err">{% if c.auth_failed() %}Answer refused{% else %}No answer{% endif %}</span> · {{ c.label }}</div>
+        <div class="dash-row-sub">{% if c.auth_failed() %}The server answered, but the answer did not pass the signature check, so nothing from it is shown.{% else if let Some(why) = c.unreachable_reason() %}Hyperion could not ask this server about its services: {{ why }}.{% endif %}</div>
       </div>
-      {% if c.fail.is_none() %}<span class="text-soft small">{{ c.healthy }} running</span>{% endif %}
-      <span class="text-soft" aria-hidden="true">›</span>
+      <a class="btn" href="/install#node-{{ c.param }}">Open the server</a>
+    </div>
+    {% else %}
+    {% for r in c.attention %}
+    <div class="dash-row">
+      <span class="dash-ico {{ r.tone }}" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><line x1="9" y1="9" x2="15" y2="15"/><line x1="15" y1="9" x2="9" y2="15"/></svg></span>
+      <div class="dash-row-body">
+        <div class="dash-row-title"><span class="tone-{{ r.tone }}">{{ r.status|capitalize }}</span> · {{ r.label }} on {{ c.label }}</div>
+        <div class="dash-row-sub">{% if let Some(cause) = r.cause %}The system says why: {{ cause }}. {% endif %}{% if let Some(rs) = r.restarts %}It was {{ rs }} before this. {% endif %}{% if let Some(note) = r.note %}{{ note }}{% endif %}</div>
+      </div>
+      <a class="btn primary" href="/services/unit?node={{ c.param|urlencode }}&name={{ r.name|urlencode }}">Read its messages and start it</a>
+    </div>
+    {% endfor %}
+    {% endif %}
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  {% if !needed.is_empty() %}
+  <h2 class="site-h sec-h">Every website needs these</h2>
+  <p class="site-note sec-note">If one of them stops, websites on that server stop too.</p>
+  <div class="group svc-matrix">
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Service</th>{% for c in cards %}<th><a href="/services?node={{ c.param|urlencode }}">{{ c.label }}</a></th>{% endfor %}</tr></thead>
+        <tbody>
+          {% for r in needed %}
+          <tr>
+            <td><strong>{{ r.title }}</strong> <code class="svc-unit">{{ r.unit }}</code>{% if !r.what.is_empty() %}<small class="set-what">{{ r.what }}</small>{% endif %}</td>
+            {% for cell in r.cells %}
+            <td>{% if let Some(h) = cell.href %}<a class="svc-cell {{ cell.tone }}" href="{{ h }}"><span class="dot"></span>{{ cell.status }}</a>{% else %}<span class="svc-cell {{ cell.tone }}"><span class="dot"></span>{{ cell.status }}</span>{% endif %}</td>
+            {% endfor %}
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% endif %}
+
+  {% if !other.is_empty() %}
+  <h2 class="site-h sec-h">Mail, file access and the rest</h2>
+  <p class="site-note sec-note">Websites stay up without these, but forms cannot send mail, FTP logins fail or a cache is cold.</p>
+  <div class="group svc-matrix">
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Service</th>{% for c in cards %}<th><a href="/services?node={{ c.param|urlencode }}">{{ c.label }}</a></th>{% endfor %}</tr></thead>
+        <tbody>
+          {% for r in other %}
+          <tr>
+            <td><strong>{{ r.title }}</strong> <code class="svc-unit">{{ r.unit }}</code>{% if !r.what.is_empty() %}<small class="set-what">{{ r.what }}</small>{% endif %}</td>
+            {% for cell in r.cells %}
+            <td>{% if let Some(h) = cell.href %}<a class="svc-cell {{ cell.tone }}" href="{{ h }}"><span class="dot"></span>{{ cell.status }}</a>{% else %}<span class="svc-cell {{ cell.tone }}"><span class="dot"></span>{{ cell.status }}</span>{% endif %}</td>
+            {% endfor %}
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% endif %}
+
+  <div class="group">
+    <div class="ghead">Servers</div>
+    {% for c in cards %}
+    <a class="item svc-srv" href="/services?node={{ c.param|urlencode }}">
+      <span class="svc-cell {{ c.tone }}"><span class="dot"></span><strong>{{ c.label }}</strong></span>
+      <span class="svc-srv-what">{% if c.fail.is_some() %}Did not answer{% else if c.attention.is_empty() %}{{ c.healthy }} running{% else %}{{ c.attention.len() }} need{% if c.attention.len() == 1 %}s{% endif %} a look, {{ c.healthy }} running{% endif %}</span>
+      <span class="row-link">Restart, install and PHP versions</span>
     </a>
     {% endfor %}
   </div>
 </div>
 
-<p class="text-soft small" style="margin-top:1rem">
-  Refreshes every 15 s. Open a node to restart or install services there.
-</p>
+<p class="sec-note" style="margin-top:16px">This page checks again every 15 seconds.</p>
 <script>
 (function () {
   'use strict';

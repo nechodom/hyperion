@@ -1838,23 +1838,23 @@ async fn review_checks(state: &SharedState, s: &Session, file: &SetupFile) -> Ve
     let user = admin_user(state, s.user_id).await;
     out.push(match user {
         Some(u) if u.totp_enrolled => Check {
-            label: "Administrator",
+            label: "Your account",
             tone: "ok",
-            pill: "ok",
-            detail: format!("{} · two-factor on", u.username),
+            pill: "Done",
+            detail: format!("{} · two-step login on", u.username),
             href: None,
         },
         Some(u) => Check {
-            label: "Administrator",
+            label: "Your account",
             tone: "warn",
-            pill: "no 2FA",
-            detail: format!("{} · two-factor sign-in is off", u.username),
+            pill: "No two-step login",
+            detail: format!("{} · two-step login is off", u.username),
             href: Some("/profile"),
         },
         None => Check {
-            label: "Administrator",
+            label: "Your account",
             tone: "err",
-            pill: "missing",
+            pill: "Missing",
             detail: "the account could not be read".into(),
             href: None,
         },
@@ -1877,15 +1877,15 @@ async fn review_checks(state: &SharedState, s: &Session, file: &SetupFile) -> Ve
         Check {
             label: "Server software",
             tone: "err",
-            pill: "not installed",
-            detail: "no PHP yet — sites cannot run".into(),
+            pill: "Not installed",
+            detail: "no PHP yet, so websites cannot run".into(),
             href: Some("/setup/stack"),
         }
     } else if !failed.is_empty() {
         Check {
             label: "Server software",
             tone: "warn",
-            pill: "partly",
+            pill: "Partly",
             detail: format!("{} · failed: {}", installed.join(", "), failed.join(", ")),
             href: Some("/services"),
         }
@@ -1893,16 +1893,16 @@ async fn review_checks(state: &SharedState, s: &Session, file: &SetupFile) -> Ve
         Check {
             label: "Server software",
             tone: "ok",
-            pill: "ok",
+            pill: "Done",
             detail: installed.join(", "),
             href: None,
         }
     });
 
     out.push(Check {
-        label: "Server identity",
+        label: "Name of the server",
         tone: "ok",
-        pill: "ok",
+        pill: "Done",
         detail: [read_current_hostname(), read_current_timezone()]
             .into_iter()
             .filter(|s| !s.is_empty())
@@ -1927,8 +1927,8 @@ async fn review_checks(state: &SharedState, s: &Session, file: &SetupFile) -> Ve
         Check {
             label: "Panel address",
             tone: "warn",
-            pill: "skipped",
-            detail: "the panel stays on its IP address with a self-signed certificate".into(),
+            pill: "Skipped",
+            detail: "still the bare address; browsers show a warning".into(),
             href: Some("/settings/panel#panel-domain"),
         }
     } else {
@@ -1936,21 +1936,21 @@ async fn review_checks(state: &SharedState, s: &Session, file: &SetupFile) -> Ve
             Some("failed") => Check {
                 label: "Panel address",
                 tone: "err",
-                pill: "no certificate",
+                pill: "No certificate",
                 detail: format!("https://{panel} · Let's Encrypt refused the certificate"),
                 href: Some("/settings/panel#panel-domain"),
             },
             Some("issued") | None => Check {
                 label: "Panel address",
                 tone: "ok",
-                pill: "ok",
+                pill: "Done",
                 detail: format!("https://{panel}"),
                 href: None,
             },
             Some(_) => Check {
                 label: "Panel address",
                 tone: "info",
-                pill: "issuing",
+                pill: "Issuing",
                 detail: format!("https://{panel} · certificate on its way"),
                 href: None,
             },
@@ -1960,26 +1960,26 @@ async fn review_checks(state: &SharedState, s: &Session, file: &SetupFile) -> Ve
     let email = cfg.as_ref().map(|c| c.email.clone()).unwrap_or_default();
     out.push(if email.enabled && !email.smtp_host.is_empty() {
         Check {
-            label: "Outgoing mail",
+            label: "Sending e-mail",
             tone: if file.is_done(Step::Mail) && !file.is_skipped(Step::Mail) {
                 "ok"
             } else {
                 "info"
             },
             pill: if file.is_done(Step::Mail) && !file.is_skipped(Step::Mail) {
-                "ok"
+                "Done"
             } else {
-                "not tested"
+                "Not tested"
             },
             detail: format!("via {}", email.smtp_host),
             href: None,
         }
     } else {
         Check {
-            label: "Outgoing mail",
+            label: "Sending e-mail",
             tone: "warn",
-            pill: "skipped",
-            detail: "no alerts or password-reset emails until a mail server is set".into(),
+            pill: "Skipped",
+            detail: "no alerts or password resets until a mail server is set".into(),
             href: Some("/settings/mail"),
         }
     });
@@ -1987,9 +1987,9 @@ async fn review_checks(state: &SharedState, s: &Session, file: &SetupFile) -> Ve
     let targets = backup_targets(state).await;
     out.push(if targets.iter().any(|t| t.enabled) {
         Check {
-            label: "Off-site backups",
+            label: "Backups elsewhere",
             tone: "ok",
-            pill: "ok",
+            pill: "Done",
             detail: targets
                 .iter()
                 .filter(|t| t.enabled)
@@ -2000,9 +2000,9 @@ async fn review_checks(state: &SharedState, s: &Session, file: &SetupFile) -> Ve
         }
     } else {
         Check {
-            label: "Off-site backups",
+            label: "Backups elsewhere",
             tone: "warn",
-            pill: "skipped",
+            pill: "Skipped",
             detail: "only copies on this server".into(),
             href: Some("/settings/backups#offsite-targets"),
         }

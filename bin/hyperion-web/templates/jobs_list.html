@@ -1,35 +1,26 @@
 {% extends "base.html" %}
 {% block title %}Background jobs · Hyperion{% endblock %}
 {% macro job_row(r) %}
-<a class="job-row" href="/jobs/{{ r.id }}">
-  <span class="job-state">
-    {% if r.state == "running" %}
-      <span class="spinner-inline" aria-label="Running"></span>
-    {% else %}
-      <span class="pill {{ r.tone }}">{{ r.state_label }}</span>
-    {% endif %}
-  </span>
-  <span class="job-main">
-    <span class="job-title">
-      <strong>{{ r.title }}</strong>
-      {% if let Some(t) = r.target %}<span class="job-target">{{ t }}</span>{% endif %}
-    </span>
+<a class="job-row item list-row" href="/jobs/{{ r.id }}">
+  <span class="list-row-main">
+    <strong>{{ r.title }}{% if let Some(t) = r.target %} <span class="job-target">{{ t }}</span>{% endif %}</strong>
+    <span class="list-row-sub"><span title="{{ r.started_abs }}">{% if r.state == "running" %}Started {% endif %}{{ r.started_ago }}</span> · started by {{ r.actor }} · {% if r.state == "running" %}running for {% endif %}{{ r.duration }}</span>
     {% if r.state == "running" %}
       <span class="job-progress">
         <span class="progress-bar"><span class="progress-bar-fill" style="width:{{ r.pct }}%"></span></span>
         <span class="job-pct">{{ r.pct }}%</span>
       </span>
-      {% if !r.step_label.is_empty() %}<span class="job-sub">{{ r.step_label }}</span>{% endif %}
-    {% else if !r.error_line.is_empty() %}
-      <span class="job-sub job-err">{{ r.error_line }}</span>
-    {% else if !r.step_label.is_empty() %}
-      <span class="job-sub">{{ r.step_label }}</span>
     {% endif %}
   </span>
-  <span class="job-meta">
-    <span title="{{ r.started_abs }}">{{ r.started_ago }}</span>
-    <span>{% if r.state == "running" %}running {% endif %}{{ r.duration }} · {{ r.actor }}</span>
+  <span class="list-row-mid">
+    {% if r.state == "running" %}
+      <span class="svc-cell warn"><span class="spinner-inline" aria-hidden="true"></span>{% if r.step_label.is_empty() %}Running{% else %}{{ r.step_label }}{% endif %}</span>
+    {% else %}
+      <span class="svc-cell {{ r.tone }}"><span class="dot"></span>{{ r.state_label }}{% if !r.error_line.is_empty() %}: {{ r.error_line }}{% endif %}</span>
+      {% if r.error_line.is_empty() && !r.step_label.is_empty() %}<span class="list-row-sub">{{ r.step_label }}</span>{% endif %}
+    {% endif %}
   </span>
+  <span class="list-row-end"><span class="btn">{% if r.state == "failed" %}Read the output{% else %}Open{% endif %}</span></span>
 </a>
 {% endmacro %}
 {% block main %}
@@ -37,7 +28,7 @@
   <div>
     <h1>Background jobs</h1>
     <div class="subtitle">
-      Transfers, installs, backups, certificates and other long-running work — live while it runs, kept afterwards for the log.
+      Anything that takes more than a moment runs here, so you can leave the page: moves, installs, backups, certificates. A job is live while it runs and keeps its log afterwards.
     </div>
   </div>
 </div>
@@ -49,13 +40,12 @@
     </div>
     <h3>No background jobs yet</h3>
     <p class="text-soft">
-      Jobs appear here when you start a transfer, install a service,
-      run a backup, renew a certificate, or trigger anything else that
-      takes more than a few seconds.
+      A job appears here when you move a website, install a service, back up,
+      renew a certificate or start anything else that takes more than a few seconds.
     </p>
     <div style="margin-top:0.9rem;display:flex;gap:0.5rem;justify-content:center;flex-wrap:wrap">
       <a class="btn" href="/hostings/new">Add a website</a>
-      <a class="btn ghost" href="/settings/backups">Configure backups</a>
+      <a class="btn" href="/settings/backups">Set up backups</a>
     </div>
   </div>
 {% else %}
@@ -68,7 +58,7 @@
     <div class="search-input">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
       <input type="search" name="q" value="{{ q }}"
-             placeholder="Search — domain, job type, who started it…"
+             placeholder="A website, a kind of job or who started it"
              autocomplete="off" spellcheck="false">
       {% if !q.is_empty() %}
         <a href="{{ seg_hrefs.all }}" class="search-clear" title="Clear search" aria-label="Clear search"
@@ -78,7 +68,7 @@
       {% endif %}
     </div>
     <select name="kind" aria-label="Job type" onchange="this.form.submit()">
-      <option value="" {% if kind_filter.is_empty() %}selected{% endif %}>All job types</option>
+      <option value="" {% if kind_filter.is_empty() %}selected{% endif %}>All kinds</option>
       {% for (k, label) in kinds %}
         <option value="{{ k }}" {% if kind_filter == k.as_str() %}selected{% endif %}>{{ label }}</option>
       {% endfor %}
@@ -139,9 +129,9 @@
   {% endfor %}
 </div>
 
-<p class="text-soft small" style="margin-top:1rem">
-  {% if truncated %}Showing the most recent matching jobs only — narrow the filter to reach older ones.{% endif %}
-  Updates on its own.
+<p class="list-foot">
+  {% if truncated %}Only the newest matching jobs are shown. Narrow the filter to reach older ones.{% endif %}
+  The list reads again by itself. Open a job to see every step and its output.
 </p>
 {% endif %}
 {% endblock %}

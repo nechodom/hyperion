@@ -137,7 +137,7 @@ async fn relay(State(state): State<SharedState>, ctx: AuthCtx, req: Request) -> 
             StatusCode::UNAUTHORIZED,
             "Sign in to the panel first",
             "Your panel session has ended. Sign in to the panel again, then open \
-             phpMyAdmin from the hosting's Database card.",
+             phpMyAdmin from the website's Database card.",
         );
     }
 
@@ -154,7 +154,7 @@ async fn relay(State(state): State<SharedState>, ctx: AuthCtx, req: Request) -> 
         return page(
             StatusCode::FORBIDDEN,
             "No access",
-            "Your account cannot manage this hosting's database.",
+            "Your account cannot manage this website's database.",
         );
     }
 
@@ -240,8 +240,8 @@ async fn relay(State(state): State<SharedState>, ctx: AuthCtx, req: Request) -> 
             Err(_) => {
                 return page(
                     StatusCode::NOT_FOUND,
-                    "Hosting not found",
-                    "This hosting does not exist, or the node it lives on is not answering.",
+                    "Website not found",
+                    "This website does not exist, or the server it lives on is not answering.",
                 )
             }
         },
@@ -267,8 +267,8 @@ async fn relay(State(state): State<SharedState>, ctx: AuthCtx, req: Request) -> 
             page(
                 StatusCode::BAD_GATEWAY,
                 "phpMyAdmin is not available",
-                "The node runs an older Hyperion that has no phpMyAdmin yet — update it \
-                 from the Nodes page.",
+                "The server runs an older Hyperion that has no phpMyAdmin yet — update it \
+                 from the Servers page.",
             )
         }
         Err(e) => {
@@ -276,7 +276,7 @@ async fn relay(State(state): State<SharedState>, ctx: AuthCtx, req: Request) -> 
             page(
                 StatusCode::BAD_GATEWAY,
                 "phpMyAdmin is not available",
-                &format!("The node that hosts this database did not answer: {e}"),
+                &format!("The server that hosts this database did not answer: {e}"),
             )
         }
     }
@@ -289,7 +289,7 @@ fn build_response(r: wire::PmaHttpResponse) -> Response {
             return page(
                 StatusCode::BAD_GATEWAY,
                 "phpMyAdmin is not available",
-                "The node sent an unreadable answer.",
+                "The server sent an unreadable answer.",
             )
         }
     };

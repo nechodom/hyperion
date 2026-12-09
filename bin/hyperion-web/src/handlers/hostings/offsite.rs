@@ -190,7 +190,7 @@ pub(super) async fn render_offsite(
             false,
             detail.domain,
             false,
-            Some("You do not have access to this hosting.".into()),
+            Some("You do not have access to this website.".into()),
         ));
     }
     let site_has_db = detail.database.is_some();

@@ -79,7 +79,7 @@ fn report_countdown(next: &CareNextReport, now: i64) -> ReportCountdown {
             ),
             CareReportHold::NoRelay => (
                 "e-mail: no SMTP relay",
-                "The node that owns this site has no SMTP relay configured",
+                "The server that owns this site has no SMTP relay configured",
             ),
             CareReportHold::SiteNotActive => (
                 "e-mail: site not active",
@@ -149,6 +149,103 @@ pub async fn get_care_panel(
             .collect(),
     };
     Ok(Html(tpl.render()?).into_response())
+}
+
+/// GET /hostings/:id/care-band — the month's care check for one website, as
+/// one band on its Overview. Empty when the website holds no care package or
+/// the package has no checks by hand, so the Overview stays quiet for most.
+///
+/// Lazy for the same reason as the dashboard panel: the answer lives on the
+/// website's server.
+pub async fn get_care_band(
+    State(state): State<SharedState>,
+    ctx: AuthCtx,
+    axum::extract::Path(id): axum::extract::Path<String>,
+) -> Result<Response, AppError> {
+    if let Err(r) = crate::handlers::hostings::require_hosting_access(
+        &state,
+        &ctx,
+        &id,
+        false,
+        Capability::HostingView,
+    )
+    .await
+    {
+        return Ok(r);
+    }
+    let now = hyperion_types::now_secs();
+    let period = hyperion_types::care_check::period_key(now);
+    let (rows, _) = collect_overview(&state, &ctx, &period).await;
+    let html = rows
+        .iter()
+        .find(|r| r.hosting_id == id)
+        .map(|r| care_band_html(r, &month_label(&period)))
+        .unwrap_or_default();
+    Ok(Html(html).into_response())
+}
+
+/// The band itself. `month` is "November 2026"; only the month's name is
+/// shown, the year is plain from the date.
+fn care_band_html(r: &CareOverviewRow, month: &str) -> String {
+    if r.checks_total == 0 {
+        return String::new();
+    }
+    let esc = |s: &str| {
+        s.replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;")
+            .replace('"', "&quot;")
+    };
+    let month = month.split(' ').next().unwrap_or(month);
+    let done = r.checks_done.min(r.checks_total);
+    let mut segs = String::new();
+    for i in 0..r.checks_total {
+        segs.push_str(if i < done {
+            "<i class=\"on\"></i>"
+        } else {
+            "<i></i>"
+        });
+    }
+    let (title, sub, action) = if done == r.checks_total {
+        (
+            format!("Care check for {month}: all {} done", r.checks_total),
+            "Nothing is left to check by hand this month.".to_string(),
+            "See the checks",
+        )
+    } else {
+        (
+            format!("Care check for {month}: {done} of {} done", r.checks_total),
+            format!(
+                "{} promises this customer a monthly check by hand. Still to do: {}.",
+                if r.packages.is_empty() {
+                    "The care package".to_string()
+                } else {
+                    esc(&r.packages.join(", "))
+                },
+                esc(&r.outstanding.join(", "))
+            ),
+            if done == 0 {
+                "Start the check"
+            } else {
+                "Continue the check"
+            },
+        )
+    };
+    format!(
+        "<div class=\"care-band{}\"><div class=\"care-band-main\"><strong>{title}</strong>\
+         <span>{sub}</span></div><span class=\"care-band-segs\" aria-hidden=\"true\">{segs}</span>\
+         <a class=\"btn{}\" href=\"#care\">{action}</a></div>",
+        if done == r.checks_total {
+            " is-done"
+        } else {
+            ""
+        },
+        if done == r.checks_total {
+            ""
+        } else {
+            " primary"
+        },
+    )
 }
 
 /// Every site on a care plan across the cluster, for `period`, plus the

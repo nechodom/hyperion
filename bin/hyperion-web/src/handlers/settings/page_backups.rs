@@ -155,7 +155,7 @@ pub fn s3_row(t: BackupTargetView, secret_on_disk: bool) -> S3Row {
     let (encryption, encryption_note) = match t.age_recipient.as_deref().map(str::trim) {
         Some(r) if !r.is_empty() => (
             pill("ok", "encrypted (age)"),
-            "Encrypted on the node before upload; only the private key opens it",
+            "Encrypted on the server before upload; only the private key opens it",
         ),
         _ => (
             pill("warn", "not encrypted"),
@@ -667,7 +667,9 @@ mod tests {
             html.contains(r#"<fieldset style="border:0;padding:0;margin:0;min-width:0" disabled>"#)
         );
         // The Off-site group itself is open to them.
-        let offsite = html.find("Off-site copies").expect("group");
+        let offsite = html
+            .find("Where copies go outside the servers")
+            .expect("group");
         let open = html[..offsite].rfind("<fieldset").expect("its fieldset");
         assert!(
             !html[open..offsite].contains("disabled"),

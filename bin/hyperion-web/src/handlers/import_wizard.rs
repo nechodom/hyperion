@@ -1489,7 +1489,7 @@ pub async fn get_agent_bin(
     let Some(bin) = exporter_bin_path_for(q.arch.as_deref()) else {
         return Ok((
             StatusCode::NOT_FOUND,
-            "no hyperion-export binary for that architecture on this node.\n\
+            "no hyperion-export binary for that architecture on this server.\n\
              Run update.sh here to install the per-architecture exporters.\n",
         )
             .into_response());
@@ -1550,7 +1550,7 @@ pub async fn post_ingest(
             update(&state, info.id, Some("failed"), None, None).await;
             return Ok((
                 StatusCode::INSUFFICIENT_STORAGE,
-                "not enough free disk on the target node\n",
+                "not enough free disk on the target server\n",
             )
                 .into_response());
         }

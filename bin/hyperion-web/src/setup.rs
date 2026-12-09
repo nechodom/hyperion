@@ -84,14 +84,14 @@ impl Step {
 
     pub fn name(self) -> &'static str {
         match self {
-            Step::Access => "Access",
-            Step::Admin => "Admin account",
-            Step::TwoFactor => "Two-factor sign-in",
+            Step::Access => "Confirm it is your server",
+            Step::Admin => "Your account",
+            Step::TwoFactor => "Two-step login",
             Step::Stack => "Server software",
-            Step::System => "Server identity",
+            Step::System => "Name the server",
             Step::Domain => "Panel address",
-            Step::Mail => "Outgoing mail",
-            Step::Backups => "Backups",
+            Step::Mail => "Sending e-mail",
+            Step::Backups => "Backups elsewhere",
             Step::Review => "Review",
         }
     }

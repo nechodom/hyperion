@@ -38,6 +38,7 @@ pub mod profiles;
 pub mod protection;
 pub mod roles;
 pub mod search;
+pub mod security;
 pub mod services_health;
 pub mod sessions;
 pub mod settings;
@@ -45,6 +46,7 @@ pub mod setup;
 pub mod statics;
 pub mod stats;
 pub mod trash;
+pub mod upcoming;
 pub mod users;
 pub mod vulns;
 pub mod whatsnew;
@@ -165,7 +167,7 @@ pub(crate) fn node_auth_warning(
          {possessive} {responses} and discarded {them}, so {possessive} rows are MISSING \
          from this page — a short or empty list here does not mean the data is gone. \
          This is a signature failure, not downtime: check `journalctl -u hyperion-agent` \
-         on the node, and whether anything is intercepting master→worker traffic.",
+         on the server, and whether anything is intercepting master→worker traffic.",
         names.join(", "),
     ))
 }

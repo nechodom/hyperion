@@ -26,7 +26,7 @@ pub enum AppError {
     /// it over signed RPC (port 9443) and the TCP connect failed.
     /// We surface this as a themed page with actionable hints
     /// rather than dumping the raw curl error (which leaks IPs).
-    #[error("node {node_id} unreachable: {hint}")]
+    #[error("server {node_id} unreachable: {hint}")]
     NodeUnreachable {
         node_id: String,
         /// Short human-readable hint shown on the error page.
@@ -168,26 +168,26 @@ impl IntoResponse for AppError {
                 StatusCode::NOT_FOUND,
                 "Not found",
                 "We couldn't find that.",
-                "The URL might be stale or the hosting may have been deleted.",
+                "The URL might be stale or the website may have been deleted.",
                 &[],
-                Some(("Back to hostings", "/hostings")),
+                Some(("Back to websites", "/hostings")),
             ),
             AppError::NodeUnreachable { node_id, hint } => {
                 // node_id is operator-controlled label (set at enrollment)
                 // so it's safe to surface; `hint` already comes pre-scrubbed.
                 let body = format!(
-                    "We tried to reach node \"{node_id}\" over signed RPC and the connection \
+                    "We tried to reach server \"{node_id}\" over signed RPC and the connection \
                      failed: {hint}"
                 );
                 render_themed(
                     StatusCode::BAD_GATEWAY,
-                    "Node unreachable",
-                    "Couldn't reach the target node",
+                    "Server unreachable",
+                    "Couldn't reach the target server",
                     &body,
                     &[
-                        "Make sure hyperion-agent is running on the target node \
-                         (`systemctl status hyperion-agent` on the node).",
-                        "Check the node's agent.toml has `[remote_rpc] enabled = true` \
+                        "Make sure hyperion-agent is running on the target server \
+                         (`systemctl status hyperion-agent` on the server).",
+                        "Check the server's agent.toml has `[remote_rpc] enabled = true` \
                          and the configured `bind` matches what the master is dialing.",
                         "If a firewall is in the path, allow TCP 9443 inbound on the worker.",
                         "Re-run the connectivity test on /install for a per-node breakdown.",
@@ -224,9 +224,9 @@ impl IntoResponse for AppError {
                 let hints: &[&str] = if looks_like_connect {
                     &[
                         "The agent may be restarting after a deploy — try again in a moment.",
-                        "If this is a worker node, confirm the master can route to it \
+                        "If this is another server, confirm the master can route to it \
                          on TCP 9443.",
-                        "Check `journalctl -u hyperion-agent -n 50` on the target node.",
+                        "Check `journalctl -u hyperion-agent -n 50` on the target server.",
                     ]
                 } else {
                     &[]
@@ -398,8 +398,8 @@ mod tests {
             !text.contains("168.119.104.66"),
             "IP leaked through into rendered response: {text}"
         );
-        // And the page should actually be themed (contain our marker).
-        assert!(text.contains("HY"), "page not themed");
+        // And the page should actually be themed (carry the brand block).
+        assert!(text.contains("err-brand"), "page not themed");
     }
 
     #[test]

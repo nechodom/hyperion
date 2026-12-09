@@ -140,6 +140,24 @@ document.addEventListener('click', function (ev) {
   // Initialize `btn` FIRST, then apply the saved theme.
   const btn = document.getElementById('theme-toggle');
   applyTheme(saved);
+  // The profile page offers the three choices as named buttons.
+  const picks = document.querySelectorAll('[data-theme-set]');
+  function markPicks(t) {
+    picks.forEach((b) => {
+      const on = (b.getAttribute('data-theme-set') === 'auto' ? '' : b.getAttribute('data-theme-set')) === t;
+      b.classList.toggle('primary', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
+  markPicks(saved);
+  picks.forEach((b) => b.addEventListener('click', () => {
+    const want = b.getAttribute('data-theme-set');
+    const next = want === 'light' || want === 'dark' ? want : '';
+    if (next) localStorage.setItem(STORAGE_KEY, next);
+    else      localStorage.removeItem(STORAGE_KEY);
+    applyTheme(next);
+    markPicks(next);
+  }));
   if (!btn) return;
   btn.addEventListener('click', cycle);
   document.addEventListener('keydown', (ev) => {
@@ -155,6 +173,7 @@ document.addEventListener('click', function (ev) {
     if (next) localStorage.setItem(STORAGE_KEY, next);
     else      localStorage.removeItem(STORAGE_KEY);
     applyTheme(next);
+    markPicks(next);
     toast(`Theme: ${next || 'auto (system)'}`, 'info', 1800);
   }
   function applyTheme(t) {
@@ -248,16 +267,17 @@ document.addEventListener('click', function (ev) {
 (function () {
   const STATIC_ITEMS = [
     { group: 'Pages', label: 'Dashboard',       href: '/',           keys: ['dashboard', 'home', 'overview'] },
-    { group: 'Pages', label: 'Hostings',        href: '/hostings',   keys: ['hostings', 'sites', 'domains'] },
+    { group: 'Pages', label: 'Websites',        href: '/hostings',   keys: ['websites', 'hostings', 'sites', 'domains'] },
     { group: 'Pages', label: 'Add a website',   href: '/hostings/new', keys: ['new', 'create', 'add', 'hosting', 'website', 'site'] },
     { group: 'Pages', label: 'Stats',           href: '/stats',      keys: ['stats', 'metrics', 'bandwidth'] },
-    { group: 'Pages', label: 'Profiles',        href: '/profiles',   keys: ['profiles', 'limits', 'templates'] },
-    { group: 'Pages', label: 'Service health',  href: '/services',   keys: ['services', 'health', 'systemctl'] },
+    { group: 'Pages', label: 'Plans',           href: '/profiles',   keys: ['plans', 'profiles', 'limits', 'templates'] },
+    { group: 'Pages', label: 'Services',        href: '/services',   keys: ['services', 'health', 'systemctl'] },
+    { group: 'Pages', label: 'Security',        href: '/security',   keys: ['security', 'overview', 'certificates', 'updates', 'protection', 'antivirus'] },
     { group: 'Pages', label: 'Audit log',       href: '/audit',      keys: ['audit', 'log', 'history'] },
-    { group: 'Pages', label: 'Email log',       href: '/emails',     keys: ['email', 'mail', 'smtp', 'sent', 'inbox', 'outbox'] },
+    { group: 'Pages', label: 'E-mail log',      href: '/emails',     keys: ['email', 'mail', 'smtp', 'sent', 'inbox', 'outbox'] },
     { group: 'Pages', label: 'Users',           href: '/admin/users',keys: ['users', 'admin', 'rbac', 'roles'] },
     { group: 'Pages', label: 'My profile',      href: '/profile',    keys: ['profile', 'me', 'account', '2fa'] },
-    { group: 'Pages', label: 'API keys',        href: '/admin/api-keys', keys: ['api', 'api keys', 'keys', 'tokens', 'bearer'] },
+    { group: 'Pages', label: 'Keys for scripts', href: '/admin/api-keys', keys: ['api', 'api keys', 'keys', 'tokens', 'bearer'] },
     { group: 'Pages', label: 'Settings',        href: '/settings',   keys: ['settings', 'config', 'configuration', 'agent.toml'] },
     // One entry per Settings page, so a search lands on the page rather than
     // the overview. `meta` keeps "Mail" apart from the Email log.
@@ -390,7 +410,7 @@ document.addEventListener('click', function (ev) {
       for (const u of (j.users || [])) {
         out.push({ group: 'Users', label: u.username, href: '/admin/users', meta: u.role, keys: [u.username] });
       }
-      for (const [kind, group] of [['nodes', 'Nodes'], ['profiles', 'Profiles'], ['packages', 'Care packages']]) {
+      for (const [kind, group] of [['nodes', 'Servers'], ['profiles', 'Plans'], ['packages', 'Care packages']]) {
         for (const n of (j[kind] || [])) {
           out.push({ group, label: n.label, href: n.href, meta: n.meta || '', keys: [n.label] });
         }
@@ -1628,8 +1648,67 @@ document.addEventListener('click', (e) => {
     badge.hidden = n === 0;
     badge.textContent = n >= LIST_CAP ? LIST_CAP + '+' : String(n);
   }
-  function el(tag, css) { const e = document.createElement(tag); if (css) e.style.cssText = css; return e; }
+  function el(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
   function human(k) { return (k || 'job').replace(/_/g, ' '); }
+  // Rows shown before the rest fold into "and N more".
+  const SHOWN = 3;
+  // Folded to its header for this browser tab; a reload keeps the choice.
+  const FOLD_KEY = 'hyperion.jobdock.folded';
+  // On a phone the panel would cover a third of the page, so it starts
+  // folded there until the person opens it.
+  function folded() {
+    try {
+      const v = sessionStorage.getItem(FOLD_KEY);
+      if (v === null) return window.matchMedia('(max-width: 640px)').matches;
+      return v === '1';
+    } catch (_) { return false; }
+  }
+  function setFolded(v) { try { sessionStorage.setItem(FOLD_KEY, v ? '1' : '0'); } catch (_) { /* private mode */ } }
+  function render(jobs) {
+    const isFolded = folded();
+    const frag = document.createDocumentFragment();
+    const head = el('button', 'job-dock-head');
+    head.type = 'button';
+    head.setAttribute('aria-expanded', String(!isFolded));
+    head.appendChild(el('span', 'job-dock-pulse'));
+    head.appendChild(el('span', 'job-dock-count', jobs.length + (jobs.length === 1 ? ' job running' : ' jobs running')));
+    head.appendChild(el('span', 'job-dock-fold', isFolded ? 'Show' : 'Hide'));
+    head.addEventListener('click', function () { setFolded(!folded()); render(jobs); });
+    frag.appendChild(head);
+    if (!isFolded) {
+      const list = el('div', 'job-dock-list');
+      jobs.slice(0, SHOWN).forEach(function (j) {
+        const pct = Math.max(0, Math.min(100, Number(j.pct) || 0));
+        const a = el('a', 'job-dock-row');
+        a.href = '/jobs/' + encodeURIComponent(j.id);
+        const top = el('div', 'job-dock-top');
+        top.appendChild(el('span', 'job-dock-title', (j.label || human(j.kind)) + (j.target ? (' · ' + j.target) : '')));
+        top.appendChild(el('span', 'job-dock-pct', pct + '%'));
+        a.appendChild(top);
+        if (j.step) a.appendChild(el('div', 'job-dock-step', j.step));
+        const bar = el('div', 'job-dock-bar');
+        bar.setAttribute('role', 'progressbar');
+        bar.setAttribute('aria-valuemin', '0');
+        bar.setAttribute('aria-valuemax', '100');
+        bar.setAttribute('aria-valuenow', String(pct));
+        const fill = el('div', 'job-dock-fill');
+        fill.style.width = pct + '%';
+        bar.appendChild(fill);
+        a.appendChild(bar);
+        list.appendChild(a);
+      });
+      frag.appendChild(list);
+      const foot = el('a', 'job-dock-all', jobs.length > SHOWN ? ('And ' + (jobs.length - SHOWN) + ' more. All background jobs') : 'All background jobs');
+      foot.href = '/jobs';
+      frag.appendChild(foot);
+    }
+    box.replaceChildren(frag);
+  }
   async function poll() {
     try {
       const r = await fetch('/api/jobs-active', { credentials: 'same-origin', headers: { accept: 'application/json' } });
@@ -1639,25 +1718,7 @@ document.addEventListener('click', (e) => {
       if (!box) return Array.isArray(jobs) && jobs.length > 0;
       if (!Array.isArray(jobs) || !jobs.length) { box.hidden = true; box.replaceChildren(); return false; }
       box.hidden = false;
-      const frag = document.createDocumentFragment();
-      const head = el('div', 'font-size:.7rem;letter-spacing:.04em;text-transform:uppercase;opacity:.7;padding:0 2px');
-      head.textContent = jobs.length + ' job' + (jobs.length > 1 ? 's' : '') + ' running';
-      frag.appendChild(head);
-      jobs.forEach(function (j) {
-        const pct = Math.max(0, Math.min(100, Number(j.pct) || 0));
-        const a = el('a', 'display:block;text-decoration:none;color:inherit;background:var(--surface-1,#1c1c20);border:1px solid var(--border,#333);border-radius:8px;padding:.5rem .6rem;box-shadow:0 4px 14px rgba(0,0,0,.3)');
-        a.href = '/jobs/' + encodeURIComponent(j.id);
-        const t = el('div', 'font-size:.82rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis');
-        t.textContent = (j.label || human(j.kind)) + (j.target ? (' · ' + j.target) : '');
-        const s = el('div', 'font-size:.72rem;opacity:.7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:.15rem 0 .35rem');
-        s.textContent = (j.step ? j.step + ' · ' : '') + pct + '%';
-        const bar = el('div', 'height:5px;background:var(--border,#333);border-radius:3px;overflow:hidden');
-        const fill = el('div', 'height:100%;width:' + pct + '%;background:var(--accent,#6aa3ff);transition:width .4s ease');
-        bar.appendChild(fill);
-        a.appendChild(t); a.appendChild(s); a.appendChild(bar);
-        frag.appendChild(a);
-      });
-      box.replaceChildren(frag);
+      render(jobs);
       return true;
     } catch (_) { /* swallow */ }
     return false;
@@ -1830,4 +1891,128 @@ document.addEventListener('click', (e) => {
       if (window.htmx) window.htmx.trigger(node, 'poll-tick');
     });
   }, BEAT_MS);
+})();
+
+// ============================================================
+//  Sidebar: the search button, and navigation groups that fold.
+//  A folded group still says when something inside it wants
+//  attention: it borrows the badges its links already carry, so
+//  there is no second poll and no second source of truth.
+// ============================================================
+(function () {
+  'use strict';
+  const search = document.getElementById('nav-search');
+  if (search) {
+    // The palette already listens for Ctrl/⌘ K; pressing the button is
+    // that same shortcut, so the two can never drift apart.
+    search.addEventListener('click', function () {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }));
+    });
+    if (!/Mac|iPhone|iPad/.test(navigator.platform || '')) {
+      const k = search.querySelector('kbd');
+      if (k) k.textContent = 'Ctrl K';
+    }
+  }
+  const groups = Array.from(document.querySelectorAll('.nav-group[data-group]'));
+  if (!groups.length) return;
+  const KEY = 'hyperion.nav.open';
+  function saved() {
+    try { return JSON.parse(localStorage.getItem(KEY) || '[]'); } catch (_) { return []; }
+  }
+  const remembered = saved();
+  groups.forEach(function (g) {
+    if (remembered.indexOf(g.dataset.group) !== -1) g.open = true;
+    g.addEventListener('toggle', function () {
+      const open = groups.filter(function (x) { return x.open; }).map(function (x) { return x.dataset.group; });
+      try { localStorage.setItem(KEY, JSON.stringify(open)); } catch (_) { /* private mode */ }
+      paint();
+    });
+  });
+  function shown(el) {
+    const link = el.closest('.nav-link');
+    return !el.hidden && link && !link.hidden && link.style.display !== 'none';
+  }
+  function paint() {
+    groups.forEach(function (g) {
+      const badge = g.querySelector('.nav-group-badge');
+      if (!badge) return;
+      let bad = 0;
+      let busy = 0;
+      g.querySelectorAll('.nav-status-dot.bad').forEach(function (d) {
+        if (shown(d)) bad += parseInt(d.textContent, 10) || 1;
+      });
+      g.querySelectorAll('.tab-badge').forEach(function (b) {
+        if (shown(b)) busy += parseInt(b.textContent, 10) || 0;
+      });
+      const text = bad ? String(bad) : busy ? String(busy) : '';
+      const hide = g.open || !text;
+      const cls = 'nav-group-badge' + (bad ? ' bad' : '');
+      if (badge.hidden !== hide) badge.hidden = hide;
+      if (badge.textContent !== text) badge.textContent = text;
+      if (badge.className !== cls) badge.className = cls;
+      const title = bad ? bad + ' need attention inside' : busy ? busy + ' in progress inside' : '';
+      if (badge.title !== title) badge.title = title;
+    });
+  }
+  let queued = false;
+  const nav = document.querySelector('.sidebar-nav');
+  if (nav && window.MutationObserver) {
+    new MutationObserver(function (muts) {
+      // Our own writes to the group badge would otherwise wake us again.
+      if (muts.every(function (m) { return m.target.classList && m.target.classList.contains('nav-group-badge'); })) return;
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(function () { queued = false; paint(); });
+    }).observe(nav, { subtree: true, attributes: true, attributeFilter: ['hidden', 'class', 'style'], childList: true, characterData: true });
+  }
+  paint();
+})();
+
+// ============================================================
+//  Tooltips for marks drawn on the server: a chart column or an
+//  hour bar carries its sentence in `data-tip`. One listener on the
+//  document, so a fragment htmx swaps in answers the pointer at
+//  once, and after a swap under a still mouse the tooltip is read
+//  again from whatever now lies under it.
+// ============================================================
+(function () {
+  'use strict';
+  var tip = null;
+  var mouse = null;
+  function hide() { if (tip) tip.hidden = true; }
+  function show(el, x, y) {
+    if (!tip) {
+      tip = document.createElement('div');
+      tip.className = 'vis-tip';
+      // The same figures are in a table or a label for screen readers.
+      tip.setAttribute('aria-hidden', 'true');
+      document.body.appendChild(tip);
+    }
+    tip.textContent = el.getAttribute('data-tip') || '';
+    tip.hidden = false;
+    var w = tip.offsetWidth, h = tip.offsetHeight;
+    var left = Math.min(Math.max(8, x + 12), window.innerWidth - w - 8);
+    var top = y - h - 12;
+    if (top < 8) top = y + 16;
+    tip.style.left = left + 'px';
+    tip.style.top = top + 'px';
+  }
+  function at(x, y) {
+    var under = document.elementFromPoint(x, y);
+    var el = under && under.closest ? under.closest('[data-tip]') : null;
+    if (el) show(el, x, y); else hide();
+  }
+  document.addEventListener('pointermove', function (ev) {
+    mouse = { x: ev.clientX, y: ev.clientY };
+    var el = ev.target && ev.target.closest ? ev.target.closest('[data-tip]') : null;
+    if (el) show(el, ev.clientX, ev.clientY); else hide();
+  }, { passive: true });
+  document.addEventListener('pointerdown', function (ev) { at(ev.clientX, ev.clientY); }, { passive: true });
+  document.documentElement.addEventListener('pointerleave', function () { mouse = null; hide(); });
+  document.addEventListener('scroll', hide, { passive: true, capture: true });
+  ['htmx:afterSwap', 'htmx:afterSettle', 'live-refresh-swapped'].forEach(function (name) {
+    document.addEventListener(name, function () {
+      if (mouse) at(mouse.x, mouse.y); else hide();
+    });
+  });
 })();

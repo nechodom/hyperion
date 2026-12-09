@@ -11,66 +11,103 @@
   </div>
 {% endif %}
 
-<div class="group">
-  <div class="ghead">1 · Source</div>
-  <div class="item{% if stage != "form" %} muted{% endif %}" id="import-source">
-  <p class="text-soft small" style="margin:0 0 1rem">Read a <strong>CloudPanel</strong> or <strong>HestiaCP</strong> server directly: either the panel runs on a Hyperion node, or a Hyperion node reaches it over SSH with a key you paste. Preview a dry-run first, then apply. Mail and DNS are reported, never imported. No key to hand over? Use <a href="/import">one command</a> instead.</p>
-  <form method="post" action="/import/plan">
-    <input type="hidden" name="_csrf" value="{{ csrf_token }}">
-    <div class="field-row">
+<form method="post" action="/import/plan" class="wz imp-body{% if stage != "form" %} is-muted{% endif %}" id="import-source">
+  <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+  <p class="wz-lead imp-lead">For when you would rather give Hyperion a login than run a command yourself. <a href="/import">No key to hand over? Use one command instead.</a></p>
+
+  <fieldset class="wz-q">
+    <legend>Which panel runs the old server?</legend>
+    <div class="pick-grid" role="radiogroup" aria-label="Panel on the old server">
+      <label class="pick">
+        <input type="radio" id="ssh_source_kind" name="source_kind" value="cloudpanel"{% if source_kind != "hestiacp" %} checked{% endif %}>
+        <span class="pick-body"><strong>CloudPanel</strong><span>Websites, databases and schedules</span></span>
+      </label>
+      <label class="pick">
+        <input type="radio" name="source_kind" value="hestiacp"{% if source_kind == "hestiacp" %} checked{% endif %}>
+        <span class="pick-body"><strong>HestiaCP</strong><span>Websites, databases and schedules</span></span>
+      </label>
+    </div>
+  </fieldset>
+
+  <fieldset class="wz-q">
+    <legend>Where is that panel?</legend>
+    <div class="pick-grid" role="radiogroup" aria-label="Where the panel is">
+      <label class="pick">
+        <input type="radio" name="mode" value="remote"{% if mode == "remote" %} checked{% endif %}>
+        <span class="pick-body"><strong>On another server</strong><span>Hyperion logs in to it over SSH</span></span>
+      </label>
+      <label class="pick">
+        <input type="radio" id="import-mode" name="mode" value="inplace"{% if mode != "remote" %} checked{% endif %}>
+        <span class="pick-body"><strong>On one of your servers</strong><span>Hyperion was installed next to the old panel</span></span>
+      </label>
+    </div>
+  </fieldset>
+
+  <fieldset class="wz-q" id="ssh-fields">
+    <legend>How does Hyperion log in to it?</legend>
+    <div class="field-row imp-ssh-row">
       <div class="field">
-        <label for="ssh_source_kind">Source panel</label>
-        <select id="ssh_source_kind" name="source_kind">
-          <option value="cloudpanel" {% if source_kind == "cloudpanel" %}selected{% endif %}>CloudPanel</option>
-          <option value="hestiacp" {% if source_kind == "hestiacp" %}selected{% endif %}>HestiaCP</option>
-        </select>
+        <label for="ssh_host">Address of the old server</label>
+        <input type="text" id="ssh_host" name="ssh_host" value="{{ ssh_host }}" placeholder="203.0.113.10" autocomplete="off" spellcheck="false">
       </div>
       <div class="field">
-        <label for="import-mode">Mode</label>
-        <select name="mode" id="import-mode" onchange="document.getElementById('ssh-fields').style.display = this.value === 'remote' ? '' : 'none';">
-          <option value="inplace" {% if mode == "inplace" %}selected{% endif %}>In-place — panel is on this node</option>
-          <option value="remote" {% if mode == "remote" %}selected{% endif %}>Remote — connect over SSH</option>
-        </select>
+        <label for="ssh_user">User</label>
+        <input type="text" id="ssh_user" name="ssh_user" value="{{ ssh_user }}" placeholder="root" autocomplete="off" spellcheck="false">
       </div>
       <div class="field">
-        <label for="import-node">Run on node</label>
-        <select id="import-node" name="node_id">
-          {% for n in nodes %}
-          <option value="{{ n.id }}" {% if node_id == n.id %}selected{% endif %}>{{ n.label }}</option>
-          {% endfor %}
-        </select>
-        <div class="hint">The Hyperion node that performs the import.</div>
+        <label for="ssh_port">Port</label>
+        <input type="text" id="ssh_port" name="ssh_port" value="{{ ssh_port }}" placeholder="22" inputmode="numeric">
       </div>
     </div>
-    <div id="ssh-fields" {% if mode != "remote" %}style="display:none"{% endif %}>
-      <div class="field-row">
-        <div class="field">
-          <label for="ssh_host">SSH host</label>
-          <input id="ssh_host" name="ssh_host" value="{{ ssh_host }}" placeholder="203.0.113.10">
-        </div>
-        <div class="field">
-          <label for="ssh_user">SSH user</label>
-          <input id="ssh_user" name="ssh_user" value="{{ ssh_user }}" placeholder="root">
-        </div>
-        <div class="field">
-          <label for="ssh_port">SSH port</label>
-          <input id="ssh_port" name="ssh_port" value="{{ ssh_port }}" placeholder="22">
-        </div>
-      </div>
-      <div class="field">
-        <label for="ssh_key">Private key</label>
-        <textarea id="ssh_key" name="ssh_key" rows="4" placeholder="-----BEGIN OPENSSH PRIVATE KEY-----&#10;…">{{ ssh_key }}</textarea>
-        <div class="hint">Key to reach the source box (a root or sudo user). Used only for this import, written to a 0600 file on the node and deleted afterwards — never stored.</div>
-      </div>
+    <div class="field">
+      <label for="ssh_key">Private key</label>
+      <textarea id="ssh_key" name="ssh_key" rows="4" placeholder="-----BEGIN OPENSSH PRIVATE KEY-----&#10;…">{{ ssh_key }}</textarea>
+      <p class="help">A key that may log in as root or with sudo. Used for this import only, written to a file only root can read and deleted afterwards. It is never saved.</p>
     </div>
-    <button type="submit" class="btn {% if stage == "form" %}primary{% endif %}">{% if stage == "form" %}Preview (dry-run){% else %}Preview again{% endif %}</button>
-  </form>
+  </fieldset>
+
+  <div class="wz-q">
+    <div class="field">
+      <label for="import-node">Which of your servers does the work</label>
+      <select id="import-node" name="node_id">
+        {% for n in nodes %}
+        <option value="{{ n.id }}" {% if node_id == n.id %}selected{% endif %}>{{ n.label }}</option>
+        {% endfor %}
+      </select>
+      <p class="help">It reads the old panel and receives the websites.</p>
+    </div>
   </div>
-</div>
+
+  <div class="wz-info">
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><line x1="12" y1="11" x2="12" y2="16"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+    <div>The next step only looks. You see every website it found and what would be created before anything is copied. Mailboxes and DNS records are listed, never brought in.</div>
+  </div>
+
+  <div class="wz-actions">
+    <a class="btn" href="/import">Back</a>
+    <span class="grow"></span>
+    <button type="submit" class="btn{% if stage == "form" %} primary{% endif %}">{% if stage == "form" %}Look what is there{% else %}Look again{% endif %}</button>
+  </div>
+</form>
+<script>
+(function () {
+  var f = document.getElementById('import-source');
+  var box = document.getElementById('ssh-fields');
+  if (!f || !box) return;
+  function sync() {
+    var m = f.querySelector('input[name="mode"]:checked');
+    box.hidden = !(m && m.value === 'remote');
+  }
+  f.querySelectorAll('input[name="mode"]').forEach(function (r) { r.addEventListener('change', sync); });
+  sync();
+})();
+</script>
 
 {% if stage == "plan" %}
+<section class="wz-q imp-plan">
+  <h2>Here is what we found <span class="imp-src">{{ source_label }} {{ source_version }}</span></h2>
+  <p class="wz-lead">Nothing has been changed yet, here or on the old server. Pick the PHP version each new website runs on, then import.</p>
 <div class="group">
-  <div class="ghead">2 · Plan <span class="text-soft">· {{ source_label }} {{ source_version }}</span></div>
   {% if plan_rows.is_empty() %}
   <div class="item text-soft small">No importable sites found on the source.</div>
   {% else %}
@@ -128,8 +165,8 @@
     <input type="hidden" name="ssh_key" value="{{ ssh_key }}">
     <div class="item">
       <div class="item-actions" style="justify-content:flex-start;align-items:center;margin-top:0">
-        <button type="submit" class="btn primary">Apply import</button>
-        <span class="text-soft small">Runs in the background; you are taken to a live progress page. Safe to close the tab.</span>
+        <button type="submit" class="btn primary">Import these websites</button>
+        <span class="text-soft small">Runs in the background; you are taken to a page with live progress. Safe to close the tab.</span>
       </div>
     </div>
   </form>
@@ -142,6 +179,7 @@
   </div>
   {% endif %}
 </div>
+</section>
 {% endif %}
 
 {% if stage == "result" %}
@@ -165,7 +203,7 @@
     </div>
     {% endif %}
     <div class="item-actions" style="justify-content:flex-start">
-      <a class="btn primary" href="/hostings">View hostings</a>
+      <a class="btn primary" href="/hostings">View websites</a>
       <a class="btn" href="/import/ssh">Import another</a>
     </div>
   </div>

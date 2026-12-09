@@ -1,9 +1,8 @@
 {% extends "settings_base.html" %}
 {% block section %}
-<fieldset class="group"{{ chrome.ro() }}>
-  <div class="ghead">Logs{% if chrome.has_nodes %}<span class="scope-tag" title="Set here, copied to every node by the settings sync">All nodes</span>{% endif %}</div>
+<fieldset class="group set-bare"{{ chrome.ro() }}>
   <div class="item" id="log-retention">
-    <h3 style="margin:0">How long logs are kept</h3>
+    <h3 style="margin:0">How long records are kept{% if chrome.has_nodes %}<span class="scope-tag" title="Set here, copied to every node by the settings sync">All servers</span>{% endif %}</h3>
     <p class="text-soft small" style="margin:0.4rem 0 0">
       Every log below records IP addresses, and some record e-mail addresses
       or what a visitor asked for. Under the GDPR's data minimisation rule
@@ -15,20 +14,30 @@
       <input type="hidden" name="_csrf" value="{{ csrf_token }}">
       <input type="hidden" name="section" value="log_retention">
       <input type="hidden" name="_return_tab" value="log-retention">
-      {% for r in rows %}
-      <div class="field">
-        <label for="lr_{{ r.class.key }}">{{ r.class.label }} <span class="hint">days · {{ min_days }}–{{ max_days }}</span></label>
-        <input id="lr_{{ r.class.key }}" name="{{ r.class.key }}" type="number" min="{{ min_days }}" max="{{ max_days }}" value="{{ r.days }}" style="max-width:12rem">
-        <span class="help">{{ r.class.what }}</span>
+      <div class="prot-list">
+        {% for r in rows %}
+        <div class="prot-row">
+          <div class="prot-text">
+            <label for="lr_{{ r.class.key }}">{{ r.class.label }}</label>
+            <span>{{ r.class.what }}</span>
+          </div>
+          <div class="prot-ctl">
+            <input id="lr_{{ r.class.key }}" name="{{ r.class.key }}" type="number" min="{{ min_days }}" max="{{ max_days }}" value="{{ r.days }}" class="prot-num" style="width:96px !important">
+            <span class="text-soft">days</span>
+          </div>
+        </div>
+        {% endfor %}
       </div>
-      {% endfor %}
-      <div class="item-actions"><button type="submit" class="btn primary">Save</button></div>
+      <div class="prot-save" style="margin:16px 0 0">
+        <span>Each one from {{ min_days }} to {{ max_days }} days. A shorter period deletes the older records on the next pass.</span>
+        <button type="submit" class="btn primary">Save</button>
+      </div>
     </form>
 
     <details class="howto">
       <summary>How it is applied</summary>
       <p>
-        Each node runs a retention pass every hour. It rotates every site's
+        Each server runs a retention pass every hour. It rotates every site's
         <code>access.log</code> and <code>error.log</code> once a day (the
         newest copy stays plain as <code>.1</code>, older ones are gzipped)
         and deletes copies older than the window. The firewall and PHP
@@ -64,7 +73,7 @@
     </details>
     {% else %}
     <div class="alert alert-warn" role="status" style="margin:0.9rem 0 0">
-      <code>agent.toml</code> can't be shown: {{ error }}. Nodes keep every
+      <code>agent.toml</code> can't be shown: {{ error }}. Servers keep every
       log for 30 days.
     </div>
     {% endif %}

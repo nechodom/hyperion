@@ -44,19 +44,30 @@ pub struct Verdict {
 pub struct Attention {
     /// `warn` / `err` count toward the verdict; `info` is listed but does not.
     pub tone: &'static str,
+    /// The row's name: the setting it is about.
+    pub name: &'static str,
+    /// What is wrong, in a sentence: the row's second line.
     pub text: String,
+    /// What it is now, in a few words.
+    pub value: String,
+    /// The button that leads to the fix.
+    pub act: &'static str,
     pub href: String,
 }
 
 /// A sub-navigation heading and its pages, as overview rows.
 pub struct RowGroup {
     pub label: &'static str,
+    /// One line under the group's title.
+    pub note: &'static str,
     pub rows: Vec<Row>,
 }
 
 pub struct Row {
     pub slug: &'static str,
     pub title: &'static str,
+    /// What the page is for, in one sentence.
+    pub what: &'static str,
     /// What the page is set to, in one sentence.
     pub state: String,
 }
@@ -283,6 +294,9 @@ pub fn assess(f: &Facts, has_nodes: bool) -> (Verdict, Vec<Attention>) {
             text: format!(
                 "The agent's settings could not be read ({e}). What this page says is built from defaults."
             ),
+            name: "The settings themselves",
+            value: "Read from defaults".into(),
+            act: "Open the services",
             href: "/services".into(),
         });
     }
@@ -290,6 +304,9 @@ pub fn assess(f: &Facts, has_nodes: bool) -> (Verdict, Vec<Attention>) {
         out.push(Attention {
             tone: "warn",
             text: "The panel has no domain yet — it is reached by IP, with a certificate browsers do not trust.".into(),
+            name: "Panel address",
+            value: "No domain yet".into(),
+            act: "Set a domain",
             href: card_url("panel-domain", ""),
         });
     }
@@ -298,19 +315,28 @@ pub fn assess(f: &Facts, has_nodes: bool) -> (Verdict, Vec<Attention>) {
             tone: "warn",
             text: "No Let's Encrypt contact — the panel and sites cannot get trusted certificates."
                 .into(),
+            name: "Contact for certificates",
+            value: "Not set".into(),
+            act: "Set the contact",
             href: card_url("acme", ""),
         });
     }
     if c.cluster.protection_mode == "snapshots" {
         out.push(Attention {
             tone: "warn",
-            text: "Only snapshots are kept, and snapshots never leave the node — losing a node loses its sites.".into(),
+            text: "Only snapshots are kept, and snapshots never leave the server — losing a server loses its sites.".into(),
+            name: "Copies outside the server",
+            value: "Snapshots only".into(),
+            act: "Change it",
             href: card_url("protection-mode", ""),
         });
     } else if !f.ftp_active && f.s3_active == 0 {
         out.push(Attention {
             tone: "warn",
             text: "Backups are not copied off-site — losing a server loses its sites and their backups.".into(),
+            name: "Place for backups outside the server",
+            value: "None yet".into(),
+            act: "Add one",
             href: card_url("offsite-targets", ""),
         });
     }
@@ -332,6 +358,9 @@ pub fn assess(f: &Facts, has_nodes: bool) -> (Verdict, Vec<Attention>) {
                     "{whose} reach nobody — the administrator addresses get no mail while the \
                      outgoing relay is off, and Slack is not connected."
                 ),
+                name: "Who is alerted",
+                value: "Nobody".into(),
+                act: "Set the mail server",
                 href: card_url("smtp-relay", ""),
             }
         } else {
@@ -340,6 +369,9 @@ pub fn assess(f: &Facts, has_nodes: bool) -> (Verdict, Vec<Attention>) {
                 text: format!(
                     "{whose} reach nobody — connect Slack or add an administrator address."
                 ),
+                name: "Who is alerted",
+                value: "Nobody".into(),
+                act: "Add someone",
                 href: card_url("alert-recipients", ""),
             }
         });
@@ -349,6 +381,9 @@ pub fn assess(f: &Facts, has_nodes: bool) -> (Verdict, Vec<Attention>) {
             tone: "warn",
             text: "The brute-force scanner is off — repeated failed logins are never banned."
                 .into(),
+            name: "Wrong passwords",
+            value: "Scanner off".into(),
+            act: "Turn it on",
             href: card_url("bruteforce-scanner", ""),
         });
     }
@@ -365,6 +400,12 @@ pub fn assess(f: &Facts, has_nodes: bool) -> (Verdict, Vec<Attention>) {
                 },
                 f.sync_behind.join(", ")
             ),
+            name: "Settings shared between servers",
+            value: format!(
+                "{} behind",
+                plural(f.sync_behind.len(), "server", "servers")
+            ),
+            act: "Look at it",
             href: card_url("settings-sync", ""),
         });
     }
@@ -379,7 +420,7 @@ pub fn assess(f: &Facts, has_nodes: bool) -> (Verdict, Vec<Attention>) {
                  require signed replies.",
             )
         } else if pinning && !signed && f.resp_auth_ready == f.nodes {
-            Some("Every node can sign its replies, but the master does not require it yet.")
+            Some("Every server can sign its replies, but the master does not require it yet.")
         } else {
             None
         };
@@ -387,6 +428,9 @@ pub fn assess(f: &Facts, has_nodes: bool) -> (Verdict, Vec<Attention>) {
             out.push(Attention {
                 tone: "warn",
                 text: text.into(),
+                name: "The line between the servers",
+                value: "Not finished".into(),
+                act: "Finish it",
                 href: card_url("hardening", ""),
             });
         }
@@ -395,6 +439,9 @@ pub fn assess(f: &Facts, has_nodes: bool) -> (Verdict, Vec<Attention>) {
         out.push(Attention {
             tone: "info",
             text: "A new Hyperion release is available.".into(),
+            name: "New Hyperion version",
+            value: "Available".into(),
+            act: "See the update",
             href: card_url("updates", ""),
         });
     }
@@ -403,21 +450,24 @@ pub fn assess(f: &Facts, has_nodes: bool) -> (Verdict, Vec<Attention>) {
     let verdict = if errs > 0 {
         Verdict {
             tone: "err",
-            text: "The settings could not be read".into(),
+            text: "The settings could not be read.".into(),
         }
     } else if warns > 0 {
         Verdict {
             tone: "warn",
             text: format!(
-                "{} {} attention",
-                plural(warns, "thing", "things"),
-                if warns == 1 { "needs" } else { "need" }
+                "{} worth finishing.",
+                if warns == 1 {
+                    "One thing is".to_string()
+                } else {
+                    format!("{warns} things are")
+                }
             ),
         }
     } else {
         Verdict {
             tone: "ok",
-            text: "Everything is set up".into(),
+            text: "Everything is set up.".into(),
         }
     };
     (verdict, out)
@@ -430,17 +480,81 @@ pub fn rows(f: &Facts, chrome: &Chrome) -> Vec<RowGroup> {
         .into_iter()
         .map(|g| RowGroup {
             label: g.label,
+            note: group_note(g.label),
             rows: g
                 .items
                 .into_iter()
-                .map(|s| Row {
-                    slug: s.slug,
-                    title: s.title,
-                    state: state_of(s.slug, f, chrome.has_nodes),
+                .map(|s| {
+                    let (title, what) = row_words(s.slug).unwrap_or((s.title, s.lead));
+                    Row {
+                        slug: s.slug,
+                        title,
+                        what,
+                        state: state_of(s.slug, f, chrome.has_nodes),
+                    }
                 })
                 .collect(),
         })
         .collect()
+}
+
+/// The line under a group's title on the overview.
+fn group_note(label: &str) -> &'static str {
+    match label {
+        "The panel itself" => "Its address, who gets in and how.",
+        "Messages" => "What Hyperion sends, to whom and in what words.",
+        "Data" => "Where backups go and how long records are kept.",
+        "Protection and servers" => "Rules shared by every website and every server.",
+        _ => "",
+    }
+}
+
+/// A page's row on the overview: named by what it sets, with a short line.
+fn row_words(slug: &str) -> Option<(&'static str, &'static str)> {
+    Some(match slug {
+        "panel" => (
+            "Panel address and updates",
+            "Where you open Hyperion and whether it installs its new versions",
+        ),
+        "https" => (
+            "Secure connection and previews",
+            "Certificates; temporary addresses for websites without a domain yet",
+        ),
+        "access" => (
+            "Who can sign in",
+            "Two-step login for administrators, and people, roles and keys",
+        ),
+        "mail" => (
+            "How e-mail is sent",
+            "The mail server each server hands its own messages to",
+        ),
+        "alerts" => (
+            "Who is alerted",
+            "People and channels told when something breaks, and in what words",
+        ),
+        "letters" => (
+            "Letters to customers",
+            "Wording, logo and language of reports and reminders",
+        ),
+        "backups" => ("Backups", "What is kept, where copies go and for how long"),
+        "logs" => (
+            "How long records are kept",
+            "Visitor logs, the e-mail log, the audit log and the others",
+        ),
+        "bans" => (
+            "Wrong passwords and countries",
+            "When an address is banned, and the list that tells countries apart",
+        ),
+        "antivirus" => (
+            "Antivirus",
+            "When each server scans its websites for malware",
+        ),
+        "cluster" => (
+            "Settings shared between servers",
+            "Where new websites go and how the servers talk to each other",
+        ),
+        _ => return None,
+    })
 }
 
 fn state_of(slug: &str, f: &Facts, has_nodes: bool) -> String {
@@ -496,7 +610,7 @@ fn state_of(slug: &str, f: &Facts, has_nodes: bool) -> String {
                 )
             });
             if has_nodes {
-                parts.push("each node has its own".into());
+                parts.push("each server has its own".into());
             }
         }
         "alerts" => {
@@ -608,7 +722,7 @@ fn state_of(slug: &str, f: &Facts, has_nodes: bool) -> String {
             None => "Schedule unreadable".into(),
         }),
         "cluster" => {
-            parts.push(plural(f.nodes, "worker node", "worker nodes"));
+            parts.push(plural(f.nodes, "other server", "other servers"));
             if f.sync_known > 0 {
                 parts.push(format!(
                     "{} of {} in sync",

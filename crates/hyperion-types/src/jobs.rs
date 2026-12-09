@@ -73,6 +73,9 @@ impl JobView {
             "post_create_setup",
             "profile_apply",
             "wp_install",
+            "files_copy",
+            "files_unpack",
+            "files_chmod",
         ];
         // A finished delete has nothing left to go back to — the link
         // would land on a 404.

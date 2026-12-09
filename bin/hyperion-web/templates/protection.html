@@ -4,7 +4,7 @@
 <div class="table-wrap">
   <table class="stats-table prot-table">
     <thead><tr>
-      <th>Address</th><th>For</th><th class="hide-on-phone">Site</th><th class="hide-on-phone">Node</th>
+      <th>Address</th><th>For</th><th class="hide-on-phone">Site</th><th class="hide-on-phone">Server</th>
       <th>Banned</th><th>{% if history %}Ended{% else %}Lifts{% endif %}</th>
       {% if !history %}<th class="right"></th>{% endif %}
     </tr></thead>
@@ -13,7 +13,7 @@
       <tr>
         <td><code>{{ r.ip }}</code></td>
         <td><span class="tag" title="{{ r.reason }}">{{ r.kind }}</span></td>
-        <td class="hide-on-phone">{% if let Some((hid, d)) = r.site %}<a href="/hostings/{{ hid }}">{{ d }}</a>{% else %}<span class="text-soft">whole node</span>{% endif %}</td>
+        <td class="hide-on-phone">{% if let Some((hid, d)) = r.site %}<a href="/hostings/{{ hid }}">{{ d }}</a>{% else %}<span class="text-soft">whole server</span>{% endif %}</td>
         <td class="hide-on-phone text-soft">{{ r.node_label }}</td>
         <td class="numeric small">{{ r.banned_ago }}</td>
         <td class="numeric small text-soft">{% if history %}{{ r.ended }}{% else %}{{ r.expires }}{% endif %}</td>
@@ -42,9 +42,8 @@
   <div>
     <h1>Protection</h1>
     <div class="subtitle">
-      What the WAF turned away over the last 7 days, whether it hit the right
-      people, and who ended up banned at the firewall.
-      Per-node firewall posture is on <a href="/firewall">Firewall</a>.
+      Hyperion refuses requests that look like attacks and bans addresses that keep trying. It works without you. Come here when a real visitor says they were blocked. This page covers the last 7 days;
+      which ports each server keeps open is on <a href="/firewall">Firewall</a>.
     </div>
   </div>
   <span class="grow"></span>
@@ -144,7 +143,7 @@
           <td>{{ r.label }} <span class="text-soft mono small">{{ r.rule }}</span></td>
           <td class="right numeric">{{ r.day }}</td>
           <td class="right numeric">{{ r.week }}</td>
-          <td class="hide-on-phone">{% if r.bans %}<span class="pill warn">yes, when repeated</span>{% else %}<span class="pill muted">never</span>{% endif %}</td>
+          <td class="hide-on-phone">{% if r.bans %}<span class="pill warn">Yes, when repeated</span>{% else %}<span class="pill muted">Never</span>{% endif %}</td>
         </tr>
       {% endfor %}
       </tbody>
@@ -180,7 +179,7 @@
         <tr>
           <td>
             <a href="/hostings/{{ t.hosting_id }}#waf-activity">{{ t.domain }}</a>
-            <div class="small">{{ t.label }}{% if t.suspect %} <span class="pill warn">possible false positive</span>{% else if t.now_off %} <span class="pill muted">turned off since</span>{% endif %}</div>
+            <div class="small">{{ t.label }}{% if t.suspect %} <span class="pill warn">Possible false positive</span>{% else if t.now_off %} <span class="pill muted">Turned off since</span>{% endif %}</div>
           </td>
           <td class="right numeric">{{ t.week }}</td>
           <td class="right numeric {% if t.suspect %}tone-warn{% endif %}" title="{{ t.sample }} sampled refusals">{{ t.browser_pct }}%</td>
@@ -229,7 +228,7 @@
           <td class="right numeric">{{ i.hits }}</td>
           <td class="hide-on-phone small">{{ i.sites }}</td>
           <td class="hide-on-phone small text-soft">{{ i.rules }}</td>
-          <td>{% if let Some(b) = i.ban %}<span class="pill err">{{ b }}</span>{% else %}<span class="pill muted">refused only</span>{% endif %}</td>
+          <td>{% if let Some(b) = i.ban %}<span class="pill err">{{ b }}</span>{% else %}<span class="pill muted">Refused only</span>{% endif %}</td>
         </tr>
       {% endfor %}
       </tbody>
@@ -243,7 +242,7 @@
   <div class="ghead">
     Banned now
     <span class="grow"></span>
-    <span class="ghead-note">dropped at the firewall — every site, SSH, FTP and mail on that node</span>
+    <span class="ghead-note">dropped at the firewall — every site, SSH, FTP and mail on that server</span>
   </div>
   {% if p.active_bans.is_empty() %}
   <div class="item">

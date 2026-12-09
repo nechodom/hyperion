@@ -133,7 +133,7 @@ pub(crate) fn stack_summary(
         p.name.as_str()
     };
     let line = if !daemon_ok {
-        format!("{name}: Docker is not responding on that node")
+        format!("{name}: Docker is not responding on that server")
     } else {
         match p.verdict.as_str() {
             "problem" if !p.summary.trim().is_empty() => format!("{name}: {}", p.summary.trim()),
@@ -317,7 +317,7 @@ mod tests {
         assert_eq!(line("else.example.cz"), None, "no stack lists that host");
         assert_eq!(
             stack_summary(&projects, false, "blog.example.cz").as_deref(),
-            Some("blog: Docker is not responding on that node")
+            Some("blog: Docker is not responding on that server")
         );
     }
 
@@ -338,13 +338,16 @@ mod tests {
         assert!(ctx(Some("node_a")).node_unreachable);
         assert!(
             !ctx(Some(LOCAL_NODE_SENTINEL)).node_unreachable,
-            "the master checking itself says nothing about a node"
+            "the master checking itself says nothing about a server"
         );
         assert!(
             !ctx(Some("node_b")).node_unreachable,
             "an answer is an answer"
         );
-        assert!(!ctx(None).node_unreachable, "no owning node, no accusation");
+        assert!(
+            !ctx(None).node_unreachable,
+            "no server it lives on, no accusation"
+        );
         assert_eq!(
             ctx(Some("node_c")).stack_summary.as_deref(),
             Some("shop: running normally")

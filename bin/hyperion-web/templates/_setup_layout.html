@@ -8,7 +8,7 @@
   <meta name="color-scheme" content="light dark">
   <meta name="robots" content="noindex">
   <meta name="referrer" content="strict-origin">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%236366f1'/%3E%3Cpath d='M9 9 L9 23 M9 16 L17 16 M17 9 L17 23 M21 14 L24 14 L24 23 M21 11 L21 14' stroke='white' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23000000'/%3E%3Cg fill='white' transform='translate(6 6) scale(.8333)'%3E%3Crect x='3' y='3' width='5' height='18' rx='1.2'/%3E%3Crect x='16' y='3' width='5' height='18' rx='1.2'/%3E%3Cpath d='M8 14a4 4 0 0 1 8 0z'/%3E%3C/g%3E%3C/svg%3E">
 </head>
 <body class="setup-body">
   {# The first-run wizard's frame: the step list on the left (on top under
@@ -16,7 +16,7 @@
      wizard is finished there is nothing else to go to. #}
   <div class="setup-shell">
     <aside class="setup-rail" aria-label="Setup steps">
-      <div class="setup-brand"><span class="hy">HY</span><span class="dot">·</span>PERION <small>setup</small></div>
+      <div class="setup-brand"><svg class="brand-mark" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="3" y="3" width="5" height="18" rx="1.2"/><rect x="16" y="3" width="5" height="18" rx="1.2"/><path d="M8 14a4 4 0 0 1 8 0z"/></svg>hyperion <small>setup</small></div>
       <ol class="setup-steps">
         {% for r in f.rail %}
         <li class="{% if r.done %}is-done{% endif %}{% if r.skipped %} is-skipped{% endif %}{% if r.current %} is-current{% endif %}">
@@ -28,7 +28,7 @@
         </li>
         {% endfor %}
       </ol>
-      <p class="setup-foot">Progress is saved on the server. Closing this tab is safe.</p>
+      <p class="setup-foot">Your progress is saved on the server. You can close this tab and come back.</p>
     </aside>
     <main class="setup-pane">
       <header class="setup-head">

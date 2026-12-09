@@ -283,6 +283,30 @@ impl hyperion_core::AdapterPort for StubAdapters {
     async fn wp_registration_set(&self, _: &str, _: &str, _: bool) -> Result<(), AdapterError> {
         Ok(())
     }
+    async fn wp_admin_users(
+        &self,
+        _: &str,
+        _: &str,
+    ) -> Result<Vec<hyperion_types::wplogin::WpAdmin>, AdapterError> {
+        Ok(vec![
+            hyperion_types::wplogin::WpAdmin {
+                id: 1,
+                login: "admin".into(),
+            },
+            hyperion_types::wplogin::WpAdmin {
+                id: 5,
+                login: "second-admin".into(),
+            },
+        ])
+    }
+    async fn wp_login_store(
+        &self,
+        root_dir: &str,
+        _: &str,
+        ticket: hyperion_adapters::wplogin::Ticket,
+    ) -> Result<(), AdapterError> {
+        hyperion_adapters::wplogin::store(root_dir, None, &ticket).await
+    }
     async fn wp_install_base_theme(&self, _: &str, _: &str) -> Result<String, AdapterError> {
         Ok("twentytwentyfive".into())
     }
@@ -508,8 +532,12 @@ async fn start_agent_with_service() -> (PathBuf, tempfile::TempDir, Arc<StubServ
         adapters: Arc::new(StubAdapters::new()),
         secrets,
         // `DEVSERVER_FILES=1`: sites live under the scratch dir, so the file
-        // manager has a real tree to list, edit and delete in.
-        paths: if std::env::var_os("DEVSERVER_FILES").is_some() {
+        // manager has a real tree to list, edit and delete in. The demo
+        // (`DEVSERVER_DEMO=1`) too: its "Log in to WordPress" looks for the
+        // Hyperion plugin in a site's web root.
+        paths: if std::env::var_os("DEVSERVER_FILES").is_some()
+            || std::env::var_os("DEVSERVER_DEMO").is_some()
+        {
             hyperion_core::HostingPaths {
                 home_root: dir.path().join("home").display().to_string(),
                 ..Default::default()
@@ -689,6 +717,36 @@ async fn seed_demo_files(svc: &Arc<StubService>) {
     let _ = std::os::unix::fs::symlink(root.join("index.php"), root.join("current"));
 }
 
+/// `DEVSERVER_DEMO=1`: "Log in to WordPress" in both of its states. The
+/// WordPress demo sites get a `wp-content`, and `studio-lumen.cz` also the
+/// Hyperion plugin's loader, so its WordPress tab offers the login and the
+/// stub's two administrators to pick from. The others answer that the plugin
+/// is not on the website.
+async fn seed_demo_wp_login(svc: &Arc<StubService>) {
+    use hyperion_rpc::wire::HostingSelector;
+    use hyperion_validate::Domain;
+    for domain in [
+        "studio-lumen.cz",
+        "pekarna-u-mostu.cz",
+        "kavarna-sever.cz",
+        "atelier-hora.com",
+        "fit-centrum-brno.cz",
+        "shop.zahrada-plus.cz",
+    ] {
+        let sel = HostingSelector::Domain(Domain::parse(domain).expect("domain"));
+        let root = std::path::PathBuf::from(svc.get(sel).await.expect("demo site").root_dir);
+        std::fs::create_dir_all(root.join("wp-content/mu-plugins")).expect("wp-content");
+        if domain == "studio-lumen.cz" {
+            std::fs::write(
+                root.join("wp-content/mu-plugins")
+                    .join(hyperion_adapters::wpplugin::LOADER_FILE),
+                "<?php\n// Hyperion loader (devserver demo)\n",
+            )
+            .expect("plugin loader");
+        }
+    }
+}
+
 /// `DEVSERVER_DEMO=1`: fill the empty database with a handful of sites and a
 /// few hours of plausible metrics, so the Dashboard and Stats pages have
 /// something to draw (README screenshots). Pure inserts; nothing is sampled.
@@ -727,6 +785,41 @@ async fn seed_demo(svc: &Arc<StubService>) {
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
         .as_secs() as i64;
+    // A reverse proxy and a redirect, so their shorter detail pages can be
+    // walked. Neither joins `ids`: the rest of the seed counts on the seven
+    // above.
+    svc.create(HostingCreateReq {
+        domain: Domain::parse("app.example.net").expect("domain"),
+        aliases: vec![],
+        php_version: None,
+        database: None,
+        system_user: None,
+        kind: "reverse_proxy".into(),
+        proxy_upstream_url: Some("http://127.0.0.1:9000".into()),
+    })
+    .await
+    .expect("demo proxy");
+    let old = svc
+        .create(HostingCreateReq {
+            domain: Domain::parse("old.example.net").expect("domain"),
+            aliases: vec![],
+            php_version: None,
+            database: None,
+            system_user: None,
+            kind: "redirect".into(),
+            proxy_upstream_url: None,
+        })
+        .await
+        .expect("demo redirect");
+    let to = hyperion_types::VhostOptions {
+        redirect_url: "https://www.example.org/".into(),
+        redirect_code: 301,
+        redirect_preserve_path: true,
+        ..Default::default()
+    };
+    hyperion_state::hostings::set_vhost_options(pool, &old.id, &to, None, now)
+        .await
+        .expect("demo redirect address");
     // One WordPress site the automatic max_children has raised, whose full
     // pool reached visitors; another whose pool filled up unnoticed.
     {
@@ -1206,6 +1299,96 @@ async fn seed_demo(svc: &Arc<StubService>) {
             .await
             .expect("usage");
         }
+    }
+
+    // Thirteen more days of hourly requests, so a website's Activity tab
+    // draws its 14-day chart. Traffic columns only, as the sampler's own
+    // backfill writes them. The last site is left with one day, so the
+    // "counting started recently" state can be seen too.
+    for (n, id) in ids.iter().enumerate().take(6) {
+        for h in 24..(14 * 24) {
+            let t = now - h * 3600;
+            let period = chrono::DateTime::from_timestamp(t, 0)
+                .unwrap()
+                .format("%Y-%m-%d-%H")
+                .to_string();
+            let day = 0.6 + 0.4 * ((h as f64 - 6.0) / 24.0 * std::f64::consts::TAU).cos();
+            // A slow week-long swell, so the days differ.
+            let week = 1.0 + 0.35 * ((h as f64) / 168.0 * std::f64::consts::TAU).sin();
+            let w =
+                weights[n] * day * week * (1.0 + 0.2 * wave(h as f64 + n as f64 * 7.0, 2.0, 5.0));
+            hyperion_state::limits::upsert_usage_traffic(
+                pool,
+                &hyperion_types::HostingId(id.clone()),
+                &period,
+                0,
+                (w * 38_000_000.0) as i64,
+                (w * 410.0) as i64,
+            )
+            .await
+            .expect("usage history");
+        }
+    }
+
+    // A day of uptime checks, one every five minutes, so Monitoring draws
+    // its hour bars: mostly answered, one slow hour, one site that stopped
+    // answering half an hour ago, and one whose checks began six hours ago
+    // (the hours before that are "no check").
+    for (n, id) in ids.iter().enumerate().take(6) {
+        let hid = hyperion_types::HostingId(id.clone());
+        let first = if n == 5 { 6 * 12 } else { 24 * 12 };
+        for k in 0..first {
+            let at = now - k * 300;
+            let hours_ago = k / 12;
+            let down = (n == 4 && k < 6) || (n == 2 && hours_ago == 9 && k % 12 < 2);
+            let slow = n == 3 && hours_ago == 4;
+            let ms = if slow {
+                1900 + (k % 5) * 40
+            } else {
+                180 + (n as i64) * 60 + (k % 7) * 11
+            };
+            hyperion_state::monitors::insert_sample(
+                pool,
+                &hid,
+                at,
+                !down,
+                Some(if down { 502 } else { 200 }),
+                if down { 0 } else { ms },
+                down.then_some("HTTP 502"),
+            )
+            .await
+            .expect("monitor sample");
+        }
+    }
+
+    // Two finished jobs on the first site, for its "What happened" list.
+    for (jid, kind, ago, ok) in [
+        ("01JDEMOJOBBACKUP0000000001", "backup", 7 * 3600, true),
+        ("01JDEMOJOBBACKUP0000000002", "backup", 31 * 3600, false),
+    ] {
+        hyperion_state::jobs::start(
+            pool,
+            hyperion_state::jobs::StartReq {
+                id: jid,
+                kind,
+                target: Some("studio-lumen.cz"),
+                payload_json: "{}",
+                actor_uid: 0,
+                actor_label: "scheduler",
+                started_at: now - ago,
+            },
+        )
+        .await
+        .expect("demo job");
+        hyperion_state::jobs::finish(
+            pool,
+            jid,
+            ok,
+            (!ok).then_some("the backup disk was full"),
+            now - ago + 130,
+        )
+        .await
+        .expect("demo job end");
     }
 
     // Five-minute per-site history behind the /stats range picker.
@@ -2279,17 +2462,17 @@ fn seed_demo_notifications(pool: sqlx::SqlitePool) {
         let now = hyperion_types::now_secs();
         // (severity, title, body, href, kind, seconds ago, read)
         let demo: [(&str, &str, &str, &str, &str, i64, bool); 11] = [
-            ("error", "Site is down", "fit-centrum-brno.cz failed its uptime checks — last error: connection refused", "/hostings/fit-centrum-brno.cz", "monitor.down:fit-centrum-brno.cz", 25 * 60, false),
-            ("warn", "A WordPress update was paused", "studio-lumen.cz — woocommerce 9.4 broke the home page in the test run and was rolled back.", "/hostings/studio-lumen.cz#wordpress", "wp.update.paused:x:woocommerce", 2 * 3600, false),
-            ("info", "PHP memory raised", "pekarna-u-mostu.cz ran out of PHP memory; the limit went from 256 MB to 384 MB (ceiling 512 MB).", "/hostings/pekarna-u-mostu.cz", "php_mem_auto", 5 * 3600, true),
-            ("warn", "Site over its disk quota", "atelier-hora.com uses 10420 MiB of 10240 MiB — over its disk quota.", "/hostings/atelier-hora.com", "quota.over:atelier-hora.com", 26 * 3600, false),
-            ("error", "Certificate renewal failed", "kavarna-sever.cz — the certificate expires in 6 days and renewal failed: DNS problem: NXDOMAIN looking up A for www.kavarna-sever.cz", "/hostings/kavarna-sever.cz#ssl", "cert.renew_failed:kavarna-sever.cz", 30 * 3600, true),
-            ("info", "Site is back up", "fit-centrum-brno.cz passes its uptime checks again.", "/hostings/fit-centrum-brno.cz", "monitor.up:fit-centrum-brno.cz", 50 * 3600, true),
-            ("warn", "Hosting moved to trash", "old-promo.cz will be deleted for good after the trash retention window.", "/trash", "hosting.trash", 3 * 86_400, true),
-            ("warn", "Sign-up flood on a WordPress site", "pekarna-u-mostu.cz — 212 WordPress sign-ups in the last scan window from 87 address(es).", "/hostings/pekarna-u-mostu.cz#wordpress", "wp.signup_flood:pekarna-u-mostu.cz", 4 * 86_400, true),
-            ("error", "Pages on this site are broken", "shop.zahrada-plus.cz — the automatic page check found 3 page(s) that do not work: /kosik, /pokladna, /ucet", "/hostings/shop.zahrada-plus.cz", "site_check_broken", 6 * 86_400, true),
-            ("info", "Certificate renewed late", "atelier-hora.com renewed 3 days before expiry after earlier failures.", "/hostings/atelier-hora.com#ssl", "cert.renewed_late:atelier-hora.com", 8 * 86_400, true),
-            ("warn", "Site mail is failing", "studio-lumen.cz — 4 contact-form emails failed to send in the last hour.", "/hostings/studio-lumen.cz", "wp_mail_failing", 9 * 86_400, true),
+            ("error", "The website stopped answering", "fit-centrum-brno.cz failed its uptime checks — last error: connection refused", "/hostings/fit-centrum-brno.cz", "monitor.down:fit-centrum-brno.cz", 25 * 60, false),
+            ("warn", "Automatic updates of one plugin were paused", "studio-lumen.cz — woocommerce 9.4 broke the home page in the test run and was rolled back.", "/hostings/studio-lumen.cz#wordpress", "wp.update.paused:studio-lumen.cz:woocommerce", 2 * 3600, false),
+            ("info", "The website was given more memory", "pekarna-u-mostu.cz ran out of PHP memory; the limit went from 256 MB to 384 MB (ceiling 512 MB).", "/hostings/pekarna-u-mostu.cz", "php_mem_auto", 5 * 3600, true),
+            ("warn", "The website has used up its disk space", "atelier-hora.com uses 10420 MiB of 10240 MiB — over its disk quota.", "/hostings/atelier-hora.com", "quota.over:atelier-hora.com", 26 * 3600, false),
+            ("error", "The website's certificate could not be renewed", "kavarna-sever.cz — the certificate expires in 6 days and renewal failed: DNS problem: NXDOMAIN looking up A for www.kavarna-sever.cz", "/hostings/kavarna-sever.cz#ssl", "cert.renew_failed:kavarna-sever.cz", 30 * 3600, true),
+            ("info", "The website is answering again", "fit-centrum-brno.cz passes its uptime checks again.", "/hostings/fit-centrum-brno.cz", "monitor.up:fit-centrum-brno.cz", 50 * 3600, true),
+            ("warn", "A website was moved to the trash", "old-promo.cz will be deleted for good after the trash retention window.", "/trash", "hosting.trash", 3 * 86_400, true),
+            ("warn", "Unusually many new sign-ups on the website", "pekarna-u-mostu.cz — 212 WordPress sign-ups in the last scan window from 87 address(es).", "/hostings/pekarna-u-mostu.cz#wordpress", "wp.signup_flood:pekarna-u-mostu.cz", 4 * 86_400, true),
+            ("error", "Some pages of the website do not work", "shop.zahrada-plus.cz — the automatic page check found 3 page(s) that do not work: /kosik, /pokladna, /ucet", "/hostings/shop.zahrada-plus.cz", "site_check_broken", 6 * 86_400, true),
+            ("info", "The certificate was renewed at the last moment", "atelier-hora.com renewed 3 days before expiry after earlier failures.", "/hostings/atelier-hora.com#ssl", "cert.renewed_late:atelier-hora.com", 8 * 86_400, true),
+            ("warn", "The website's e-mail is still not being delivered", "studio-lumen.cz — 4 contact-form emails failed to send in the last hour.", "/hostings/studio-lumen.cz", "wp_mail_failing", 9 * 86_400, true),
         ];
         for (sev, title, body, href, kind, ago, read) in demo {
             let id = hyperion_state::notifications::insert(
@@ -2358,6 +2541,7 @@ async fn devserver() {
     let (sock, _dir, svc) = start_agent_with_service().await;
     if std::env::var_os("DEVSERVER_DEMO").is_some() {
         seed_demo(&svc).await;
+        seed_demo_wp_login(&svc).await;
     }
     if std::env::var_os("DEVSERVER_DEMO").is_some() && std::env::var_os("DEVSERVER_FILES").is_some()
     {

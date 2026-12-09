@@ -1,14 +1,15 @@
 {% extends "base.html" %}
-{% block title %}Nodes · Hyperion{% endblock %}
+{% block title %}Servers · Hyperion{% endblock %}
 {% block main %}
 <div class="page-header">
   <div>
-    <h1>Nodes</h1>
+    <h1>Servers</h1>
     <div class="subtitle">
+      The machines your websites live on. The main server runs this panel; the others only host websites and take orders from it.
       {% if worker_count == 0 %}
-        This server runs every site. Add a worker node to spread them across machines.
+        Right now this server runs every website. Add another to spread them out.
       {% else %}
-        This server and {{ worker_count }} worker node{% if worker_count != 1 %}s{% endif %}. Open a node to update, test or retire it.
+        {{ worker_count }} more server{% if worker_count != 1 %}s are{% else %} is{% endif %} connected. Open one to update, test or retire it.
       {% endif %}
     </div>
   </div>
@@ -16,7 +17,7 @@
   <div class="actions">
     <a href="#add-node" class="btn primary">
       <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-      Add a node
+      Add a server
     </a>
   </div>
 </div>
@@ -53,7 +54,7 @@
       <span id="install-cmd-copied" class="text-soft small" hidden>Copied to clipboard</span>
     </div>
     <div class="text-soft small invite-cmd-note">
-      It calls back to <code>{{ master_url }}</code>; change that under <a href="#add-node">Add a node</a> if new machines reach this server by another name.
+      It calls back to <code>{{ master_url }}</code>; change that under <a href="#add-node">Add a server</a> if new machines reach this server by another name.
       Token hash, to revoke this invite later: <code>{{ m.token_hash }}</code>
     </div>
   </div>
@@ -71,70 +72,66 @@
    (`/install/node-facts`) loads per row so one dead node can't stall the
    page. Opening a row reveals everything you can do to that node; the
    `id="node-…"` anchors are what every action redirects back to. #}
-<div class="group" id="nodes">
-  <div class="ghead">
-    Nodes
-    <span class="grow"></span>
-    <span class="ghead-note">{{ rows.len() }} machine{% if rows.len() != 1 %}s{% endif %}</span>
-  </div>
+<div class="srv-list" id="nodes">
   {% for r in rows %}
   {% let n = r.summary() %}
-  <details class="node-row{% if !r.tone().is_empty() %} tone-row-{{ r.tone() }}{% endif %}" id="node-{{ n.node_id }}">
-    <summary>
-      <span class="node-dot {% if r.online %}on{% else %}off{% endif %}" title="{% if r.is_master %}Serving this panel{% else if r.online %}Heartbeat {{ crate::handlers::stats::fmt_ago(n.last_seen_at) }}{% else %}No heartbeat since {{ crate::handlers::stats::fmt_ago(n.last_seen_at) }}{% endif %}"></span>
-      <span class="node-main">
-        <span class="node-title">
-          <strong>{{ n.label }}</strong>
-          {% if r.is_master %}<span class="pill muted small">this server</span>{% endif %}
-          {% if r.is_test %}<span class="flag warn" title="Test node — new sites here use the auto-subdomain preview address instead of a real domain">Test</span>{% endif %}
-          {% if n.is_drained %}<span class="flag info" title="{% if !n.drain_reason.is_empty() %}{{ n.drain_reason }} — {% endif %}new sites are not placed here; existing ones keep serving">Drained</span>{% endif %}
-        </span>
-        <span class="node-sub">
-          {% if let Some(ip) = n.public_ip.as_ref() %}<code>{{ ip }}</code>{% endif %}
-          {% if !n.agent_version.is_empty() %}<span class="{% if r.version_skew %}tone-warn{% endif %}">{{ n.agent_version }}</span>{% endif %}
-          {% if !r.is_master %}<span{% if !r.online %} class="tone-err"{% endif %}>seen {{ crate::handlers::stats::fmt_ago(n.last_seen_at) }}</span>{% endif %}
-        </span>
-        {% if !r.issues.is_empty() %}
-        <span class="node-issues">
-          {% for (tone, text) in r.issues %}<span class="tone-{{ tone }}">{{ text }}</span>{% endfor %}
-        </span>
+  <section class="srv-card{% if !r.tone().is_empty() %} srv-{{ r.tone() }}{% endif %}" id="node-{{ n.node_id }}">
+    <div class="srv-head">
+      <div class="srv-id">
+        <h2>
+          {{ n.label }}
+          <span class="srv-role">{% if r.is_master %}Main server, runs this panel{% else %}Hosts websites{% endif %}</span>
+          {% if r.is_test %}<span class="srv-role" title="New websites here get a preview address, never a real domain">Test server</span>{% endif %}
+          {% if n.is_drained %}<span class="srv-role" title="{% if !n.drain_reason.is_empty() %}{{ n.drain_reason }}. {% endif %}New websites are not placed here; the ones it has keep running">Takes no new websites</span>{% endif %}
+        </h2>
+        {% if r.issues.is_empty() %}
+        <div class="srv-state ok"><span class="dot"></span>{% if r.is_master %}Running, you are on it now{% else %}Connected, heard from it {{ crate::handlers::stats::fmt_ago(n.last_seen_at) }}{% endif %}</div>
+        {% else %}
+        <div class="srv-state {{ r.tone() }}"><span class="dot"></span><span class="cap-first">{% for (tone, text) in r.issues %}{% if !loop.first %}, {% endif %}{{ text }}{% endfor %}</span></div>
         {% endif %}
-      </span>
-      <span class="node-facts"
+      </div>
+      <div class="actions">
+        <a class="btn" href="/stats?node={{ n.node_id }}">Stats</a>
+        <a class="btn" href="/services?node={{ n.node_id }}">Services</a>
+        <a class="btn" href="/install/node-settings?node_id={{ n.node_id }}">Settings</a>
+      </div>
+    </div>
+    <dl class="srv-facts">
+      <div><dt>Address</dt><dd>{% if let Some(ip) = n.public_ip.as_ref() %}<code>{{ ip }}</code>{% else %}Not known{% endif %}</dd></div>
+      <div><dt>Hyperion version</dt><dd{% if r.version_skew %} class="tone-warn" title="Differs from the main server. Update it so both understand the same orders."{% endif %}>{% if n.agent_version.is_empty() %}Not reported{% else %}<code>{{ n.agent_version }}</code>{% endif %}</dd></div>
+      <div><dt>{% if r.is_master %}Settings{% else %}Settings from the main server{% endif %}</dt><dd{% if !r.sync_detail.is_empty() %} title="{{ r.sync_detail }}"{% endif %}>{% if r.is_master %}Kept here{% else if r.sync_verdict.is_empty() %}Not compared yet{% else %}{{ r.sync_verdict|capitalize }}{% endif %}</dd></div>
+      <div><dt>Websites and updates</dt>
+        <dd class="node-facts"
             hx-get="/install/node-facts?node_id={{ n.node_id }}"
             hx-trigger="intersect once"
-            hx-swap="innerHTML">
-        <span class="node-fact">checking…</span>
-      </span>
-      <svg class="node-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
-    </summary>
-
+            hx-swap="innerHTML"><span class="node-fact">Checking…</span></dd></div>
+    </dl>
+    <div class="srv-links">
+      {% if !r.is_master %}
+      <form hx-post="/install/test-node"
+            hx-target="#rpc-status-{{ n.node_id }}"
+            hx-swap="innerHTML"
+            hx-indicator="#rpc-status-{{ n.node_id }}"
+            class="inline-form">
+        <input type="hidden" name="_csrf" value="{{ csrf_test }}">
+        <input type="hidden" name="node_id" value="{{ n.node_id }}">
+        <button type="submit" class="row-link">Test the connection</button>
+      </form>
+      {% endif %}
+      <a class="row-link" href="/hostings?q={{ n.label|urlencode }}" title="Open a website and pick Move or copy under Settings">See its websites</a>
+      <button type="button" class="row-link" data-srv-more>Update{% if !r.is_master %}, rename or remove{% else %} and more{% endif %}</button>
+      {% if !r.is_master %}<span id="rpc-status-{{ n.node_id }}" class="srv-test-out"></span>{% endif %}
+    </div>
+    <details class="srv-more">
+    <summary class="sr-only">More about {{ n.label }}</summary>
     <div class="node-body">
-      {# ─── Facts ─── #}
+      {% if !r.is_master %}
       <dl class="stat-facts node-facts-strip">
-        {% if !r.is_master %}
-        <div><dt>Node ID</dt><dd><code title="Permanent enrollment identifier — does not change when you rename the node">{{ n.node_id }}</code></dd></div>
-        {% endif %}
-        <div><dt>Public IP</dt><dd>{% if let Some(ip) = n.public_ip.as_ref() %}<code>{{ ip }}</code>{% else %}—{% endif %}</dd></div>
-        <div><dt>Agent</dt><dd class="{% if r.version_skew %}tone-warn{% endif %}" {% if r.version_skew %}title="Differs from the master's agent. Older agents may not support newer features; run Update below."{% endif %}>{% if n.agent_version.is_empty() %}—{% else %}{{ n.agent_version }}{% endif %}</dd></div>
-        {% if !r.is_master %}
-        <div><dt>Enrolled</dt><dd title="{{ n.enrolled_at }}">{{ crate::handlers::stats::fmt_ago(n.enrolled_at) }}</dd></div>
-        <div><dt>Last heartbeat</dt><dd class="{% if !r.online %}tone-err{% endif %}" title="{{ n.last_seen_at }}">{{ crate::handlers::stats::fmt_ago(n.last_seen_at) }}</dd></div>
-        {% endif %}
-        {% if !r.sync_verdict.is_empty() %}
-        <div><dt>Settings sync</dt><dd title="{{ r.sync_detail }}">{{ r.sync_verdict }}</dd></div>
-        {% endif %}
-        <div><dt>See also</dt><dd><a href="/stats?node={{ n.node_id }}">Stats</a> · <a href="/services?node={{ n.node_id }}">Services</a> · <a href="/install/node-settings?node_id={{ n.node_id }}">Settings</a></dd></div>
+        <div><dt>Server ID</dt><dd><code title="Given when the server joined; a rename does not change it">{{ n.node_id }}</code></dd></div>
+        <div><dt>Joined</dt><dd title="{{ n.enrolled_at }}">{{ crate::handlers::stats::fmt_ago(n.enrolled_at) }}</dd></div>
+        <div><dt>Last heard from</dt><dd class="{% if !r.online %}tone-err{% endif %}" title="{{ n.last_seen_at }}">{{ crate::handlers::stats::fmt_ago(n.last_seen_at) }}</dd></div>
       </dl>
-
-      {# ─── Settings: this node's own agent.toml ─── #}
-      <section class="node-sec">
-        <h4>Settings</h4>
-        <div class="node-sec-row">
-          <a class="btn small" href="/install/node-settings?node_id={{ n.node_id }}">Edit {{ n.label }} settings</a>
-          <span class="text-soft small">Brute-force scanner, off-site FTP, backup retention, automatic updates and certificates, as {% if r.is_master %}this server{% else %}this node{% endif %} holds them.</span>
-        </div>
-      </section>
+      {% endif %}
 
       {# ─── PHP masters ─── lazy like the update panel; read-only, one signed call. #}
       <section class="node-sec">
@@ -151,19 +148,7 @@
       {# ─── Connection ─── #}
       <section class="node-sec">
         <h4>Connection</h4>
-        <div class="node-sec-row">
-          <form hx-post="/install/test-node"
-                hx-target="#rpc-status-{{ n.node_id }}"
-                hx-swap="innerHTML"
-                hx-indicator="#rpc-status-{{ n.node_id }}"
-                class="inline-form">
-            <input type="hidden" name="_csrf" value="{{ csrf_test }}">
-            <input type="hidden" name="node_id" value="{{ n.node_id }}">
-            <button type="submit" class="btn small">Test connection</button>
-          </form>
-          <span id="rpc-status-{{ n.node_id }}" class="text-soft small">Sends a signed call to the agent on port 9443 and reports the answer.</span>
-        </div>
-        {# Readiness for the hardening ladder in Settings → Cluster → Channel hardening. Both
+        {# Readiness for the hardening ladder in Settings → Shared between servers → Channel hardening. Both
            are pinned on first sight and a CHANGED key is refused, so the
            "Clear pinned crypto" escape hatch lives right beside them. #}
         <ul class="node-trust">
@@ -171,7 +156,7 @@
             {% if let Some(pin) = n.tls_spki_pin %}
             <span title="curl --pinnedpubkey sha256//{{ pin }}">TLS pin on file</span>
             {% else %}
-            <span class="tone-warn">No TLS pin</span> <span class="text-soft">— restart hyperion-agent there and wait one heartbeat. While pinning is enforced this node is refused.</span>
+            <span class="tone-warn">No TLS pin</span> <span class="text-soft">— restart hyperion-agent there and wait one heartbeat. While pinning is enforced this server is refused.</span>
             {% endif %}
           </li>
           <li>
@@ -183,8 +168,8 @@
           </li>
         </ul>
         <p class="text-soft small node-note">
-          Turn on a step of <a href="/settings/cluster#hardening">Settings → Cluster → Channel hardening</a> only once every node shows it on file.
-          Whether a node verifies <em>this master's</em> certificate is set on the node itself (<code>[enrollment] verify_tls</code> in <code>/etc/hyperion/agent.toml</code>).
+          Turn on a step of <a href="/settings/cluster#hardening">Settings → Shared between servers → Channel hardening</a> only once every server shows it on file.
+          Whether a server verifies <em>this master's</em> certificate is set on the server itself (<code>[enrollment] verify_tls</code> in <code>/etc/hyperion/agent.toml</code>).
         </p>
         {% if n.resp_pubkey.is_some() || n.tls_spki_pin.is_some() %}
         <form method="post" action="/install/reset-node-crypto"
@@ -230,7 +215,7 @@
           <input type="hidden" name="node_id" value="local">
           <input type="hidden" name="do_apt" value="on">
           <button type="submit" class="btn small primary">Install system updates</button>
-          <span class="text-soft small">apt upgrade on this server; never removes a package. Hyperion itself updates on its own schedule (<a href="/settings/panel#updates">Settings → Panel</a>).</span>
+          <span class="text-soft small">apt upgrade on this server; never removes a package. Hyperion itself updates on its own schedule (<a href="/settings/panel#updates">Settings → The panel</a>).</span>
         </form>
         {% else %}
         <h4>Update</h4>
@@ -321,7 +306,7 @@
             <input type="hidden" name="node_id" value="{{ n.node_id }}">
             <button type="submit" class="btn small">{% if r.is_test %}Unmark as test{% else %}Mark as test{% endif %}</button>
           </form>
-          <span class="text-soft small">{% if r.is_test %}Test node: new sites get a preview subdomain, never a real domain.{% else %}A test node only takes sites on a preview subdomain.{% endif %}</span>
+          <span class="text-soft small">{% if r.is_test %}Test server: new sites get a preview subdomain, never a real domain.{% else %}A test server only takes sites on a preview subdomain.{% endif %}</span>
         </div>
         <form method="post" action="/install/rename-node" class="node-sec-row">
           <input type="hidden" name="_csrf" value="{{ csrf_token }}">
@@ -330,7 +315,7 @@
                  aria-label="New label for {{ n.label }}"
                  value="{{ n.label|e }}" maxlength="80" required>
           <button class="btn small" type="submit">Rename</button>
-          <span class="text-soft small">Shown in lists and the test-domain template. The node ID stays.</span>
+          <span class="text-soft small">Shown in lists and the test-domain template. The server ID stays.</span>
         </form>
       </section>
 
@@ -346,31 +331,28 @@
           <input type="hidden" name="_csrf" value="{{ csrf_token }}">
           <input type="hidden" name="node_id" value="{{ n.node_id }}">
           <p class="text-soft small">
-            The master forgets this node; its agent keeps running, and a fresh invite enrolls it again.
+            The master forgets this server; its agent keeps running, and a fresh invite enrolls it again.
             If sites still live here the removal is refused unless you tick <em>Force</em>: those sites
             keep serving from the detached machine but can no longer be managed from this panel.
           </p>
           <label class="field-checkbox">
             <input type="checkbox" name="force" value="on">
-            Force — orphan any sites still on this node
+            Force — orphan any sites still on this server
           </label>
-          <button type="submit" class="btn small danger">Remove node</button>
+          <button type="submit" class="btn small danger">Remove server</button>
         </form>
       </details>
       {% endif %}
     </div>
-  </details>
+    </details>
+  </section>
   {% endfor %}
 </div>
 
 {# ── Add a node ─────────────────────────────────────────────────────── #}
-<div class="group" id="add-node">
-  <div class="ghead">Add a node</div>
-
-  {# Warning when the auto-detected master URL points at a loopback /
-     unspecified address — no node can reach it. The handler tags this with
-     "CHANGE-ME-set-master-url-below" when both Host detection AND the
-     public-IP fallback failed. #}
+<h2 class="site-h sec-h" id="add-node">Add a server</h2>
+<p class="site-note sec-note">You need a fresh machine with Debian 12 or 13 and a way to run one command on it as root. Three steps, about ten minutes.</p>
+<div class="group">
   {% if master_url.contains("CHANGE-ME") || master_url.contains("0.0.0.0") || master_url.contains("127.0.0.1") || master_url.contains("://localhost") %}
   <div class="item">
     <div class="flash error" style="margin:0">
@@ -383,101 +365,99 @@
   </div>
   {% endif %}
 
-  <div class="item">
-    <h3>1 · Create an invite</h3>
-    <p class="text-soft small">A one-time enrollment token for one new Debian machine. Its install command is shown once, at the top of this page.</p>
-    <form method="post" action="/install/invite">
-      <input type="hidden" name="_csrf" value="{{ csrf_create }}">
-      <div class="field-row">
-        <div class="field">
-          <label for="label">Label <span class="hint">a name for the new node, e.g. <code>node5.example.com</code></span></label>
-          <input id="label" name="label" type="text" required placeholder="node5.example.com">
+  <ol class="steps-box">
+    <li>
+      <span class="step-n on">1</span>
+      <form method="post" action="/install/invite" class="step-body">
+        <input type="hidden" name="_csrf" value="{{ csrf_create }}">
+        <h3><label for="label">Give it a name</label></h3>
+        <div class="step-row">
+          <input id="label" name="label" type="text" required placeholder="node-3" aria-describedby="label-what">
+          <span class="grow"></span>
+          <button class="btn primary" type="submit">Create the install command</button>
         </div>
-        <div class="field">
-          <label for="ttl_hours">Token expires after <span class="hint">hours (1–720)</span></label>
-          <input id="ttl_hours" name="ttl_hours" type="number" min="1" max="720" value="24">
-        </div>
+        <p class="step-what" id="label-what">The name is shown in lists. You can change it later.</p>
+        <details class="step-more">
+          <summary>How long the command works and where the new server calls</summary>
+          <div class="field-row">
+            <div class="field">
+              <label for="ttl_hours">The command works for <span class="hint">hours, 1 to 720</span></label>
+              <input id="ttl_hours" name="ttl_hours" type="number" min="1" max="720" value="24">
+            </div>
+            <div class="field">
+              <label for="master-url-override">Address of this panel, as the new server reaches it <span class="hint">remembered in this browser</span></label>
+              <div class="copy-input">
+                <input id="master-url-override" type="url"
+                       value="{{ master_url }}"
+                       placeholder="https://panel.example.com"
+                       class="mono-input">
+                <button type="button" class="btn" id="master-url-reset"
+                        title="Put back the address your browser used">Reset</button>
+              </div>
+            </div>
+          </div>
+          <p class="step-what">
+            Taken from the address in your browser (<code id="master-url-detected">{{ master_url }}</code>).
+            Change it if new machines reach this panel by another name.
+          </p>
+        </details>
+      </form>
+    </li>
+    <li>
+      <span class="step-n">2</span>
+      <div class="step-body">
+        <h3>Run the command on the new machine</h3>
+        <p class="step-what">It appears at the top of this page after step 1 and works once. It installs everything and connects the machine to this panel.</p>
       </div>
-      {# Editable master URL. Defaults to whatever the operator's browser
-         used to reach us (Host header). Some setups need an override —
-         e.g. accessed via IP but nodes should call back via DNS. Edits
-         update the install one-liner live and persist per browser. #}
-      <div class="field">
-        <label for="master-url-override">Master URL the new node calls back to <span class="hint">remembered in this browser</span></label>
-        <div class="copy-input">
-          <input id="master-url-override" type="url"
-                 value="{{ master_url }}"
-                 placeholder="https://master.example.com"
-                 class="mono-input">
-          <button type="button" class="btn small" id="master-url-reset"
-                  title="Restore the auto-detected URL">Reset</button>
-        </div>
-        <p class="text-soft small field-note">
-          Detected from your browser's <code>Host</code> header (<code id="master-url-detected">{{ master_url }}</code>).
-          Change it if new machines reach this server by another name or address.
-        </p>
+    </li>
+    <li>
+      <span class="step-n">3</span>
+      <div class="step-body">
+        <h3>Watch it appear in the list above</h3>
+        <p class="step-what">It takes about half a minute after the command ends. Then you can pick the server when adding a website.</p>
       </div>
-      <div class="item-actions">
-        <button class="btn primary" type="submit">Create invite</button>
-      </div>
+    </li>
+  </ol>
+</div>
+
+{% if !invites.is_empty() %}
+<div class="group" id="invites">
+  <div class="ghead">Waiting to connect</div>
+  {% for i in invites %}
+  <div class="item srv-invite">
+    <div class="srv-invite-main">
+      <strong>{{ i.label }}</strong>
+      <span class="step-what" title="{{ i.created_at }}">Command created {{ crate::handlers::stats::fmt_ago(i.created_at) }}, not run yet</span>
+    </div>
+    <span class="srv-invite-left" title="{{ i.expires_at }}">Stops working {{ crate::handlers::stats::fmt_future(i.expires_at) }}</span>
+    <form method="post" action="/install/invite/revoke" class="inline-form"
+          data-confirm-title="Cancel the command for {{ i.label }}"
+          data-confirm-body="The install command for {{ i.label }} stops working. A machine that runs it afterwards is refused; create a new command to add it."
+          data-confirm-confirm-label="Cancel the command"
+          data-confirm-variant="danger">
+      <input type="hidden" name="_csrf" value="{{ csrf_revoke }}">
+      <input type="hidden" name="token_hash" value="{{ i.token_hash }}">
+      <button class="btn danger-text" type="submit">Cancel</button>
     </form>
   </div>
+  {% endfor %}
+</div>
+{% endif %}
 
-  <div class="item">
-    <h3>2 · Pending invites</h3>
-    {% if invites.is_empty() %}
-      <p class="text-soft small" style="margin:0">None. An invite disappears from here once a node uses it or it expires.</p>
-    {% else %}
-    <div class="table-wrap invites-table">
-      <table>
-        <thead>
-          <tr>
-            <th>Label</th>
-            <th>Created</th>
-            <th>Expires</th>
-            <th class="hide-on-phone">Token hash</th>
-            <th class="right"></th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for i in invites %}
-          <tr>
-            <td><strong>{{ i.label }}</strong></td>
-            <td class="muted numeric" title="{{ i.created_at }}">{{ crate::handlers::stats::fmt_ago(i.created_at) }}</td>
-            <td class="muted numeric" title="{{ i.expires_at }}">{{ crate::handlers::stats::fmt_future(i.expires_at) }}</td>
-            <td class="hide-on-phone"><code class="small">{{ i.token_hash }}</code></td>
-            <td class="right">
-              <form method="post" action="/install/invite/revoke" class="inline-form"
-                    data-confirm-title="Revoke invite for {{ i.label }}"
-                    data-confirm-body="This invalidates the invite for {{ i.label }}. Any node still using this token to enroll will be rejected — create a new invite to onboard it."
-                    data-confirm-confirm-label="Revoke invite"
-                    data-confirm-variant="danger">
-                <input type="hidden" name="_csrf" value="{{ csrf_revoke }}">
-                <input type="hidden" name="token_hash" value="{{ i.token_hash }}">
-                <button class="btn small danger" type="submit">Revoke</button>
-              </form>
-            </td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-    {% endif %}
-  </div>
-
+<div class="group" id="servers-more">
   <details class="item muted">
-    <summary><h3>How enrollment works</h3></summary>
+    <summary><h3>How servers talk to each other</h3></summary>
     <ol class="enroll-steps">
       <li>Create an invite above. <strong>The plaintext token is shown once</strong>; only its hash is stored on the master.</li>
       <li>Run the printed <code>curl … | sudo bash …</code> command on the new machine.</li>
       <li>The install script provisions dependencies, builds <code>hyperion-agent</code>, saves the token and master URL into <code>/etc/hyperion/agent.toml</code>, and starts the service.</li>
       <li>Before writing that file it probes this master's TLS certificate from the new machine: <code>verify_tls = true</code> when the certificate verified, <code>verify_tls = false</code> (plus the reason) when it did not, and nothing when the master could not be reached — the agent then verifies any <code>https://</code> master with a DNS hostname.</li>
-      <li>The agent calls <code>POST /api/enroll</code> with the token and joins the cluster. It appears under Nodes within about 30 s. If the certificate check fails the agent stops rather than retrying unverified; <code>journalctl -u hyperion-agent -g 'TLS policy'</code> on the node carries the fix. The same command explains a node that stops checking in right after you change this master's certificate.</li>
+      <li>The agent calls <code>POST /api/enroll</code> with the token and joins the cluster. It appears under Servers within about 30 s. If the certificate check fails the agent stops rather than retrying unverified; <code>journalctl -u hyperion-agent -g 'TLS policy'</code> on the server carries the fix. The same command explains a server that stops checking in right after you change this master's certificate.</li>
     </ol>
   </details>
 
   <details class="item muted">
-    <summary><h3>Reinstall the master</h3></summary>
+    <summary><h3>Install the main server again</h3></summary>
     <p class="text-soft small">Run this on a fresh machine to redeploy the master or set up a sibling control-plane server.</p>
     <pre><code>curl -fsSL https://raw.githubusercontent.com/nechodom/hyperion/main/packaging/install/install-master.sh \
   | sudo bash</code></pre>
@@ -493,13 +473,20 @@
     const id = decodeURIComponent(location.hash.slice(1));
     if (!id) return;
     const el = document.getElementById(id);
-    if (el && el.tagName === 'DETAILS') {
-      el.open = true;
-      el.scrollIntoView({ block: 'start' });
-    }
+    if (!el) return;
+    const more = el.tagName === 'DETAILS' ? el : el.querySelector('details.srv-more');
+    if (more) more.open = true;
+    el.scrollIntoView({ block: 'start' });
   }
   openFromHash();
   window.addEventListener('hashchange', openFromHash);
+  document.querySelectorAll('[data-srv-more]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      const more = b.closest('.srv-card').querySelector('details.srv-more');
+      more.open = !more.open;
+      b.setAttribute('aria-expanded', more.open ? 'true' : 'false');
+    });
+  });
 
   // The update log is re-rendered every 3s, and a fresh <pre> starts at
   // the top. Follow the tail like a terminal: stay pinned to the bottom

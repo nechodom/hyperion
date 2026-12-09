@@ -151,7 +151,7 @@ pub async fn post_set_php_ini(
         return Ok(save_result(
             &headers,
             false,
-            "PHP settings were NOT saved — the server hosting this site could not write them. \
+            "PHP settings were NOT saved — the server website this site could not write them. \
              Try again in a moment.",
             format!("/hostings/{sel_url}?flash_error=PHP+settings+not+saved#settings"),
         ));

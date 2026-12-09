@@ -6,7 +6,7 @@
 use crate::auth::AuthCtx;
 use crate::error::AppError;
 use crate::filters;
-use crate::handlers::hostings::{parse_selector_public, require_hosting_access};
+use crate::handlers::hostings::{parse_selector_public, require_hosting_access, SiteTabs};
 use crate::state::SharedState;
 use askama::Template;
 use axum::extract::{Multipart, Path, State};
@@ -63,6 +63,8 @@ struct FilesTpl<'a> {
     /// The viewer is an editor (`?file=…&edit=1`, and the file is editable).
     edit_mode: bool,
     max_file_label: &'static str,
+    /// The website's tab strip, the same partial as on its own page.
+    site_tabs: SiteTabs,
 }
 
 #[derive(Deserialize, Default)]
@@ -190,6 +192,12 @@ fn gutter_for(content: &str) -> (String, usize) {
     (g, n)
 }
 
+/// The reader may look at Docker, so a reverse proxy shows its Docker tab
+/// (the website's page decides it the same way).
+fn docker_tab(ctx: &AuthCtx) -> bool {
+    ctx.can(Capability::DockerView) && ctx.scope_all()
+}
+
 /// May this user change files of this hosting? Mirrors `authorize_file_write`.
 async fn may_write(state: &SharedState, ctx: &AuthCtx, hosting_id: &str) -> bool {
     !ctx.is_read_only()
@@ -209,6 +217,7 @@ struct Page {
     ok: Option<String>,
     can_write: bool,
     want_edit: bool,
+    tabs: SiteTabs,
 }
 
 fn render(state: &SharedState, ctx: &AuthCtx, p: Page) -> Result<Response, AppError> {
@@ -247,6 +256,7 @@ fn render(state: &SharedState, ctx: &AuthCtx, p: Page) -> Result<Response, AppEr
         csrf_token: super::session_csrf_token(state, ctx),
         edit_mode,
         max_file_label: MAX_FILE_LABEL,
+        site_tabs: p.tabs,
     };
     Ok(Html(tpl.render()?).into_response())
 }
@@ -278,7 +288,9 @@ pub async fn get_files(
     }
     let can_write = may_write(&state, &ctx, detail.id.as_str()).await;
     let rel = q.path.trim_matches('/').to_string();
+    let tabs = SiteTabs::for_files(&detail, docker_tab(&ctx));
     let mut page = Page {
+        tabs,
         selector,
         domain: detail.domain,
         rel_path: rel.clone(),
@@ -412,10 +424,17 @@ pub async fn post_edit_save(
             .into();
     }
     let size = text.len() as u64;
+    let (site, _) = crate::handlers::hostings::find_hosting_anywhere(
+        &state,
+        parse_selector_public(&form.selector)?,
+    )
+    .await?;
+    let tabs = SiteTabs::for_files(&site, docker_tab(&ctx));
     render(
         &state,
         &ctx,
         Page {
+            tabs,
             selector: form.selector,
             domain,
             rel_path: parent_dir(&form.rel_path),
@@ -733,6 +752,829 @@ pub async fn post_rename(
             Flash::Err(&format!("Could not rename {old}: {}", say(&e))),
         )),
         _ => Err(AppError::Internal("unexpected response".into())),
+    }
+}
+
+/// The most items one bulk action takes. A page lists far fewer than this
+/// in practice; the cap keeps one request from holding a node for minutes.
+const BULK_MAX: usize = 200;
+
+#[derive(Deserialize)]
+pub struct BulkForm {
+    pub selector: String,
+    /// The folder the page is showing, to come back to.
+    #[serde(default)]
+    pub dir: String,
+    /// `delete`, `move` or `copy`.
+    pub action: String,
+    /// The chosen paths as one JSON array of strings. One field on purpose:
+    /// `axum::Form` cannot collect a repeated key into a list.
+    pub paths: String,
+    /// For `move` and `copy`: the folder to put them in, from the web root.
+    /// Empty is the web root itself.
+    #[serde(default)]
+    pub dest: String,
+}
+
+/// A destination folder as typed: slashes trimmed, and no step that climbs
+/// or stands still. The agent keeps every path inside the website anyway;
+/// this only turns a typo into a plain message.
+fn clean_dest(dest: &str) -> Option<String> {
+    let d = dest.trim().trim_matches('/');
+    if d.split('/').any(|c| {
+        (c.is_empty() && !d.is_empty()) || c == "." || c == ".." || c.chars().any(char::is_control)
+    }) || d.contains('\\')
+    {
+        return None;
+    }
+    Some(d.to_string())
+}
+
+/// "3 items" / "1 item".
+fn items(n: usize) -> String {
+    format!("{n} item{}", if n == 1 { "" } else { "s" })
+}
+
+/// POST /hostings/files/bulk: delete or move several files and folders at
+/// once, or move a single one. Each path is its own call to the website's
+/// server, in order; one that fails does not stop the rest, and the banner
+/// names what did not go through and why.
+pub async fn post_bulk(
+    State(state): State<SharedState>,
+    ctx: AuthCtx,
+    Form(form): Form<BulkForm>,
+) -> Result<Response, AppError> {
+    if let Some(r) = require_write(&ctx) {
+        return Ok(r);
+    }
+    let back = |flash: Flash<'_>| redirect_back(&form.selector, &form.dir, flash);
+    let paths: Vec<String> = match serde_json::from_str::<Vec<String>>(&form.paths) {
+        Ok(v) => v.into_iter().filter(|p| !p.trim().is_empty()).collect(),
+        Err(_) => return Ok(back(Flash::Err("Nothing was selected."))),
+    };
+    if paths.is_empty() {
+        return Ok(back(Flash::Err("Nothing was selected.")));
+    }
+    if paths.len() > BULK_MAX {
+        return Ok(back(Flash::Err(&format!(
+            "That is more than {BULK_MAX} items at once. Select fewer, or delete the folder they are in."
+        ))));
+    }
+    let (moving, copying) = match form.action.as_str() {
+        "delete" => (false, false),
+        "move" => (true, false),
+        "copy" => (false, true),
+        _ => return Ok(back(Flash::Err("That action is not known."))),
+    };
+    let dest = if moving || copying {
+        match clean_dest(&form.dest) {
+            Some(d) => d,
+            None => {
+                return Ok(back(Flash::Err(
+                    "That folder will not work: write it from the website's top folder, \
+                     for example wp-content/uploads, without “..”.",
+                )))
+            }
+        }
+    } else {
+        String::new()
+    };
+    let sel = parse_selector_public(&form.selector)?;
+    let (owner_node, domain) = match authorize_file_write(&state, &ctx, &sel).await {
+        Ok(n) => n,
+        Err(resp) => return Ok(resp),
+    };
+    if copying {
+        return copy_many(
+            &state,
+            &ctx,
+            CopyJob {
+                sel,
+                owner_node,
+                domain,
+                selector: form.selector.clone(),
+                dir: form.dir.clone(),
+                dest,
+                paths,
+            },
+        )
+        .await;
+    }
+    let mut done = 0usize;
+    let mut failed: Vec<String> = Vec::new();
+    for path in &paths {
+        let name = base_name(path).to_string();
+        let req = if moving {
+            let to = join(&dest, &name);
+            if to.trim_matches('/') == path.trim_matches('/') {
+                // Already there: nothing to do, and not a failure.
+                done += 1;
+                continue;
+            }
+            Request::HostingFileRename {
+                sel: sel.clone(),
+                from: path.clone(),
+                to,
+            }
+        } else {
+            // A folder goes with everything in it; the page asked first.
+            Request::HostingFileDelete {
+                sel: sel.clone(),
+                rel_path: path.clone(),
+                recursive: true,
+            }
+        };
+        match crate::dispatcher::dispatch_to_node(&state, owner_node.as_deref(), req).await {
+            Ok(RpcResponse::HostingFileDelete) | Ok(RpcResponse::HostingFileRename) => done += 1,
+            Ok(RpcResponse::Error(e)) => failed.push(format!("{name}: {}", say(&e))),
+            Ok(_) => failed.push(format!(
+                "{name}: the server answered with something unexpected"
+            )),
+            Err(e) => failed.push(format!("{name}: {e}")),
+        }
+    }
+    let verb = if moving { "Moved" } else { "Deleted" };
+    let where_to = if moving {
+        format!(
+            " to {}",
+            if dest.is_empty() {
+                "the top folder"
+            } else {
+                dest.as_str()
+            }
+        )
+    } else {
+        String::new()
+    };
+    if failed.is_empty() {
+        return Ok(back(Flash::Ok(&format!(
+            "{verb} {}{where_to}",
+            items(done)
+        ))));
+    }
+    // A long list of reasons does not fit a banner; the first few say enough.
+    let shown: Vec<&str> = failed.iter().take(3).map(String::as_str).collect();
+    let more = failed.len().saturating_sub(shown.len());
+    let mut msg = format!(
+        "{verb} {}{where_to}. {} did not go through: {}",
+        items(done),
+        items(failed.len()),
+        shown.join("; ")
+    );
+    if more > 0 {
+        msg.push_str(&format!("; and {more} more"));
+    }
+    Ok(back(Flash::Err(&msg)))
+}
+
+// ─────────── Copy, unpack, permissions, download as one file ───────────
+
+/// What an older worker's refusal of a request it has never heard of reads
+/// as, for the banner.
+const OLD_NODE: &str = "The server this website is on runs an older version of Hyperion \
+                        that cannot do this yet. Update that server, then try again.";
+
+/// An agent's refusal of one of the newer file actions, as a sentence.
+fn refusal(e: &RpcError) -> String {
+    let text = say(e);
+    if text.contains("unknown variant") {
+        OLD_NODE.to_string()
+    } else {
+        text
+    }
+}
+
+/// A request that never got an answer. A worker from before these actions
+/// existed cannot decode them and answers "bad request body"; that is said
+/// in plain words instead of as a transport fault.
+fn dispatch_failure(e: &crate::dispatcher::DispatchError) -> String {
+    match e {
+        crate::dispatcher::DispatchError::Remote(inner)
+            if inner.to_string().contains("bad request body") =>
+        {
+            OLD_NODE.to_string()
+        }
+        crate::dispatcher::DispatchError::Remote(_) => format!(
+            "The website's server did not accept the request. If it runs an older version \
+             of Hyperion, update it first. ({e})"
+        ),
+        other => other.to_string(),
+    }
+}
+
+/// A file name that says "archive": what "Unpack here" is offered for. The
+/// agent decides by the same endings.
+pub fn is_archive(name: &str) -> bool {
+    hyperion_adapters::file_ops::is_archive_name(name)
+}
+
+/// The name a copy gets when it stays beside the original:
+/// `photo.jpg` → `photo copy.jpg`, then `photo copy 2.jpg`.
+fn copy_name(name: &str, taken: &dyn Fn(&str) -> bool) -> String {
+    // A leading dot is part of the name (`.htaccess`), not an extension.
+    let (stem, ext) = match name.rfind('.') {
+        Some(i) if i > 0 => name.split_at(i),
+        _ => (name, ""),
+    };
+    let mut n = 1usize;
+    loop {
+        let candidate = if n == 1 {
+            format!("{stem} copy{ext}")
+        } else {
+            format!("{stem} copy {n}{ext}")
+        };
+        if !taken(&candidate) {
+            return candidate;
+        }
+        n += 1;
+    }
+}
+
+/// Copies at most this large, of plain files only, are made while the
+/// browser waits. Anything bigger, and every folder, is a background job.
+const COPY_INLINE_BYTES: u64 = 64 * 1024 * 1024;
+const COPY_INLINE_ITEMS: usize = 20;
+
+struct CopyJob {
+    sel: hyperion_rpc::wire::HostingSelector,
+    owner_node: Option<String>,
+    domain: String,
+    selector: String,
+    dir: String,
+    dest: String,
+    paths: Vec<String>,
+}
+
+/// One `HostingFileCopy`, as (copied, skipped) or the reason it failed.
+async fn copy_one(
+    state: &SharedState,
+    target: Option<&str>,
+    sel: &hyperion_rpc::wire::HostingSelector,
+    from: &str,
+    to: &str,
+) -> Result<(u64, u64), String> {
+    match crate::dispatcher::dispatch_to_node(
+        state,
+        target,
+        Request::HostingFileCopy {
+            sel: sel.clone(),
+            from: from.to_string(),
+            to: to.to_string(),
+        },
+    )
+    .await
+    {
+        Ok(RpcResponse::HostingFileCopy { copied, skipped }) => Ok((copied, skipped)),
+        Ok(RpcResponse::Error(e)) => Err(refusal(&e)),
+        Ok(_) => Err("the server answered with something unexpected".into()),
+        Err(e) => Err(dispatch_failure(&e)),
+    }
+}
+
+/// The `copy` action of the bulk form: one item or many, into `dest`.
+///
+/// A copy that stays in the folder it came from gets "copy" added to its
+/// name. Anywhere else a taken name is refused by the website's server, not
+/// replaced. A few small files are copied right away; folders and anything
+/// large run as a background job, so closing the tab does not stop half-way.
+async fn copy_many(state: &SharedState, ctx: &AuthCtx, job: CopyJob) -> Result<Response, AppError> {
+    let here = job.dir.trim_matches('/').to_string();
+    let listing = list_dir(
+        state,
+        job.owner_node.as_deref(),
+        job.sel.clone(),
+        here.clone(),
+    )
+    .await;
+    let same_folder = job.dest == here;
+    if same_folder {
+        if let Some(e) = &listing.error {
+            return Ok(redirect_back(&job.selector, &job.dir, Flash::Err(e)));
+        }
+    }
+    // (from, to, shown name)
+    let mut plan: Vec<(String, String, String)> = Vec::new();
+    for path in &job.paths {
+        let name = base_name(path.trim_matches('/')).to_string();
+        let to_name = if same_folder {
+            copy_name(&name, &|c| {
+                listing.entries.iter().any(|e| e.name == c)
+                    || plan.iter().any(|(_, to, _)| base_name(to) == c)
+            })
+        } else {
+            name.clone()
+        };
+        plan.push((path.clone(), join(&job.dest, &to_name), name));
+    }
+    let where_to = if same_folder {
+        " here".to_string()
+    } else if job.dest.is_empty() {
+        " to the top folder".to_string()
+    } else {
+        format!(" to {}", job.dest)
+    };
+    let small = plan.len() <= COPY_INLINE_ITEMS && {
+        let sizes: Vec<Option<u64>> = plan
+            .iter()
+            .map(|(from, _, _)| {
+                listing
+                    .entries
+                    .iter()
+                    .find(|e| e.rel_path.trim_matches('/') == from.trim_matches('/'))
+                    .filter(|e| e.kind == "file")
+                    .map(|e| e.size)
+            })
+            .collect();
+        sizes.iter().all(Option::is_some)
+            && sizes.iter().flatten().sum::<u64>() <= COPY_INLINE_BYTES
+    };
+    if small {
+        let mut done = 0usize;
+        let mut failed: Vec<String> = Vec::new();
+        for (from, to, name) in &plan {
+            match copy_one(state, job.owner_node.as_deref(), &job.sel, from, to).await {
+                Ok(_) => done += 1,
+                Err(why) => failed.push(format!("{name}: {why}")),
+            }
+        }
+        let flash = if failed.is_empty() {
+            return Ok(redirect_back(
+                &job.selector,
+                &job.dir,
+                Flash::Ok(&format!("Copied {}{where_to}", items(done))),
+            ));
+        } else {
+            format!(
+                "Copied {}{where_to}. {} did not go through: {}",
+                items(done),
+                items(failed.len()),
+                failed
+                    .iter()
+                    .take(3)
+                    .map(String::as_str)
+                    .collect::<Vec<_>>()
+                    .join("; ")
+            )
+        };
+        return Ok(redirect_back(&job.selector, &job.dir, Flash::Err(&flash)));
+    }
+
+    let payload = serde_json::json!({
+        "dir": here,
+        "dest": job.dest,
+        "items": plan.len(),
+    })
+    .to_string();
+    let job_state = state.clone();
+    let (sel, owner_node) = (job.sel, job.owner_node);
+    let job_id = crate::handlers::jobs::spawn_job(
+        state.clone(),
+        "files_copy",
+        Some(&job.domain),
+        &payload,
+        &ctx.username,
+        ctx.session.as_ref().map(|s| s.user_id).unwrap_or(0),
+        move |reporter| async move {
+            let beat = reporter.heartbeat("Copying…");
+            let total = plan.len();
+            let mut failed: Vec<String> = Vec::new();
+            for (i, (from, to, name)) in plan.iter().enumerate() {
+                let pct = (5 + i * 90 / total.max(1)) as i64;
+                reporter
+                    .step(&format!("Copying {name} ({} of {total})…", i + 1), pct, "")
+                    .await;
+                match copy_one(&job_state, owner_node.as_deref(), &sel, from, to).await {
+                    Ok((copied, skipped)) => {
+                        let mut line =
+                            format!("{name}: {} copied{where_to}", items(copied as usize));
+                        if skipped > 0 {
+                            line.push_str(&format!(
+                                "; {} left out (special files, or files with a second name)",
+                                items(skipped as usize)
+                            ));
+                        }
+                        line.push('\n');
+                        reporter.step(&format!("Copied {name}"), pct, &line).await;
+                    }
+                    Err(why) => {
+                        reporter
+                            .step(
+                                &format!("{name} was not copied"),
+                                pct,
+                                &format!("{name}: not copied: {why}\n"),
+                            )
+                            .await;
+                        failed.push(format!("{name}: {why}"));
+                    }
+                }
+            }
+            beat.abort();
+            if failed.is_empty() {
+                reporter.step("Done", 100, "").await;
+                reporter.finish(true, None).await;
+            } else {
+                reporter
+                    .finish(
+                        false,
+                        Some(format!(
+                            "{} of {total} not copied: {}",
+                            failed.len(),
+                            failed.join("; ")
+                        )),
+                    )
+                    .await;
+            }
+        },
+    )
+    .await?;
+    Ok(Redirect::to(&format!("/jobs/{job_id}")).into_response())
+}
+
+#[derive(Deserialize)]
+pub struct UnpackForm {
+    pub selector: String,
+    /// The archive, from the web root.
+    pub rel_path: String,
+    /// Folder to return to.
+    #[serde(default)]
+    pub dir: String,
+    /// "1" → files that are already there are replaced.
+    #[serde(default)]
+    pub overwrite: String,
+}
+
+/// POST /hostings/files/unpack: unpack an archive into the folder it is in.
+/// Always a background job: an archive's size says little about how long
+/// it takes or how much it holds.
+pub async fn post_unpack(
+    State(state): State<SharedState>,
+    ctx: AuthCtx,
+    Form(form): Form<UnpackForm>,
+) -> Result<Response, AppError> {
+    if let Some(r) = require_write(&ctx) {
+        return Ok(r);
+    }
+    let name = base_name(form.rel_path.trim_matches('/')).to_string();
+    if !is_archive(&name) {
+        return Ok(redirect_back(
+            &form.selector,
+            &form.dir,
+            Flash::Err(&format!(
+                "{name} is not an archive that can be unpacked here. \
+                 It has to end in .zip, .tar.gz, .tgz or .tar."
+            )),
+        ));
+    }
+    let sel = parse_selector_public(&form.selector)?;
+    let (owner_node, domain) = match authorize_file_write(&state, &ctx, &sel).await {
+        Ok(n) => n,
+        Err(resp) => return Ok(resp),
+    };
+    let overwrite = form.overwrite == "1";
+    let rel_path = form.rel_path.clone();
+    let payload = serde_json::json!({
+        "rel_path": rel_path,
+        "overwrite": overwrite,
+    })
+    .to_string();
+    let job_state = state.clone();
+    let job_id = crate::handlers::jobs::spawn_job(
+        state.clone(),
+        "files_unpack",
+        Some(&domain),
+        &payload,
+        &ctx.username,
+        ctx.session.as_ref().map(|s| s.user_id).unwrap_or(0),
+        move |reporter| async move {
+            reporter
+                .step(&format!("Checking and unpacking {name}…"), 10, "")
+                .await;
+            let beat = reporter.heartbeat("Unpacking…");
+            let resp = crate::dispatcher::dispatch_to_node(
+                &job_state,
+                owner_node.as_deref(),
+                Request::HostingFileUnpack {
+                    sel,
+                    rel_path,
+                    overwrite,
+                },
+            )
+            .await;
+            beat.abort();
+            let why = match resp {
+                Ok(RpcResponse::HostingFileUnpack {
+                    files,
+                    dirs,
+                    skipped,
+                }) => {
+                    let mut line = format!(
+                        "Unpacked {} into {} new folder(s).",
+                        items(files as usize),
+                        dirs
+                    );
+                    if skipped > 0 {
+                        line.push_str(&format!(
+                            " {} already there and left as they were.",
+                            items(skipped as usize)
+                        ));
+                    }
+                    line.push('\n');
+                    reporter.step("Done", 100, &line).await;
+                    reporter.finish(true, None).await;
+                    return;
+                }
+                Ok(RpcResponse::Error(e)) => refusal(&e),
+                Ok(_) => "the server answered with something unexpected".to_string(),
+                Err(e) => dispatch_failure(&e),
+            };
+            reporter
+                .finish(false, Some(format!("{name} was not unpacked: {why}")))
+                .await;
+        },
+    )
+    .await?;
+    Ok(Redirect::to(&format!("/jobs/{job_id}")).into_response())
+}
+
+#[derive(Deserialize)]
+pub struct ChmodForm {
+    pub selector: String,
+    pub rel_path: String,
+    /// Folder to return to.
+    #[serde(default)]
+    pub dir: String,
+    /// What the listing said the entry is: `dir` or `file`. Only picks which
+    /// of a preset's two modes applies; the website's server looks for itself.
+    #[serde(default)]
+    pub kind: String,
+    /// `standard`, `private`, `shared` or `custom`.
+    pub preset: String,
+    /// For `custom`: three octal digits.
+    #[serde(default)]
+    pub mode: String,
+    /// "1" → a folder's contents too.
+    #[serde(default)]
+    pub recursive: String,
+}
+
+/// The (file, folder) modes a choice on the permissions form stands for.
+///
+/// A folder needs "enter" wherever a file has "read", so each preset is a
+/// pair. A custom mode typed for a folder is taken as the folder's; files
+/// inside get the same without the run bits, which is what the typed number
+/// means for a folder and what nobody wants on every file.
+fn chmod_modes(preset: &str, custom: &str, is_dir: bool) -> Result<(u32, u32), String> {
+    match preset {
+        "standard" => Ok((0o644, 0o755)),
+        "private" => Ok((0o600, 0o700)),
+        "shared" => Ok((0o664, 0o775)),
+        "custom" => {
+            let t = custom.trim();
+            // `0644` is how many people write it; a fourth digit that is not
+            // zero asks for setuid, setgid or sticky.
+            let digits = match t.len() {
+                4 if t.starts_with('0') => &t[1..],
+                _ => t,
+            };
+            if t.len() == 4 && !t.starts_with('0') {
+                return Err(
+                    "Special permissions (a fourth digit: setuid, setgid, sticky) cannot be \
+                     set here. Use three digits, for example 644."
+                        .into(),
+                );
+            }
+            if digits.len() != 3 || !digits.bytes().all(|b| (b'0'..=b'7').contains(&b)) {
+                return Err(
+                    "Write the permissions as three digits from 0 to 7, for example 644 or 750."
+                        .into(),
+                );
+            }
+            let m = u32::from_str_radix(digits, 8).map_err(|e| e.to_string())?;
+            Ok(if is_dir { (m & !0o111, m) } else { (m, m) })
+        }
+        _ => Err("Choose who may change this first.".into()),
+    }
+}
+
+/// POST /hostings/files/chmod: set the permissions of one file or folder.
+/// Right away for the entry alone; a background job when a folder's
+/// contents are included.
+pub async fn post_chmod(
+    State(state): State<SharedState>,
+    ctx: AuthCtx,
+    Form(form): Form<ChmodForm>,
+) -> Result<Response, AppError> {
+    if let Some(r) = require_write(&ctx) {
+        return Ok(r);
+    }
+    let back = |flash: Flash<'_>| redirect_back(&form.selector, &form.dir, flash);
+    let is_dir = form.kind == "dir";
+    let (file_mode, dir_mode) = match chmod_modes(&form.preset, &form.mode, is_dir) {
+        Ok(m) => m,
+        Err(why) => return Ok(back(Flash::Err(&why))),
+    };
+    let recursive = is_dir && form.recursive == "1";
+    let name = base_name(form.rel_path.trim_matches('/')).to_string();
+    let sel = parse_selector_public(&form.selector)?;
+    let (owner_node, domain) = match authorize_file_write(&state, &ctx, &sel).await {
+        Ok(n) => n,
+        Err(resp) => return Ok(resp),
+    };
+    let req = Request::HostingFileChmod {
+        sel,
+        rel_path: form.rel_path.clone(),
+        mode: file_mode,
+        dir_mode: Some(dir_mode),
+        recursive,
+    };
+    if !recursive {
+        let set = if is_dir { dir_mode } else { file_mode };
+        return Ok(
+            match crate::dispatcher::dispatch_to_node(&state, owner_node.as_deref(), req).await {
+                Ok(RpcResponse::HostingFileChmod { .. }) => back(Flash::Ok(&format!(
+                    "Permissions of {name} are now {set:03o}"
+                ))),
+                Ok(RpcResponse::Error(e)) => back(Flash::Err(&format!(
+                    "Permissions of {name} were not changed: {}",
+                    refusal(&e)
+                ))),
+                Ok(_) => return Err(AppError::Internal("unexpected response".into())),
+                Err(e) => back(Flash::Err(&format!(
+                    "Permissions of {name} were not changed: {}",
+                    dispatch_failure(&e)
+                ))),
+            },
+        );
+    }
+    let payload = serde_json::json!({
+        "rel_path": form.rel_path,
+        "files": format!("{file_mode:03o}"),
+        "folders": format!("{dir_mode:03o}"),
+    })
+    .to_string();
+    let job_state = state.clone();
+    let job_id = crate::handlers::jobs::spawn_job(
+        state.clone(),
+        "files_chmod",
+        Some(&domain),
+        &payload,
+        &ctx.username,
+        ctx.session.as_ref().map(|s| s.user_id).unwrap_or(0),
+        move |reporter| async move {
+            reporter
+                .step(
+                    &format!(
+                        "Setting {name} and everything inside: folders {dir_mode:03o}, files {file_mode:03o}…"
+                    ),
+                    10,
+                    "",
+                )
+                .await;
+            let beat = reporter.heartbeat("Setting permissions…");
+            let resp =
+                crate::dispatcher::dispatch_to_node(&job_state, owner_node.as_deref(), req).await;
+            beat.abort();
+            let why = match resp {
+                Ok(RpcResponse::HostingFileChmod { changed, skipped }) => {
+                    let mut line = format!("Changed {}.", items(changed as usize));
+                    if skipped > 0 {
+                        line.push_str(&format!(
+                            " {} left alone (links, special files, files with a second name).",
+                            items(skipped as usize)
+                        ));
+                    }
+                    line.push('\n');
+                    reporter.step("Done", 100, &line).await;
+                    reporter.finish(true, None).await;
+                    return;
+                }
+                Ok(RpcResponse::Error(e)) => refusal(&e),
+                Ok(_) => "the server answered with something unexpected".to_string(),
+                Err(e) => dispatch_failure(&e),
+            };
+            reporter
+                .finish(
+                    false,
+                    Some(format!("Permissions of {name} were not changed: {why}")),
+                )
+                .await;
+        },
+    )
+    .await?;
+    Ok(Redirect::to(&format!("/jobs/{job_id}")).into_response())
+}
+
+#[derive(Deserialize)]
+pub struct ZipQuery {
+    /// One file or folder, from the web root.
+    pub path: String,
+    /// Folder to return to if it cannot be packed.
+    #[serde(default)]
+    pub dir: String,
+}
+
+#[derive(Deserialize)]
+pub struct ZipForm {
+    /// The chosen paths as one JSON array of strings.
+    pub paths: String,
+    #[serde(default)]
+    pub dir: String,
+}
+
+/// GET /hostings/<sel>/files/zip?path=…: one folder (or file) as a .zip.
+pub async fn get_zip(
+    State(state): State<SharedState>,
+    ctx: AuthCtx,
+    Path(selector): Path<String>,
+    axum::extract::Query(q): axum::extract::Query<ZipQuery>,
+) -> Result<Response, AppError> {
+    zip_response(&state, &ctx, &selector, vec![q.path], &q.dir).await
+}
+
+/// POST /hostings/<sel>/files/zip: the ticked rows as one .zip. A POST only
+/// because a long list of paths does not fit a URL; it changes nothing.
+pub async fn post_zip(
+    State(state): State<SharedState>,
+    ctx: AuthCtx,
+    Path(selector): Path<String>,
+    Form(form): Form<ZipForm>,
+) -> Result<Response, AppError> {
+    let paths: Vec<String> = serde_json::from_str::<Vec<String>>(&form.paths).unwrap_or_default();
+    zip_response(&state, &ctx, &selector, paths, &form.dir).await
+}
+
+/// Pack `paths` on the website's server and hand the .zip to the browser.
+/// Reading is enough to download, as for a single file. Packed while the
+/// browser waits: a download has to arrive in the request that asked for
+/// it, and the size is capped so that wait stays short.
+async fn zip_response(
+    state: &SharedState,
+    ctx: &AuthCtx,
+    selector: &str,
+    paths: Vec<String>,
+    dir: &str,
+) -> Result<Response, AppError> {
+    let sel = parse_selector_public(selector)?;
+    let (detail, owner_node) =
+        crate::handlers::hostings::find_hosting_anywhere(state, sel.clone()).await?;
+    if let Err(r) = require_hosting_access(
+        state,
+        ctx,
+        detail.id.as_str(),
+        false,
+        Capability::HostingView,
+    )
+    .await
+    {
+        return Ok(r);
+    }
+    let back = |flash: Flash<'_>| redirect_back(selector, dir, flash);
+    let paths: Vec<String> = paths
+        .into_iter()
+        .map(|p| p.trim_matches('/').to_string())
+        .filter(|p| !p.is_empty())
+        .collect();
+    if paths.is_empty() {
+        return Ok(back(Flash::Err("Nothing was selected.")));
+    }
+    if paths.len() > BULK_MAX {
+        return Ok(back(Flash::Err(&format!(
+            "That is more than {BULK_MAX} items at once. Select fewer, or download the folder they are in."
+        ))));
+    }
+    let file_name = match paths.as_slice() {
+        [one] => format!("{}.zip", base_name(one)),
+        _ => format!("{}-files.zip", detail.domain),
+    };
+    let resp = crate::dispatcher::dispatch_to_node(
+        state,
+        owner_node.as_deref(),
+        Request::HostingFileZip { sel, paths },
+    )
+    .await;
+    match resp {
+        Ok(RpcResponse::HostingFileZip { bytes_b64 }) => {
+            let bytes = base64::engine::general_purpose::STANDARD
+                .decode(bytes_b64.as_bytes())
+                .map_err(|e| AppError::Internal(format!("b64: {e}")))?;
+            Ok((
+                [
+                    (header::CONTENT_TYPE, "application/zip".to_string()),
+                    (header::CONTENT_DISPOSITION, content_disposition(&file_name)),
+                ],
+                bytes,
+            )
+                .into_response())
+        }
+        Ok(RpcResponse::Error(e)) => Ok(back(Flash::Err(&format!(
+            "Not downloaded: {}",
+            refusal(&e)
+        )))),
+        Ok(_) => Err(AppError::Internal("unexpected response".into())),
+        Err(e) => Ok(back(Flash::Err(&format!(
+            "Not downloaded: {}",
+            dispatch_failure(&e)
+        )))),
     }
 }
 
@@ -1108,5 +1950,75 @@ mod tests {
     fn flashes_carry_their_kind() {
         assert_eq!(Flash::Ok("Saved").query(), "ok=Saved");
         assert_eq!(Flash::Err("no & no").query(), "error=no+%26+no");
+    }
+}
+
+#[cfg(test)]
+mod bulk_tests {
+    use super::{chmod_modes, clean_dest, copy_name, is_archive, items};
+
+    #[test]
+    fn a_destination_is_a_plain_path_from_the_top_folder() {
+        assert_eq!(
+            clean_dest(" /wp-content/uploads/ ").as_deref(),
+            Some("wp-content/uploads")
+        );
+        assert_eq!(
+            clean_dest("").as_deref(),
+            Some(""),
+            "empty is the top folder"
+        );
+        assert_eq!(clean_dest("/").as_deref(), Some(""));
+    }
+
+    #[test]
+    fn a_destination_that_climbs_or_stands_still_is_refused() {
+        for bad in ["..", "a/../b", "./a", "a//b", "a\\b", "a/./b"] {
+            assert!(clean_dest(bad).is_none(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_copy_beside_the_original_gets_a_free_name() {
+        let none = |_: &str| false;
+        assert_eq!(copy_name("photo.jpg", &none), "photo copy.jpg");
+        assert_eq!(copy_name("uploads", &none), "uploads copy");
+        assert_eq!(copy_name(".htaccess", &none), ".htaccess copy");
+        let taken = |n: &str| n == "photo copy.jpg" || n == "photo copy 2.jpg";
+        assert_eq!(copy_name("photo.jpg", &taken), "photo copy 3.jpg");
+    }
+
+    #[test]
+    fn permission_choices_are_a_pair_and_never_special() {
+        assert_eq!(chmod_modes("standard", "", false), Ok((0o644, 0o755)));
+        assert_eq!(chmod_modes("private", "", true), Ok((0o600, 0o700)));
+        assert_eq!(chmod_modes("shared", "", true), Ok((0o664, 0o775)));
+        // Typed for a file: exactly that. For a folder: files inside lose
+        // the run bits.
+        assert_eq!(chmod_modes("custom", "755", false), Ok((0o755, 0o755)));
+        assert_eq!(chmod_modes("custom", " 0750 ", true), Ok((0o640, 0o750)));
+        for bad in [
+            "4755", "2755", "1777", "75", "7555", "88a", "", "rwx", "-644", "+64",
+        ] {
+            assert!(chmod_modes("custom", bad, false).is_err(), "{bad:?}");
+        }
+        assert!(chmod_modes("", "644", false).is_err());
+        assert!(chmod_modes("anything", "644", false).is_err());
+    }
+
+    #[test]
+    fn archives_are_told_by_their_ending() {
+        for yes in ["site.zip", "Backup.TAR.GZ", "theme.tgz", "x.tar"] {
+            assert!(is_archive(yes), "{yes}");
+        }
+        for no in ["notes.txt", "data.gz", "zip", "archive.rar", "x.tar.bz2"] {
+            assert!(!is_archive(no), "{no}");
+        }
+    }
+
+    #[test]
+    fn one_item_is_not_plural() {
+        assert_eq!(items(1), "1 item");
+        assert_eq!(items(2), "2 items");
     }
 }

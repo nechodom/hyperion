@@ -9,18 +9,18 @@
    different claims. #}
 <div class="card" style="margin-bottom:0.9rem">
   <div class="row" style="align-items:center;gap:0.6rem;margin-bottom:0.5rem">
-    <h2 style="margin:0;font-size:0.95rem">
+    <h2 style="margin:0;font-size:14px">
       <svg class="h-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
       Pages, links and images
     </h2>
     {% if let Some(r) = report %}
-      {% if r.worst() == "unknown" %}<span class="pill warn">could not check</span>
+      {% if r.worst() == "unknown" %}<span class="pill warn">Could not check</span>
       {% else if r.worst() == "error" %}<span class="pill err">{{ r.count("error") }} broken</span>
       {% else if r.worst() == "warn" %}<span class="pill warn">{{ r.count("warn") }} to look at</span>
-      {% else %}<span class="pill ok">nothing broken</span>{% endif %}
+      {% else %}<span class="pill ok">Nothing broken</span>{% endif %}
       <span class="text-soft small">checked {{ checked_ago }}</span>
     {% else %}
-      <span class="pill">not checked yet</span>
+      <span class="pill">Not checked yet</span>
     {% endif %}
     <span class="grow"></span>
     <form method="post" action="/hostings/site-check" style="margin:0">
@@ -74,7 +74,7 @@
             {% else %}<span class="text-soft">●</span>{% endif %}
           </td>
           <td style="vertical-align:top;word-break:break-all">
-            <code style="font-size:0.78rem">{{ f.url }}</code>
+            <code style="font-size:13px">{{ f.url }}</code>
             {% if !f.found_on.is_empty() %}
               <span class="text-soft small" style="display:block">on {{ f.found_on }}</span>
             {% endif %}

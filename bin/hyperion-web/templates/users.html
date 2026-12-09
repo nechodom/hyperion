@@ -1,12 +1,17 @@
 {% extends "base.html" %}
-{% block title %}Admin users · Hyperion{% endblock %}
+{% block title %}Users · Hyperion{% endblock %}
 {% block main %}
 <div class="page-header">
   <div>
-    <h1>Admin users</h1>
+    <h1>Users</h1>
     <div class="subtitle">
-      Multi-user admin access · roles: Owner · Administrator · Operator · Customer · Read-only
+      People who can sign in to this panel. What each of them may do is decided by their role.
     </div>
+  </div>
+  <span class="grow"></span>
+  <div class="actions">
+    <a class="btn" href="/roles">Roles</a>
+    <a class="btn primary" href="#add-user" onclick="var d=document.getElementById('add-user');if(d){d.open=true}">Add a user</a>
   </div>
 </div>
 
@@ -26,11 +31,11 @@
 
 <div class="group users-list">
   <div class="ghead">
-    <span>Users</span>
-    <span class="text-soft" style="text-transform:none;letter-spacing:0;font-weight:500">{{ users.len() }}</span>
+    <span>Your team</span>
+    <span class="ghead-note">{{ users.len() }}</span>
   </div>
   <div class="user-cols" aria-hidden="true">
-    <span>User</span><span>Role</span><span>2FA</span><span>Status</span><span>Last sign-in</span><span></span>
+    <span>Person</span><span>Role</span><span>Two-step login</span><span>Sign-in</span><span>Last here</span><span></span>
   </div>
   {% for u in users %}
   <details class="item user-row{% if u.locked %} is-locked{% endif %}">
@@ -51,25 +56,25 @@
       </span>
       <span>
         {% if u.totp_enrolled %}
-          <span class="pill ok small">enrolled</span>
+          <span class="pill ok small">On</span>
         {% else if u.totp_required %}
-          <span class="pill warn small">required, not set</span>
+          <span class="pill warn small">Required, not set</span>
         {% else %}
-          <span class="text-soft small">2FA off</span>
+          <span class="pill warn small">Off</span>
         {% endif %}
       </span>
       <span>
         {% if u.locked %}
-          <span class="pill err small">locked</span>
+          <span class="pill err small">Locked</span>
         {% else %}
-          <span class="pill ok small">active</span>
+          Allowed
         {% endif %}
       </span>
       <span class="text-soft small">
-        {% if let Some(t) = u.last_login_at %}{{ crate::handlers::stats::fmt_ago(t) }}{% else %}never{% endif %}
+        {% if let Some(t) = u.last_login_at %}{{ crate::handlers::stats::fmt_ago(t) }}{% else %}Never{% endif %}
       </span>
       <span class="user-toggle">
-        <span class="btn small">Manage</span>
+        <span class="row-link">Change</span>
       </span>
     </summary>
 
@@ -138,16 +143,16 @@
           data-confirm-variant="danger">
       <input type="hidden" name="_csrf" value="{{ csrf_token }}">
       <input type="hidden" name="user_id" value="{{ u.id }}">
-      <span class="text-soft small">Removes the account and revokes every session. Hostings are not touched.</span>
+      <span class="text-soft small">Removes the account and revokes every session. Websites are not touched.</span>
       <button type="submit" class="btn small danger">Delete user</button>
     </form>
   </details>
   {% endfor %}
 </div>
 
-<details class="group users-add"{% if users.is_empty() %} open{% endif %}>
+<details class="group users-add" id="add-user"{% if users.is_empty() %} open{% endif %}>
   <summary class="ghead">
-    <span>+ Add user</span>
+    <span>Add a user</span>
   </summary>
   <form method="post" action="/admin/users" autocomplete="off" class="item">
     <input type="hidden" name="_csrf" value="{{ csrf_token }}">
@@ -180,9 +185,9 @@
     <dl class="role-legend">
       <dt>Owner</dt><dd>Full control, including user management.</dd>
       <dt>Administrator</dt><dd>Full control except user management.</dd>
-      <dt>Operator</dt><dd>Staff who manage their assigned hostings.</dd>
-      <dt>Customer</dt><dd>End user with a slim nav, only their own hostings.</dd>
-      <dt>Read-only</dt><dd>View-only on assigned hostings.</dd>
+      <dt>Operator</dt><dd>Staff who manage their assigned websites.</dd>
+      <dt>Customer</dt><dd>End user with a slim nav, only their own websites.</dd>
+      <dt>Read-only</dt><dd>View-only on assigned websites.</dd>
     </dl>
     <div class="item-actions"><button class="btn primary" type="submit">Create user</button></div>
   </form>
@@ -191,7 +196,7 @@
 <p class="text-soft small" style="margin-top:1rem">
   Each user can enable TOTP two-factor authentication from their
   <a href="/profile">profile</a>. Operator, Customer, and Read-only users
-  see only the hostings explicitly granted to them on the Access tab of
-  each hosting's detail page.
+  see only the websites explicitly granted to them on the Access tab of
+  each website's detail page.
 </p>
 {% endblock %}

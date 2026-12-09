@@ -89,7 +89,7 @@ pub async fn post_cluster_sync(State(state): State<SharedState>, ctx: AuthCtx) -
     state.cluster_sync.kick();
     chrome::back_with_flash(
         "settings-sync",
-        "Checking every node now — reload in about ten seconds to see where each one stands.",
+        "Checking every server now — reload in about ten seconds to see where each one stands.",
     )
 }
 
@@ -187,7 +187,7 @@ impl Readiness {
 
 fn count_line(have: usize, total: usize, what: &str) -> String {
     format!(
-        "{have} of {total} node{} {} {what}",
+        "{have} of {total} server{} {} {what}",
         if total == 1 { "" } else { "s" },
         if have == 1 || total == 1 {
             "has"
@@ -392,10 +392,10 @@ mod tests {
         assert_eq!(r.total, 3);
         assert_eq!(r.unpinned, vec!["beta".to_string(), "c".to_string()]);
         assert_eq!(r.unsigned, vec!["c".to_string()]);
-        assert_eq!(r.pin_line(), "1 of 3 nodes has a TLS pin on file");
+        assert_eq!(r.pin_line(), "1 of 3 servers has a TLS pin on file");
         assert_eq!(
             r.key_line(),
-            "2 of 3 nodes have a response-signing key on file"
+            "2 of 3 servers have a response-signing key on file"
         );
     }
 
@@ -406,9 +406,9 @@ mod tests {
         let r = readiness(&[a]);
         assert_eq!(
             r.key_line(),
-            "1 of 1 node has a response-signing key on file"
+            "1 of 1 server has a response-signing key on file"
         );
-        assert_eq!(r.pin_line(), "0 of 1 node has a TLS pin on file");
+        assert_eq!(r.pin_line(), "0 of 1 server has a TLS pin on file");
         assert_eq!(readiness(&[]).total, 0);
     }
 

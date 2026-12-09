@@ -1495,3 +1495,76 @@ async fn set_aliases_refuses_an_alias_held_by_another_hosting() {
     assert!(!msg.contains("UNIQUE"), "no raw database text: {msg}");
     assert!(s.get(sel).await.expect("get").aliases.is_empty());
 }
+
+/// Nothing stores the "redirect" kind: the table only takes php, static and
+/// reverse_proxy. A redirect is a static website that has an address to send
+/// visitors to, and it must read back as a redirect so the vhost is rendered
+/// as one — the create form relies on exactly this.
+#[tokio::test]
+async fn a_static_site_given_an_address_to_send_visitors_to_is_a_redirect() {
+    let pool = open_memory().await.expect("open");
+    let mut a = MockAdapterPort::new();
+    a.expect_ensure_user().returning(|_, _| Ok(1042));
+    a.expect_ensure_dirs().returning(|_, _, _, _| Ok(()));
+    a.expect_acme_issue().returning(|d, _| Ok(cert_for(d)));
+    a.expect_nginx_delete_htpasswd().returning(|_| Ok(()));
+    a.expect_redis_is_available().returning(|| true);
+    let kinds = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let seen = kinds.clone();
+    a.expect_nginx_write_vhost().returning(move |d| {
+        seen.lock().expect("lock").push(d.kind.clone());
+        Ok(())
+    });
+    let s = svc(pool.clone(), a);
+    let mut r = req("old.example.net");
+    r.kind = "static".into();
+    r.php_version = None;
+    r.database = None;
+    s.create(r).await.expect("create");
+    let sel = HostingSelector::Domain(Domain::parse("old.example.net").expect("parse"));
+    assert_eq!(s.get(sel.clone()).await.expect("get").kind, "static");
+
+    let mut to = vh_defaults();
+    to.redirect_url = "https://www.example.org/".into();
+    to.redirect_code = 301;
+    s.set_vhost_options(sel.clone(), to.clone(), None)
+        .await
+        .expect("set the address");
+    assert_eq!(
+        kinds.lock().expect("lock").last().map(String::as_str),
+        Some("redirect"),
+        "the vhost written by this very save is the redirect one"
+    );
+    assert_eq!(s.get(sel.clone()).await.expect("get").kind, "redirect");
+    let listed = s.list().await.expect("list");
+    assert_eq!(listed[0].kind.as_deref(), Some("redirect"));
+
+    // A redirect with nowhere to send visitors would quietly become an empty
+    // static website, so the address cannot be cleared.
+    let err = s
+        .set_vhost_options(sel.clone(), vh_defaults(), None)
+        .await
+        .expect_err("no address");
+    assert!(format!("{err}").contains("address"), "{err}");
+    assert_eq!(s.get(sel).await.expect("get").kind, "redirect");
+}
+
+/// A copy or a move carries the kind in its manifest; writing "redirect"
+/// straight into the row would be refused by the table.
+#[tokio::test]
+async fn the_redirect_kind_is_stored_as_static() {
+    assert_eq!(hyperion_state::hostings::stored_kind("redirect"), "static");
+    assert_eq!(hyperion_state::hostings::stored_kind("php"), "php");
+    assert_eq!(
+        hyperion_state::hostings::logical_kind("static", "https://x.example/"),
+        "redirect"
+    );
+    assert_eq!(
+        hyperion_state::hostings::logical_kind("static", " "),
+        "static"
+    );
+    assert_eq!(
+        hyperion_state::hostings::logical_kind("php", "https://x.example/"),
+        "php"
+    );
+}

@@ -26,7 +26,7 @@
       </div>
       {% if !s.summary.is_empty() %}<div class="text-soft small">{{ s.summary }}</div>{% endif %}
       {% if !s.gone.is_empty() %}<div class="small" style="color:var(--warn)">{{ s.gone }}</div>{% endif %}
-      <div class="text-soft small">As of the node's last look, {{ s.read }}.</div>
+      <div class="text-soft small">As of the server's last look, {{ s.read }}.</div>
     </div>
     <div class="svc-actions">
       <a class="btn small" href="{{ s.href }}">Open stack</a>

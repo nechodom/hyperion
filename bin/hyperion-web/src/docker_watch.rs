@@ -251,11 +251,11 @@ async fn pass(state: &SharedState, silence: &mut Silence, now: i64) {
         {
             Some(Response::DockerNodeSilent { changed }) => {
                 if changed {
-                    tracing::info!(node = %entry.node_id, silent, "docker: node state changed");
+                    tracing::info!(node = %entry.node_id, silent, "docker: server state changed");
                 }
             }
             other => {
-                tracing::warn!(node = %entry.node_id, ?other, "docker: could not record node state");
+                tracing::warn!(node = %entry.node_id, ?other, "docker: could not record server state");
             }
         }
     }

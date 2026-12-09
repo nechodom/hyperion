@@ -9,7 +9,7 @@
     {% else if view.enabled && !view.installed %}<span class="chk-dot warn"></span>
     {% else if view.enabled %}<span class="chk-dot ok"></span>
     {% else %}<span class="chk-dot"></span>{% endif %}
-    <h3 class="chk-name">Sign-up spam guard</h3>
+    <h3 class="chk-name">Sign-up spam guard<small class="chk-what">Stops fake registrations</small></h3>
     <span class="chk-sum">
       {% if !view.is_wordpress %}Not a WordPress site — nothing to guard yet
       {% else if view.enabled && !view.installed %}On, but the plugin file is missing — re-installs on the next toggle

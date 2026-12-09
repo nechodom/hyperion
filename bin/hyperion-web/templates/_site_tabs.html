@@ -1,0 +1,36 @@
+{#- The website's tabs, on its own page and on its Files page (`site_tabs`,
+    see handlers/hostings/site_tabs.rs). Seven tabs. E-mail sits under
+    Activity; the logins and the people who may open this website sit in
+    Settings, under "People and notes". The old #emails, #ftp and #access
+    links still land there. On the Files page the other tabs are links back
+    into the website's page; there is no tab script there, so they carry no
+    tab roles. -#}
+{% let tab_base = site_tabs.base() -%}
+<nav class="tabs site-nav site-tabs"{% if !site_tabs.on_files %} role="tablist"{% endif %} aria-label="Sections of this website">
+  <a class="tab"{% if !site_tabs.on_files %} data-tab="overview"{% endif %} href="{{ tab_base }}#overview"{% if !site_tabs.on_files %} role="tab"{% endif %}>Overview</a>
+  {% if site_tabs.has_wordpress() %}
+  <a class="tab"{% if !site_tabs.on_files %} data-tab="wordpress"{% endif %} href="{{ tab_base }}#wordpress"{% if !site_tabs.on_files %} role="tab"{% endif %}>WordPress
+    {% if site_tabs.wp_dot %}<span class="tab-dot warn" role="img" aria-label="Updates are waiting"></span>{% endif %}
+  </a>
+  {% endif %}
+  {% if site_tabs.on_files %}
+  <a class="tab active" href="/hostings/{{ site_tabs.id }}/files" aria-current="page">Files</a>
+  {% else %}
+  <a class="tab" href="/hostings/{{ site_tabs.id }}/files">Files</a>
+  {% endif %}
+  {% if site_tabs.has_docker() %}
+  <a class="tab"{% if !site_tabs.on_files %} data-tab="docker"{% endif %} href="{{ tab_base }}#docker"{% if !site_tabs.on_files %} role="tab"{% endif %} title="The Docker stack this reverse proxy forwards to">Docker</a>
+  {% endif %}
+  <a class="tab"{% if !site_tabs.on_files %} data-tab="ssl"{% endif %} href="{{ tab_base }}#ssl"{% if !site_tabs.on_files %} role="tab"{% endif %}>Domains
+    {% if site_tabs.cert_dot == "err" %}<span class="tab-dot err" role="img" aria-label="The certificate does not cover every address"></span>
+    {% else if site_tabs.cert_dot == "warn" %}<span class="tab-dot warn" role="img" aria-label="No certificate yet"></span>{% endif %}
+  </a>
+  {% if site_tabs.has_backups() %}
+  <a class="tab"{% if !site_tabs.on_files %} data-tab="backups"{% endif %} href="{{ tab_base }}#backups"{% if !site_tabs.on_files %} role="tab"{% endif %}>Backups
+  </a>
+  {% endif %}
+  <a class="tab"{% if !site_tabs.on_files %} data-tab="monitor" data-panels="monitor traffic emails"{% endif %} href="{{ tab_base }}#monitor"{% if !site_tabs.on_files %} role="tab"{% endif %} title="Availability checks, alerts, logs, traffic and e-mail">Activity
+    {% if site_tabs.alerting %}<span class="tab-dot err" role="img" aria-label="Not answering"></span>{% endif %}
+  </a>
+  <a class="tab"{% if !site_tabs.on_files %} data-tab="settings" data-panels="settings danger"{% endif %} href="{{ tab_base }}#settings"{% if !site_tabs.on_files %} role="tab"{% endif %}>Settings</a>
+</nav>
