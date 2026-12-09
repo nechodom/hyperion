@@ -1098,17 +1098,50 @@ pub async fn plugin_list(
     user: &str,
     htdocs: &str,
 ) -> Result<(Vec<hyperion_types::WpPlugin>, String), AdapterError> {
-    ensure_wp_cli_present().await?;
-    // `--format=json` gives a stable schema across wp-cli versions.
-    // `--fields=name,status,update,version,update_version,auto_update`
-    // selects the columns we care about and elides everything else
-    // (which is occasionally not present, e.g. on older wp-cli builds).
-    let args: [&str; 4] = [
+    plugin_list_with(user, htdocs, false).await
+}
+
+/// `wp plugin list` with every plugin and theme switched off, for a site where
+/// one of them stops WordPress loading. A plugin that fatals during bootstrap
+/// kills EVERY wp-cli command that loads WordPress, so the plain list has no
+/// answer at all for exactly the site that most needs one.
+///
+/// What it reads is the same: the plugin folders on disk and the
+/// `active_plugins` option. `--skip-update-check` keeps the update columns to
+/// what WordPress last stored: a fresh check from here would run without the
+/// commercial plugins' own update hooks and overwrite that store with an
+/// answer that leaves them out.
+pub async fn plugin_list_skipping_plugins(
+    user: &str,
+    htdocs: &str,
+) -> Result<(Vec<hyperion_types::WpPlugin>, String), AdapterError> {
+    plugin_list_with(user, htdocs, true).await
+}
+
+/// The arguments of `wp plugin list`. `--format=json` gives a stable schema
+/// across wp-cli versions; `--fields` selects the columns we care about and
+/// elides everything else (which is occasionally not present, e.g. on older
+/// wp-cli builds).
+fn plugin_list_args(skip_plugins: bool) -> Vec<&'static str> {
+    let mut v = vec![
         "plugin",
         "list",
         "--format=json",
         "--fields=name,status,update,version,update_version,auto_update",
     ];
+    if skip_plugins {
+        v.extend(["--skip-plugins", "--skip-themes", "--skip-update-check"]);
+    }
+    v
+}
+
+async fn plugin_list_with(
+    user: &str,
+    htdocs: &str,
+    skip_plugins: bool,
+) -> Result<(Vec<hyperion_types::WpPlugin>, String), AdapterError> {
+    ensure_wp_cli_present().await?;
+    let args = plugin_list_args(skip_plugins);
     let argv = build_argv(user, htdocs, &args);
     let stdout = cmd::run("/usr/bin/sudo", &argv_as_refs(&argv)).await?;
     // Tolerate PHP warnings/notices wp-cli prints to stdout before the JSON
@@ -1813,6 +1846,17 @@ fn parse_wp_json<T: serde::de::DeserializeOwned>(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn plugin_list_without_plugins_keeps_the_stored_update_answer() {
+        let plain = super::plugin_list_args(false);
+        assert!(!plain.iter().any(|a| a.starts_with("--skip")));
+        let safe = super::plugin_list_args(true);
+        for flag in ["--skip-plugins", "--skip-themes", "--skip-update-check"] {
+            assert!(safe.contains(&flag), "{flag} missing from {safe:?}");
+        }
+        assert_eq!(&safe[..4], &plain[..]);
+    }
+
     /// The reinstall repair pins `--version=` to this, so anything that
     /// isn't a version must come back as None rather than reach wp-cli.
     #[test]

@@ -1436,6 +1436,14 @@ impl AdapterPort for RealAdapter {
         hyperion_adapters::wpcli::plugin_list(system_user, htdocs).await
     }
 
+    async fn wp_plugin_list_skipping_plugins(
+        &self,
+        system_user: &str,
+        htdocs: &str,
+    ) -> Result<(Vec<hyperion_types::WpPlugin>, String), AdapterError> {
+        hyperion_adapters::wpcli::plugin_list_skipping_plugins(system_user, htdocs).await
+    }
+
     async fn wp_plugin_action(
         &self,
         system_user: &str,
