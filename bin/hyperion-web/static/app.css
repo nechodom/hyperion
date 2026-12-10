@@ -7672,6 +7672,8 @@ html, body { font: 14px/1.5 var(--font-ui); font-variant-numeric: tabular-nums; 
 .sidebar .nav-search svg { width: 18px; height: 18px; }
 .sidebar .nav-section { padding: 0; gap: 2px; }
 .sidebar .nav-section.nav-top { padding-bottom: 16px; margin-bottom: 16px; border-bottom: 1px solid var(--border); }
+/* The old rule drew a second line on top of the section below; one is enough. */
+.sidebar .nav-top + .nav-section { margin-top: 0; padding-top: 0; border-top: 0; }
 .sidebar .nav-section:has(> .nav-group) { padding-top: 0; margin-top: 2px; }
 .sidebar a.nav-link, .nav-group-head {
   min-height: 40px; padding: 0 10px; gap: 10px; border-radius: 6px;
@@ -8791,7 +8793,7 @@ details.set-fold#redirect-row > summary .acc-meta a { margin-left: auto; }
 }
 .hr-strip { display: flex; gap: 2px; }
 .hr-bar { flex: none; display: inline-block; width: 6px; height: 20px; border-radius: 2px; box-sizing: border-box; }
-.hr-bar.up { background: color-mix(in srgb, var(--text-soft) 65%, transparent); }
+.hr-bar.up { background: var(--success); }
 .hr-bar.slow { background: var(--warn); }
 .hr-bar.down { background: var(--danger); }
 .hr-bar.none { border: 1px solid var(--border-strong); }
