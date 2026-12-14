@@ -841,7 +841,9 @@ impl<A: AdapterPort + 'static> HostingService<A> {
                 finished = false;
                 break;
             }
-            if hyperion_adapters::sitescan::pressure::sample_pressure(cores) {
+            // Not under test: the test runner's own load would decide whether
+            // a scan runs, and a busy CI box skipped first scans at random.
+            if !cfg!(test) && hyperion_adapters::sitescan::pressure::sample_pressure(cores) {
                 tracing::debug!("content scan: the node is busy; next tick");
                 finished = false;
                 break;
