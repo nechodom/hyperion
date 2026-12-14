@@ -479,7 +479,8 @@ pub async fn get_sites_panel(
         }
         for c in &r.charges {
             if let Some(m) = c.monthly_minor() {
-                *recurring.entry(c.currency.clone()).or_default() += m;
+                let total = recurring.entry(c.currency.clone()).or_default();
+                *total = total.saturating_add(m);
             }
         }
         if let Some(nb) = r.next_billing_at {
@@ -1041,13 +1042,7 @@ pub async fn post_update(
                 )));
             }
             if missed.is_empty() {
-                let price_note = match repriced {
-                    Some((n, _)) => format!(
-                        " {n} site{} already on it now use the new price.",
-                        if n == 1 { "" } else { "s" }
-                    ),
-                    None => " Sites already on it keep the price they agreed to.".to_string(),
-                };
+                let price_note = reprice_note(repriced.map(|(n, _)| n));
                 Ok(redirect_flash(&format!(
                     "Package \"{}\" updated. Sites already holding it pick the change up on the next enforcement pass.{}",
                     p.name, price_note
@@ -1064,6 +1059,20 @@ pub async fn post_update(
         }
         RpcResponse::Error(e) => Ok(redirect_error(&e.to_string())),
         _ => Err(AppError::Internal("unexpected response".into())),
+    }
+}
+
+/// The price half of the "plan updated" flash. A re-price moves only the
+/// sites on the plan's price, so the count is theirs — said as such, or a site
+/// with a price of its own reads as missing from the total.
+fn reprice_note(repriced: Option<u64>) -> String {
+    match repriced {
+        Some(n) => format!(
+            " {n} site{} on the plan's price now use the new price. Sites with a price of \
+             their own keep it.",
+            if n == 1 { "" } else { "s" }
+        ),
+        None => " Sites already on it keep the price they agreed to.".to_string(),
     }
 }
 
@@ -1262,8 +1271,6 @@ fn preview_date(ts: i64) -> String {
 /// site is actually doing (read off the owning node).
 struct HeldPackage {
     activation_id: i64,
-    /// The plan this came from, for the price form. `None` once deleted.
-    package_id: Option<i64>,
     name: String,
     description: String,
     price: String,
@@ -1396,6 +1403,12 @@ pub async fn get_packages_panel(
     render_card(&state, &ctx, selector, None, None, None).await
 }
 
+/// A price of its own on a plan (or activation) with no currency.
+const NO_CURRENCY: &str = "This plan has no price or currency yet. Give the plan a price first, \
+                           then change it for this site.";
+/// A price of its own that would lack an amount or an interval.
+const NEEDS_BOTH: &str = "A price of its own needs both an amount and how often it is billed.";
+
 #[derive(Deserialize)]
 pub struct ActivateForm {
     pub selector: String,
@@ -1415,14 +1428,18 @@ pub struct ActivateForm {
 /// or `None` when it says nothing the plan does not already say. An empty
 /// field takes the plan's value, so typing only an amount keeps the plan's
 /// interval and the other way round. The currency is never here: it stays
-/// the plan's.
+/// the plan's (`currency`: the plan's at activation, the activation row's on a
+/// price change).
+///
+/// A price of its own must be billable — an amount, an interval and a
+/// currency — or the site shows no price and is never billed.
 fn custom_price_from_form(
     amount: &str,
     interval: &str,
     plan: Option<&ServicePackage>,
+    currency: Option<&str>,
 ) -> Result<Option<hyperion_types::CustomPrice>, String> {
-    let amount = parse_price_major(amount)
-        .map_err(|_| "Type the price as a number that is not negative, e.g. 990 or 990.50.")?;
+    let amount = parse_price_major(amount).map_err(|_| PRICE_NOT_A_NUMBER)?;
     let interval = match interval.trim() {
         "" => None,
         iv @ ("monthly" | "quarterly" | "yearly") => Some(iv.to_string()),
@@ -1437,6 +1454,12 @@ fn custom_price_from_form(
     let price_interval = interval.or_else(|| plan_interval.clone());
     if price_minor == plan_minor && price_interval == plan_interval {
         return Ok(None);
+    }
+    if currency.map_or(true, |c| c.trim().is_empty()) {
+        return Err(NO_CURRENCY.into());
+    }
+    if price_minor.is_none() || price_interval.is_none() {
+        return Err(NEEDS_BOTH.into());
     }
     Ok(Some(hyperion_types::CustomPrice {
         price_minor,
@@ -1455,28 +1478,35 @@ fn activate_outcome(
     asked_date: bool,
     asked_custom: bool,
 ) -> (Option<String>, Option<String>) {
+    let ignored_date = format!(
+        "\"{name}\" was activated, but the server that owns this site runs an older \
+         Hyperion that ignores start dates, so it started today. Upgrade that server, \
+         then set the date here."
+    );
+    let ignored_price = format!(
+        "\"{name}\" was activated at the plan's price. The server that owns this site \
+         runs an older Hyperion that cannot store a price of its own. Upgrade that \
+         server, then change the price here."
+    );
     match resp {
+        // Both were asked for and both were dropped: say both, or the operator
+        // fixes the date and never learns the price is the plan's.
+        Ok(RpcResponse::PackageActivate(a))
+            if asked_date && a.valid_from.is_none() && asked_custom && !a.price_custom =>
+        {
+            (None, Some(format!("{ignored_date} {ignored_price}")))
+        }
         // We asked for a date and the activation that came back has none: the
         // owning node is an older build that does not know the field, and
         // serde skipped it. The plan IS active — from today, with features
         // forced — which is not what was asked, and nothing else would say so.
-        Ok(RpcResponse::PackageActivate(a)) if asked_date && a.valid_from.is_none() => (
-            None,
-            Some(format!(
-                "\"{name}\" was activated, but the server that owns this site runs an older \
-                 Hyperion that ignores start dates, so it started today. Upgrade that server, \
-                 then set the date here."
-            )),
-        ),
+        Ok(RpcResponse::PackageActivate(a)) if asked_date && a.valid_from.is_none() => {
+            (None, Some(ignored_date))
+        }
         // Same for a price of its own: the site is billed the plan's price.
-        Ok(RpcResponse::PackageActivate(a)) if asked_custom && !a.price_custom => (
-            None,
-            Some(format!(
-                "\"{name}\" was activated at the plan's price. The server that owns this site \
-                 runs an older Hyperion that cannot store a price of its own. Upgrade that \
-                 server, then change the price here."
-            )),
-        ),
+        Ok(RpcResponse::PackageActivate(a)) if asked_custom && !a.price_custom => {
+            (None, Some(ignored_price))
+        }
         // A plan dated for the future is recorded, not enforced: say so, or the
         // operator reads "active" and expects features that are not on yet.
         Ok(RpcResponse::PackageActivate(a)) if a.is_pending() => (
@@ -1539,8 +1569,12 @@ pub async fn post_activate(
         Ok(v) => v,
         Err(e) => return render_card(&state, &ctx, form.selector, None, Some(e), None).await,
     };
-    let custom_price = match custom_price_from_form(&form.price, &form.price_interval, def.as_ref())
-    {
+    let custom_price = match custom_price_from_form(
+        &form.price,
+        &form.price_interval,
+        def.as_ref(),
+        def.as_ref().and_then(|d| d.price_currency.as_deref()),
+    ) {
         Ok(c) => c,
         Err(e) => return render_card(&state, &ctx, form.selector, None, Some(e), None).await,
     };
@@ -1588,10 +1622,6 @@ pub async fn post_activate(
 pub struct PriceForm {
     pub selector: String,
     pub activation_id: i64,
-    /// The plan the activation came from. Absent once its definition was
-    /// deleted: there is no plan price then to compare with or go back to.
-    #[serde(default)]
-    pub package_id: Option<i64>,
     #[serde(default)]
     pub price: String,
     #[serde(default)]
@@ -1671,7 +1701,35 @@ pub async fn post_set_price(
         Ok(s) => s,
         Err(r) => return Ok(r),
     };
-    let def = match form.package_id {
+    // The plan and the currency come from the site's OWN activation, read off
+    // the owning node — never from the form, which anyone can edit to point
+    // at a cheaper plan's price.
+    let owner = owner_node(&state, &form.selector).await;
+    let Some(held) = fetch_activations(&state, sel.clone(), owner.as_deref()).await else {
+        return render_card(
+            &state,
+            &ctx,
+            form.selector,
+            None,
+            Some(
+                "The server that owns this site did not answer, so the price was not changed. \
+                 Try again."
+                    .into(),
+            ),
+            None,
+        )
+        .await;
+    };
+    let Some(activation) = held.into_iter().find(|a| a.id == form.activation_id) else {
+        let e = hyperion_rpc::RpcError::NotFound {
+            kind: "package activation".into(),
+            id: form.activation_id.to_string(),
+        };
+        return render_card(&state, &ctx, form.selector, None, Some(e.to_string()), None).await;
+    };
+    let def = match activation.package_id {
+        // The plan the activation came from. Absent once its definition was
+        // deleted: there is no plan price then to compare with or go back to.
         Some(id) => {
             match hyperion_rpc_client::call(&state.agent_socket, Request::PackageGet { id }).await?
             {
@@ -1698,7 +1756,12 @@ pub async fn post_set_price(
     let custom = if form.reset.is_some() {
         None
     } else {
-        match custom_price_from_form(&form.price, &form.price_interval, def.as_ref()) {
+        match custom_price_from_form(
+            &form.price,
+            &form.price_interval,
+            def.as_ref(),
+            activation.price_currency.as_deref(),
+        ) {
             Ok(c) => c,
             Err(e) => return render_card(&state, &ctx, form.selector, None, Some(e), None).await,
         }
@@ -1724,7 +1787,6 @@ pub async fn post_set_price(
         price_currency: d.price_currency,
         price_interval: d.price_interval,
     });
-    let owner = owner_node(&state, &form.selector).await;
     let resp = crate::dispatcher::dispatch_to_node(
         &state,
         owner.as_deref(),
@@ -2743,7 +2805,6 @@ fn build_held(
         price_input: price_major(a.price_minor),
         price_interval: a.price_interval.clone().unwrap_or_default(),
         price_currency: a.price_currency.clone().unwrap_or_default(),
-        package_id: a.package_id,
         next_billing_at: a.next_billing_at,
         included,
         orphaned: def.is_none(),
@@ -3242,8 +3303,19 @@ fn parse_price_major(s: &str) -> Result<Option<i64>, AppError> {
     if n < 0.0 {
         return Err(AppError::BadRequest("price must be ≥ 0".into()));
     }
-    Ok(Some((n * 100.0).round() as i64))
+    // `nan` / `inf` parse as f64, and a huge number saturates the cast to
+    // i64::MAX, which overflows every sum it joins.
+    let minor = (n * 100.0).round();
+    if !minor.is_finite() || minor >= MAX_PRICE_MINOR as f64 {
+        return Err(AppError::BadRequest(PRICE_NOT_A_NUMBER.into()));
+    }
+    Ok(Some(minor as i64))
 }
+
+/// The first amount, in minor units, a typed price may not reach.
+const MAX_PRICE_MINOR: i64 = 1_000_000_000_000;
+const PRICE_NOT_A_NUMBER: &str =
+    "Type the price as a number that is not negative, e.g. 990 or 990.50.";
 
 fn redirect_flash(msg: &str) -> Response {
     Redirect::to(&format!("/packages?flash={}", urlencoding(msg))).into_response()
@@ -3602,6 +3674,27 @@ mod tests {
         assert_eq!(parse_price_major("  ").expect("parse"), None);
         assert!(parse_price_major("-1").is_err());
         assert!(parse_price_major("free").is_err());
+        for bad in [
+            "nan",
+            "NaN",
+            "inf",
+            "-inf",
+            "infinity",
+            "1e300",
+            "10000000000",
+        ] {
+            assert!(parse_price_major(bad).is_err(), "{bad}");
+        }
+        assert_eq!(
+            parse_price_major("9999999999.99").expect("just under the cap"),
+            Some(999_999_999_999)
+        );
+        // The card's own fields refuse them with the usual words.
+        let plan = priced_plan(99_000, "monthly");
+        assert_eq!(
+            super::custom_price_from_form("inf", "", Some(&plan), Some("Kč")),
+            Err(PRICE_NOT_A_NUMBER.to_string())
+        );
         assert_eq!(price_major(Some(49_000)), "490.00");
         assert_eq!(price_major(None), "");
     }
@@ -4004,28 +4097,146 @@ mod tests {
     fn custom_price_from_form() {
         let plan = priced_plan(99_000, "monthly");
         let p = Some(&plan);
-        assert_eq!(super::custom_price_from_form("", "", p), Ok(None));
+        const KC: Option<&str> = Some("Kč");
+        assert_eq!(super::custom_price_from_form("", "", p, KC), Ok(None));
         assert_eq!(
-            super::custom_price_from_form("500", "", p),
+            super::custom_price_from_form("500", "", p, KC),
             Ok(Some(custom(50_000, "monthly")))
         );
-        assert_eq!(super::custom_price_from_form("990", "", p), Ok(None));
+        assert_eq!(super::custom_price_from_form("990", "", p, KC), Ok(None));
         assert_eq!(
-            super::custom_price_from_form("990.00", "monthly", p),
+            super::custom_price_from_form("990.00", "monthly", p, KC),
             Ok(None)
         );
         assert_eq!(
-            super::custom_price_from_form("0", "", p),
+            super::custom_price_from_form("0", "", p, KC),
             Ok(Some(custom(0, "monthly")))
         );
         assert_eq!(
-            super::custom_price_from_form("", "yearly", p),
+            super::custom_price_from_form("", "yearly", p, KC),
             Ok(Some(custom(99_000, "yearly")))
         );
-        assert!(super::custom_price_from_form("abc", "", p).is_err());
-        assert!(super::custom_price_from_form("abc", "yearly", p).is_err());
-        assert!(super::custom_price_from_form("-5", "", p).is_err());
-        assert!(super::custom_price_from_form("500", "weekly", p).is_err());
+        assert!(super::custom_price_from_form("abc", "", p, KC).is_err());
+        assert!(super::custom_price_from_form("abc", "yearly", p, KC).is_err());
+        assert!(super::custom_price_from_form("-5", "", p, KC).is_err());
+        assert!(super::custom_price_from_form("500", "weekly", p, KC).is_err());
+    }
+
+    /// A price of its own nobody could be billed for is refused: no currency
+    /// to bill it in, or no amount / no interval in the result.
+    #[test]
+    fn custom_price_must_be_billable() {
+        const KC: Option<&str> = Some("Kč");
+        // A plan with an amount and an interval but no currency.
+        let mut no_cur = priced_plan(99_000, "monthly");
+        no_cur.price_currency = None;
+        assert_eq!(
+            super::custom_price_from_form("500", "", Some(&no_cur), None),
+            Err(NO_CURRENCY.to_string())
+        );
+        // Nothing typed is no price of its own, currency or not.
+        assert_eq!(
+            super::custom_price_from_form("", "", Some(&no_cur), None),
+            Ok(None)
+        );
+        // A plan with a currency but no amount and no interval.
+        let mut unpriced = pkg_with(PackageFeatures::default(), "");
+        unpriced.price_currency = Some("Kč".into());
+        assert_eq!(
+            super::custom_price_from_form("500", "", Some(&unpriced), KC),
+            Err(NEEDS_BOTH.to_string())
+        );
+        assert_eq!(
+            super::custom_price_from_form("", "monthly", Some(&unpriced), KC),
+            Err(NEEDS_BOTH.to_string())
+        );
+        assert_eq!(
+            super::custom_price_from_form("500", "monthly", Some(&unpriced), KC),
+            Ok(Some(custom(50_000, "monthly")))
+        );
+        // The plan was deleted: the operator types both.
+        assert_eq!(
+            super::custom_price_from_form("500", "", None, KC),
+            Err(NEEDS_BOTH.to_string())
+        );
+        assert_eq!(
+            super::custom_price_from_form("500", "yearly", None, KC),
+            Ok(Some(custom(50_000, "yearly")))
+        );
+        // Only an interval on a priced plan: the amount is the plan's.
+        let plan = priced_plan(99_000, "monthly");
+        assert_eq!(
+            super::custom_price_from_form("", "quarterly", Some(&plan), KC),
+            Ok(Some(custom(99_000, "quarterly")))
+        );
+    }
+
+    /// An old node that dropped both the start date and the price: both are
+    /// said, and nothing reads as a success.
+    #[test]
+    fn old_node_dropping_date_and_price_says_both() {
+        let (flash, error) = activate_outcome(
+            Ok(RpcResponse::PackageActivate(activation(false))),
+            "Care",
+            true,
+            true,
+        );
+        assert_eq!(flash, None);
+        let error = error.expect("an error");
+        assert!(error.contains("ignores start dates"), "{error}");
+        assert!(error.contains("cannot store a price of its own"), "{error}");
+    }
+
+    #[test]
+    fn the_reprice_flash_counts_only_sites_on_the_plans_price() {
+        assert_eq!(
+            reprice_note(Some(2)),
+            " 2 sites on the plan's price now use the new price. Sites with a price of their \
+             own keep it."
+        );
+        assert!(reprice_note(Some(1)).starts_with(" 1 site on the plan's price"));
+        assert_eq!(
+            reprice_note(None),
+            " Sites already on it keep the price they agreed to."
+        );
+    }
+
+    #[test]
+    fn the_plan_editor_says_custom_priced_sites_keep_their_price() {
+        let mut pkg = priced_plan(99_000, "monthly");
+        pkg.active_count = 3;
+        let html = PackagesTpl {
+            username: "kevin",
+            user_initial: 'k',
+            active: "packages",
+            css_version: "1",
+            htmx_version: "1",
+            packages: vec![PackageView {
+                includes: Vec::new(),
+                check_count: 4,
+                custom_checks: false,
+                price: "990.00 Kč/month".into(),
+                editor: Editor::for_package(&pkg),
+                pkg,
+            }],
+            offered: 1,
+            retired: 0,
+            new_editor: Editor::blank(),
+            new_open: false,
+            csrf_token: "tok".into(),
+            flash: None,
+            error: None,
+        }
+        .render()
+        .expect("render");
+        assert!(
+            html.contains(
+                "Also apply this price to the sites on the plan's price. Sites with a price \
+                 of their own keep it."
+            ),
+            "{html}"
+        );
+        assert!(!html.contains("Also apply this price to the 3 sites"));
     }
 
     fn activation(price_custom: bool) -> HostingPackage {
@@ -4176,6 +4387,10 @@ mod tests {
         assert!(html.contains(r#"name="price" value="500.00""#), "{html}");
         assert!(html.contains(r#"name="reset" value="1""#));
         assert!(html.contains("Back to plan price"));
+        // The plan is read from the site's own activation, never the form.
+        assert!(!html.contains(r#"name="package_id""#), "{html}");
+        assert!(!html.contains("The currency stays the same"));
+        assert!(html.contains("keeps the plan's currency"));
 
         // On the plan's price: no mark, no way back, still a way to change it.
         let html = render(&activation(false), true);

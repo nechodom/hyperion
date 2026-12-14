@@ -213,7 +213,6 @@
             <input type="hidden" name="_csrf" value="{{ csrf_token }}">
             <input type="hidden" name="selector" value="{{ selector }}">
             <input type="hidden" name="activation_id" value="{{ p.activation_id }}">
-            {% if let Some(pid) = p.package_id %}<input type="hidden" name="package_id" value="{{ pid }}">{% endif %}
             <div class="field" style="margin:0">
               <label for="pr_{{ p.activation_id }}">Price{% if !p.price_currency.is_empty() %} <span class="hint">{{ p.price_currency }}</span>{% endif %}</label>
               <input id="pr_{{ p.activation_id }}" type="text" name="price" value="{{ p.price_input }}"
@@ -236,15 +235,15 @@
             <input type="hidden" name="_csrf" value="{{ csrf_token }}">
             <input type="hidden" name="selector" value="{{ selector }}">
             <input type="hidden" name="activation_id" value="{{ p.activation_id }}">
-            {% if let Some(pid) = p.package_id %}<input type="hidden" name="package_id" value="{{ pid }}">{% endif %}
             <input type="hidden" name="reset" value="1">
             <button class="btn small ghost" type="submit">Back to plan price</button>
           </form>
           {% endif %}
           <p class="text-soft small" style="margin:0.35rem 0 0;line-height:1.5">
             A price of its own stays when the plan's price changes for the sites on
-            it. The currency stays the same. The same price as the plan's puts the
-            site back on the plan's price.
+            it, and keeps the plan's currency. Going back to the plan's price takes
+            the amount, how often it is billed and the currency from the plan. The
+            same price as the plan's puts the site back on the plan's price.
           </p>
         </details>
         <div style="margin-top:0.7rem" data-require-caps="profiles_manage">

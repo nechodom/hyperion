@@ -1782,8 +1782,8 @@ async fn set_price_interval_change_reaims_the_clock() {
         "counted from the term's start"
     );
 
-    // No interval at all: no clock.
-    let none = s
+    // No interval at all is a price nobody is billed: refused, nothing moves.
+    let err = s
         .package_set_price(
             sel,
             act.id,
@@ -1794,9 +1794,232 @@ async fn set_price_interval_change_reaims_the_clock() {
             None,
         )
         .await
-        .expect("one-off price");
-    assert_eq!(none.price_interval, None);
-    assert_eq!(none.next_billing_at, None);
+        .expect_err("a price without an interval");
+    assert!(
+        matches!(&err, RpcError::Validation { message } if message == NEEDS_BOTH),
+        "{err}"
+    );
+    let row = hyperion_state::packages::get_activation(&pool, act.id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(row.price_interval.as_deref(), Some("yearly"));
+    assert_eq!(row.next_billing_at, Some(start + year));
+}
+
+const NO_CURRENCY: &str = "This plan has no price or currency yet. Give the plan a price first, \
+                           then change it for this site.";
+const NEEDS_BOTH: &str = "A price of its own needs both an amount and how often it is billed.";
+
+/// A custom price nobody can be billed for is refused at activation: no
+/// currency on the plan, or no amount / no interval in the result.
+#[tokio::test]
+async fn activate_refuses_an_unbillable_custom_price() {
+    let pool = open_memory().await.expect("open");
+    let s = svc(pool.clone(), package_mocks());
+    let detail = hosting_for_packages(&s, "bezmeny.cz").await;
+    let sel = HostingSelector::Id(detail.id.clone());
+    // A plan with an amount but no currency.
+    let no_cur = s
+        .package_create(PackageInput {
+            price_minor: Some(99_000),
+            price_currency: None,
+            price_interval: Some("monthly".into()),
+            ..care_input("Bez měny", PackageFeatures::default())
+        })
+        .await
+        .expect("define");
+    let err = s
+        .package_activate(
+            sel.clone(),
+            no_cur.id,
+            None,
+            None,
+            Some(custom(50_000, "monthly")),
+        )
+        .await
+        .expect_err("no currency");
+    assert!(
+        matches!(&err, RpcError::Validation { message } if message == NO_CURRENCY),
+        "{err}"
+    );
+    // A priced plan, but the custom price has no interval / no amount.
+    let def = czk_plan(&s).await;
+    for c in [
+        hyperion_types::CustomPrice {
+            price_minor: Some(50_000),
+            price_interval: None,
+        },
+        hyperion_types::CustomPrice {
+            price_minor: None,
+            price_interval: Some("monthly".into()),
+        },
+    ] {
+        let err = s
+            .package_activate(sel.clone(), def.id, None, None, Some(c))
+            .await
+            .expect_err("half a price");
+        assert!(
+            matches!(&err, RpcError::Validation { message } if message == NEEDS_BOTH),
+            "{err}"
+        );
+    }
+    assert!(
+        hyperion_state::packages::list_for_hosting(&pool, &detail.id)
+            .await
+            .expect("held")
+            .is_empty(),
+        "nothing written"
+    );
+    // The plan's own price on the currency-less plan is still allowed.
+    s.package_activate(sel, no_cur.id, None, None, None)
+        .await
+        .expect("plan price is not subject to the rule");
+}
+
+/// Same rule on set price: the row's currency must exist, and the result
+/// must have an amount and an interval. Going back to the plan's price is not
+/// subject to it.
+#[tokio::test]
+async fn set_price_refuses_an_unbillable_custom_price() {
+    let pool = open_memory().await.expect("open");
+    let s = svc(pool.clone(), package_mocks());
+    let detail = hosting_for_packages(&s, "nebilovano.cz").await;
+    let sel = HostingSelector::Id(detail.id.clone());
+    let no_cur = s
+        .package_create(PackageInput {
+            price_minor: Some(99_000),
+            price_currency: None,
+            price_interval: Some("monthly".into()),
+            ..care_input("Bez měny", PackageFeatures::default())
+        })
+        .await
+        .expect("define");
+    let act = s
+        .package_activate(sel.clone(), no_cur.id, None, None, None)
+        .await
+        .expect("activate");
+    let err = s
+        .package_set_price(sel.clone(), act.id, Some(custom(50_000, "monthly")), None)
+        .await
+        .expect_err("no currency on the row");
+    assert!(
+        matches!(&err, RpcError::Validation { message } if message == NO_CURRENCY),
+        "{err}"
+    );
+    let row = hyperion_state::packages::get_activation(&pool, act.id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(row.price_minor, Some(99_000));
+    assert!(!row.price_custom);
+    // Back to the plan's price: allowed even without a currency.
+    s.package_set_price(
+        sel.clone(),
+        act.id,
+        None,
+        Some(hyperion_types::PlanPrice {
+            price_minor: Some(99_000),
+            price_currency: None,
+            price_interval: Some("monthly".into()),
+        }),
+    )
+    .await
+    .expect("back to the plan");
+
+    let def = czk_plan(&s).await;
+    let act = s
+        .package_activate(sel.clone(), def.id, None, None, None)
+        .await
+        .expect("activate priced");
+    let err = s
+        .package_set_price(
+            sel,
+            act.id,
+            Some(hyperion_types::CustomPrice {
+                price_minor: None,
+                price_interval: Some("yearly".into()),
+            }),
+            None,
+        )
+        .await
+        .expect_err("no amount");
+    assert!(
+        matches!(&err, RpcError::Validation { message } if message == NEEDS_BOTH),
+        "{err}"
+    );
+}
+
+/// A row with an interval but no clock (e.g. written before the clock
+/// existed) gets one when its price is set, even on the same interval.
+#[tokio::test]
+async fn set_price_same_interval_starts_a_missing_clock() {
+    let pool = open_memory().await.expect("open");
+    let s = svc(pool.clone(), package_mocks());
+    let detail = hosting_for_packages(&s, "hodiny.cz").await;
+    let start = now_secs() - 10 * 86_400;
+    let id = hyperion_state::packages::activate(
+        &pool,
+        &hyperion_state::packages::NewActivation {
+            report_omit: String::new(),
+            valid_from: Some(start),
+            enforcement_started: true,
+            hosting_id: detail.id.clone(),
+            package_id: 42,
+            package_name: "Péče".into(),
+            letters_lang: "cs".into(),
+            check_items: String::new(),
+            price_minor: Some(99_000),
+            price_currency: Some("CZK".into()),
+            price_interval: Some("monthly".into()),
+            price_custom: false,
+            features: PackageFeatures::default(),
+            next_billing_at: None,
+            prior_state_json: None,
+        },
+        0,
+    )
+    .await
+    .expect("activate");
+    let got = s
+        .package_set_price(
+            HostingSelector::Id(detail.id.clone()),
+            id,
+            Some(custom(50_000, "monthly")),
+            None,
+        )
+        .await
+        .expect("set price");
+    let month = hyperion_types::billing_interval_secs("monthly").expect("monthly");
+    assert_eq!(got.next_billing_at, Some(start + month), "clock computed");
+}
+
+/// The audit says which currency the price was in, before and after.
+#[tokio::test]
+async fn set_price_audit_carries_the_currency() {
+    let pool = open_memory().await.expect("open");
+    let s = svc(pool.clone(), package_mocks());
+    let detail = hosting_for_packages(&s, "zaznam.cz").await;
+    let def = czk_plan(&s).await;
+    let sel = HostingSelector::Id(detail.id.clone());
+    let act = s
+        .package_activate(sel.clone(), def.id, None, None, None)
+        .await
+        .expect("activate");
+    s.package_set_price(sel, act.id, Some(custom(30_000, "monthly")), None)
+        .await
+        .expect("set price");
+    let entry = hyperion_state::audit::list(&pool, 1000)
+        .await
+        .expect("audit")
+        .into_iter()
+        .find(|e| e.action == "package.set_price")
+        .expect("an audit row");
+    let v: serde_json::Value = serde_json::from_str(&entry.payload_json).expect("json");
+    assert_eq!(v["old_price_currency"], "CZK");
+    assert_eq!(v["price_currency"], "CZK");
+    assert_eq!(v["old_price_minor"], 99_000);
+    assert_eq!(v["price_minor"], 30_000);
 }
 
 #[tokio::test]

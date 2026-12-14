@@ -683,6 +683,7 @@ impl<A: AdapterPort + 'static> HostingService<A> {
         let (price_minor, price_interval, price_custom) = match custom_price {
             Some(c) => {
                 let (m, iv) = normalise_price(c.price_minor, c.price_interval)?;
+                require_billable(m, iv.as_deref(), def.price_currency.as_deref())?;
                 (m, iv, true)
             }
             None => (def.price_minor, def.price_interval.clone(), false),
@@ -1026,13 +1027,14 @@ impl<A: AdapterPort + 'static> HostingService<A> {
     /// Give one activation a price of its own, or put it back on the plan's.
     ///
     /// `custom = Some(_)` sets the amount and interval; the currency stays the
-    /// one the site was sold in. `custom = None` returns to the plan's price,
+    /// one the site was sold in, and all three must be there (`require_billable`). `custom = None` returns to the plan's price,
     /// taken from `plan_price` — the master resolves it, because a worker has
     /// no definitions. Without it the node reads its own definitions table,
     /// which is right only on the master.
     ///
     /// The reminder clock stays put while the interval does: correcting the
-    /// amount must not skip an imminent reminder. A new interval re-counts
+    /// amount must not skip an imminent reminder. A row with an interval but
+    /// no clock yet gets one. A new interval re-counts
     /// from the start of the term, as `package_set_valid_from` does.
     pub async fn package_set_price(
         &self,
@@ -1064,6 +1066,7 @@ impl<A: AdapterPort + 'static> HostingService<A> {
         let (price_minor, price_currency, price_interval, is_custom) = match custom {
             Some(c) => {
                 let (m, iv) = normalise_price(c.price_minor, c.price_interval)?;
+                require_billable(m, iv.as_deref(), row.price_currency.as_deref())?;
                 (m, row.price_currency.clone(), iv, true)
             }
             None => {
@@ -1099,7 +1102,12 @@ impl<A: AdapterPort + 'static> HostingService<A> {
         let now = now_secs();
         let next_billing_at = match price_interval.as_deref() {
             None => None,
-            Some(iv) if row.price_interval.as_deref() == Some(iv) => row.next_billing_at,
+            // Same interval: the clock stays put, unless there was none yet.
+            Some(iv)
+                if row.price_interval.as_deref() == Some(iv) && row.next_billing_at.is_some() =>
+            {
+                row.next_billing_at
+            }
             Some(iv) => advance_billing_date(row.valid_from.unwrap_or(row.activated_at), iv, now),
         };
         let changed = packages::set_activation_price(
@@ -1127,6 +1135,8 @@ impl<A: AdapterPort + 'static> HostingService<A> {
                 "price_minor": price_minor,
                 "old_price_interval": row.price_interval,
                 "price_interval": price_interval,
+                "old_price_currency": row.price_currency,
+                "price_currency": price_currency,
                 "custom": is_custom,
             })
             .to_string(),
@@ -2298,6 +2308,31 @@ fn normalise_price(
         });
     }
     Ok((price_minor, interval))
+}
+
+/// A price of a site's own must be one somebody can be billed: an amount, an
+/// interval and a currency. Without any of them the card shows no price and
+/// the roster and the billing sweep skip the site, so the customer is never
+/// billed. Returning to the plan's price is not checked here: that is the
+/// plan's own price, whatever it is.
+fn require_billable(
+    price_minor: Option<i64>,
+    price_interval: Option<&str>,
+    price_currency: Option<&str>,
+) -> Result<(), RpcError> {
+    if price_currency.map_or(true, |c| c.trim().is_empty()) {
+        return Err(RpcError::Validation {
+            message: "This plan has no price or currency yet. Give the plan a price first, \
+                      then change it for this site."
+                .into(),
+        });
+    }
+    if price_minor.is_none() || price_interval.is_none() {
+        return Err(RpcError::Validation {
+            message: "A price of its own needs both an amount and how often it is billed.".into(),
+        });
+    }
+    Ok(())
 }
 
 /// A currency trimmed, empty = none.
