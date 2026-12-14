@@ -499,6 +499,7 @@ async fn site_owing_a_care_report(
             price_minor: None,
             price_currency: None,
             price_interval: None,
+            price_custom: false,
             features: PackageFeatures {
                 report_cadence: ReportCadence::Monthly,
                 ..Default::default()
@@ -1174,6 +1175,7 @@ async fn carry_source(s: &HostingService<MockAdapterPort>, pool: &SqlitePool) ->
             price_minor: Some(99_000),
             price_currency: Some("CZK".into()),
             price_interval: Some("monthly".into()),
+            price_custom: false,
             features: Default::default(),
             next_billing_at: Some(1_900_000_000),
             prior_state_json: Some("{}".into()),

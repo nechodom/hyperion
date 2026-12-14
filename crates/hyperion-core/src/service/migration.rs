@@ -966,6 +966,7 @@ impl<A: AdapterPort + 'static> HostingService<A> {
                 price_minor: p.price_minor,
                 price_currency: p.price_currency.clone(),
                 price_interval: p.price_interval.clone(),
+                price_custom: false,
                 features: p.features,
                 next_billing_at: p.next_billing_at,
                 prior_state_json: p.prior_state_json.clone(),

@@ -515,6 +515,7 @@ impl<A: AdapterPort + 'static> HostingService<A> {
                         price_minor: m,
                         currency: c.clone(),
                         interval: iv.clone(),
+                        custom: r.price_custom,
                     },
                 );
             }
@@ -749,6 +750,7 @@ impl<A: AdapterPort + 'static> HostingService<A> {
                 price_minor: def.price_minor,
                 price_currency: def.price_currency.clone(),
                 price_interval: def.price_interval.clone(),
+                price_custom: false,
                 features: def.features,
                 next_billing_at,
                 prior_state_json,
@@ -2211,6 +2213,7 @@ pub(super) fn activation_row_to_wire(
         price_minor: r.price_minor,
         price_currency: r.price_currency,
         price_interval: r.price_interval,
+        price_custom: r.price_custom,
         next_billing_at: r.next_billing_at,
         state: r.state,
         activated_at: r.activated_at,

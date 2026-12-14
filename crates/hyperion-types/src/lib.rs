@@ -84,8 +84,9 @@ pub use limits::{
 };
 pub use migration::{HostingImportResult, HostingMigrationBundle, HostingMigrationManifest};
 pub use package::{
-    BackupCadence, CrsPin, FeatureToggle, HostingPackage, LiveFeatureState, PackageFeatures,
-    PackageInput, PackagePriorState, PackageState, ServicePackage, FIREWALL_CHOICES,
+    BackupCadence, CrsPin, CustomPrice, FeatureToggle, HostingPackage, LiveFeatureState,
+    PackageFeatures, PackageInput, PackagePriorState, PackageState, PlanPrice, ServicePackage,
+    FIREWALL_CHOICES,
 };
 pub use perf::{
     CarePerformance, CwvMetrics, CwvResult, PerformanceConfigView, PerformanceView, Vital,
