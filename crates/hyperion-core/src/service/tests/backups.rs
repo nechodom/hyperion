@@ -530,7 +530,7 @@ async fn custom_cadence_and_retention_apply_and_restore() {
         .expect("define");
     let sel = HostingSelector::Id(detail.id.clone());
     let act = s
-        .package_activate(sel.clone(), def.id, None, None)
+        .package_activate(sel.clone(), def.id, None, None, None)
         .await
         .expect("activate");
 

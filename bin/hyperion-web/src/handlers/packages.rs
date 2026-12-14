@@ -1424,6 +1424,7 @@ pub async fn post_activate(
             package_id: form.package_id,
             package: def,
             valid_from,
+            custom_price: None,
         },
     )
     .await;

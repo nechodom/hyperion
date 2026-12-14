@@ -1358,7 +1358,7 @@ pub fn print_pretty(resp: &Response) {
             }
             for a in rows {
                 println!(
-                    "{}\t{}\t{}\t{}{}",
+                    "{}\t{}\t{}\t{}{}{}",
                     a.id,
                     a.state,
                     if a.package_name.is_empty() {
@@ -1367,6 +1367,7 @@ pub fn print_pretty(resp: &Response) {
                         a.package_name.as_str()
                     },
                     a.pretty_price(),
+                    custom_mark(a),
                     match a.next_billing_at {
                         Some(ts) => format!("\tnext reminder: {ts}"),
                         None => String::new(),
@@ -1386,7 +1387,7 @@ pub fn print_pretty(resp: &Response) {
             } else {
                 println!("✓ package active (activation {})", a.id);
             }
-            println!("  price: {}", a.pretty_price());
+            println!("  price: {}{}", a.pretty_price(), custom_mark(a));
             if let Some(ts) = a.valid_from {
                 println!("  valid from: unix:{ts}");
             }
@@ -1401,6 +1402,17 @@ pub fn print_pretty(resp: &Response) {
                 a.effective_start(),
                 if a.is_pending() { " (not started yet)" } else { "" }
             );
+        }
+        Response::PackageSetPrice(a) => {
+            println!(
+                "✓ activation {} price: {}{}",
+                a.id,
+                a.pretty_price(),
+                custom_mark(a)
+            );
+            if let Some(ts) = a.next_billing_at {
+                println!("  next reminder: {ts}");
+            }
         }
         Response::PackageCancel(a) => {
             println!("✓ package cancelled (activation {} kept as history)", a.id);
@@ -2562,6 +2574,16 @@ pub fn print_pretty(resp: &Response) {
                 }
             }
         }
+    }
+}
+
+/// " (custom price)" after a price the site has instead of its plan's, so a
+/// reader does not take it for the plan's price.
+fn custom_mark(a: &hyperion_types::HostingPackage) -> &'static str {
+    if a.price_custom {
+        " (custom price)"
+    } else {
+        ""
     }
 }
 

@@ -1175,7 +1175,8 @@ async fn carry_source(s: &HostingService<MockAdapterPort>, pool: &SqlitePool) ->
             price_minor: Some(99_000),
             price_currency: Some("CZK".into()),
             price_interval: Some("monthly".into()),
-            price_custom: false,
+            // A price of its own, so a Move has to keep the flag.
+            price_custom: true,
             features: Default::default(),
             next_billing_at: Some(1_900_000_000),
             prior_state_json: Some("{}".into()),

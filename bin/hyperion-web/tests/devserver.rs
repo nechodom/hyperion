@@ -1593,6 +1593,7 @@ async fn seed_demo(svc: &Arc<StubService>) {
                     pkg.id,
                     Some(pkg.clone()),
                     Some(now - (n as i64 + 2) * 40 * 86_400),
+                    None,
                 )
                 .await;
         }

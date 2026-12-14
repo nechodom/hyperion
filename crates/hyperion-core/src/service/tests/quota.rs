@@ -648,4 +648,8 @@ async fn move_carries_settings_to_the_new_site() {
     assert_eq!(plans[0].package_name, "Care Plus");
     assert_eq!(plans[0].prior_state_json.as_deref(), Some("{}"));
     assert_eq!(plans[0].activated_at, 1_700_000_100);
+    assert!(
+        plans[0].price_custom,
+        "a price of its own stays its own after a Move"
+    );
 }

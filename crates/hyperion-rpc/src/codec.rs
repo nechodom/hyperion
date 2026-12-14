@@ -2441,6 +2441,11 @@ pub enum Request {
         /// the plan is recorded but not enforced until then.
         #[serde(default)]
         valid_from: Option<i64>,
+        /// A price of this site's own instead of the plan's: amount and
+        /// interval, in the plan's currency. `None` (old callers) = the
+        /// plan's price.
+        #[serde(default)]
+        custom_price: Option<hyperion_types::CustomPrice>,
     },
     /// Change when an activation's term begins. Earlier is always accepted;
     /// later only for a plan that has not started yet.
@@ -2448,6 +2453,18 @@ pub enum Request {
         sel: HostingSelector,
         activation_id: i64,
         valid_from: i64,
+    },
+    /// Give one active activation a price of its own (`custom`), or put it
+    /// back on the plan's price (`custom = None`). The plan's price comes in
+    /// `plan_price`, resolved by the master: a worker has no definitions to
+    /// read it from.
+    PackageSetPrice {
+        sel: HostingSelector,
+        activation_id: i64,
+        #[serde(default)]
+        custom: Option<hyperion_types::CustomPrice>,
+        #[serde(default)]
+        plan_price: Option<hyperion_types::PlanPrice>,
     },
     /// Cancel one activation and restore the features it forced — except
     /// any another still-active package also forces.
@@ -3248,6 +3265,7 @@ pub enum Response {
     CalendarEntries(Vec<hyperion_types::CalendarEntry>),
     PackageActivate(hyperion_types::HostingPackage),
     PackageSetValidFrom(hyperion_types::HostingPackage),
+    PackageSetPrice(hyperion_types::HostingPackage),
     PackageCancel(hyperion_types::HostingPackage),
     /// How many individual features the pass had to put back. 0 = nothing
     /// had drifted, which is the healthy answer.
@@ -3947,6 +3965,52 @@ mod tests {
             "method name must not carry param secrets"
         );
         assert_eq!(<&'static str>::from(&Request::HostingList), "HostingList");
+    }
+
+    /// A master on the old release sends no custom price; a node on the old
+    /// release never sees `package_set_price` at all.
+    #[test]
+    fn package_activate_without_custom_price_still_decodes() {
+        let old: Request = serde_json::from_str(
+            r#"{"method":"package_activate","params":{"sel":{"kind":"domain","value":"ex.cz"},"package_id":7}}"#,
+        )
+        .expect("old shape");
+        assert!(matches!(
+            old,
+            Request::PackageActivate {
+                package_id: 7,
+                package: None,
+                valid_from: None,
+                custom_price: None,
+                ..
+            }
+        ));
+        let bare: Request = serde_json::from_str(
+            r#"{"method":"package_set_price","params":{"sel":{"kind":"domain","value":"ex.cz"},"activation_id":3}}"#,
+        )
+        .expect("set price without its optional fields");
+        assert!(matches!(
+            bare,
+            Request::PackageSetPrice {
+                activation_id: 3,
+                custom: None,
+                plan_price: None,
+                ..
+            }
+        ));
+        let sel = HostingSelector::Domain(hyperion_validate::Domain::parse("ex.cz").expect("d"));
+        let req = Request::PackageSetPrice {
+            sel,
+            activation_id: 3,
+            custom: Some(hyperion_types::CustomPrice {
+                price_minor: Some(50_000),
+                price_interval: Some("quarterly".into()),
+            }),
+            plan_price: None,
+        };
+        let s = serde_json::to_string(&req).expect("ser");
+        assert_eq!(serde_json::from_str::<Request>(&s).expect("de"), req);
+        assert_eq!(<&'static str>::from(&req), "PackageSetPrice");
     }
 
     #[test]

@@ -158,7 +158,7 @@ async fn billing_overview_lists_live_sites_with_snapshots() {
         .package_create(care_input("Péče", PackageFeatures::default()))
         .await
         .expect("plan");
-    s.package_activate(sel("placeny.cz"), plan.id, None, None)
+    s.package_activate(sel("placeny.cz"), plan.id, None, None, None)
         .await
         .expect("activate");
     // Suspension is not cancellation; the bin is.

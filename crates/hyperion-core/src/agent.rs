@@ -2653,9 +2653,10 @@ impl<A: AdapterPort + 'static> AgentApi for AgentImpl<A> {
         package_id: i64,
         package: Option<hyperion_types::ServicePackage>,
         valid_from: Option<i64>,
+        custom_price: Option<hyperion_types::CustomPrice>,
     ) -> Result<hyperion_types::HostingPackage, RpcError> {
         self.svc
-            .package_activate(sel, package_id, package, valid_from)
+            .package_activate(sel, package_id, package, valid_from, custom_price)
             .await
     }
     async fn package_set_valid_from(
@@ -2666,6 +2667,17 @@ impl<A: AdapterPort + 'static> AgentApi for AgentImpl<A> {
     ) -> Result<hyperion_types::HostingPackage, RpcError> {
         self.svc
             .package_set_valid_from(sel, activation_id, valid_from)
+            .await
+    }
+    async fn package_set_price(
+        &self,
+        sel: HostingSelector,
+        activation_id: i64,
+        custom: Option<hyperion_types::CustomPrice>,
+        plan_price: Option<hyperion_types::PlanPrice>,
+    ) -> Result<hyperion_types::HostingPackage, RpcError> {
+        self.svc
+            .package_set_price(sel, activation_id, custom, plan_price)
             .await
     }
     async fn package_cancel(

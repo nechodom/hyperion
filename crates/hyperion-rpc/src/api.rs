@@ -1769,6 +1769,7 @@ pub trait AgentApi: Send + Sync + 'static {
         package_id: i64,
         package: Option<hyperion_types::ServicePackage>,
         valid_from: Option<i64>,
+        custom_price: Option<hyperion_types::CustomPrice>,
     ) -> Result<hyperion_types::HostingPackage, RpcError>;
     /// Change when an activation's term begins (unix seconds). Earlier is
     /// always accepted; later only for a plan that has not started yet.
@@ -1777,6 +1778,15 @@ pub trait AgentApi: Send + Sync + 'static {
         sel: HostingSelector,
         activation_id: i64,
         valid_from: i64,
+    ) -> Result<hyperion_types::HostingPackage, RpcError>;
+    /// Give one active activation a price of its own, or (`custom = None`)
+    /// put it back on the plan's price, taken from `plan_price`.
+    async fn package_set_price(
+        &self,
+        sel: HostingSelector,
+        activation_id: i64,
+        custom: Option<hyperion_types::CustomPrice>,
+        plan_price: Option<hyperion_types::PlanPrice>,
     ) -> Result<hyperion_types::HostingPackage, RpcError>;
     /// Cancel an activation, restoring the features it forced except those
     /// another still-active package also forces.

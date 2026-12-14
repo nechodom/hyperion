@@ -296,6 +296,10 @@ pub struct CarriedCarePlan {
     pub valid_from: Option<i64>,
     #[serde(default)]
     pub enforcement_started: bool,
+    /// The site has a price of its own, so the plan's bulk re-price must
+    /// keep passing it by on the target too.
+    #[serde(default)]
+    pub price_custom: bool,
 }
 
 impl HostingMigrationManifest {
@@ -435,5 +439,14 @@ mod tests {
         let json = serde_json::to_string(&b).expect("ser");
         let back: HostingMigrationBundle = serde_json::from_str(&json).expect("de");
         assert_eq!(b, back);
+    }
+
+    /// A plan carried by a source on the old release has no custom-price
+    /// flag: it arrives on the plan's price, which is what it was.
+    #[test]
+    fn care_plan_without_custom_flag_decodes_as_plan_price() {
+        let p: CarriedCarePlan =
+            serde_json::from_str(r#"{"package_name":"Care","features":{}}"#).expect("old shape");
+        assert!(!p.price_custom);
     }
 }
