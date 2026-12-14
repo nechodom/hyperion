@@ -520,6 +520,23 @@ document.addEventListener('submit', (ev) => {
   f.querySelectorAll('input, textarea, select').forEach((el) => el.classList.add('touched'));
 }, true);
 
+// Care package card: the activate form's price fields show the picked plan's
+// price (placeholder, "plan default (monthly)"). Delegated, so it survives the
+// card's htmx swap.
+document.addEventListener('change', (ev) => {
+  const sel = ev.target;
+  if (!sel || !sel.matches || !sel.matches('select[data-price-target]')) return;
+  const opt = sel.selectedOptions[0];
+  if (!opt) return;
+  const amount = document.getElementById(sel.dataset.priceTarget);
+  if (amount) amount.placeholder = opt.dataset.price || '';
+  const iv = document.getElementById(sel.dataset.intervalTarget || '');
+  const planOpt = iv && iv.querySelector('option[value=""]');
+  if (planOpt) {
+    planOpt.textContent = 'plan default' + (opt.dataset.interval ? ' (' + opt.dataset.interval + ')' : '');
+  }
+});
+
 // Shared: only fire global shortcuts when the user isn't typing.
 function isShortcutContext(ev) {
   if (ev.metaKey || ev.ctrlKey || ev.altKey) return false;

@@ -58,7 +58,7 @@ This list is not complete: {{ unreachable|join(", ") }} did not answer.
   <div class="item list-row">
     <a class="list-row-main" href="/hostings/{{ r.hosting_id }}">
       <strong>{{ r.domain }}</strong>
-      <span class="list-row-sub">{{ r.packages }}{% if !r.price.is_empty() %} · {{ r.price }}{% endif %} · since {{ r.since }} · <span{% if r.bill_due %} class="tone-warn"{% endif %}>bill {{ r.next_bill }}</span></span>
+      <span class="list-row-sub">{{ r.packages }}{% if !r.price.is_empty() %} · {{ r.price }}{% if r.custom_price %} · custom price{% endif %}{% endif %} · since {{ r.since }} · <span{% if r.bill_due %} class="tone-warn"{% endif %}>bill {{ r.next_bill }}</span></span>
       {% if !r.complete %}<span class="list-row-sub">Still to check: {{ r.outstanding }}</span>{% endif %}
     </a>
     <span class="list-row-mid">

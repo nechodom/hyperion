@@ -844,6 +844,11 @@ pub fn build_router(state: SharedState) -> Router {
             "/hostings/packages/valid-from",
             post(handlers::packages::post_valid_from),
         )
+        // A price of one site's own, or back to the plan's — `post_set_price`.
+        .route(
+            "/hostings/packages/price",
+            post(handlers::packages::post_set_price),
+        )
         // The care report. Preview sends nothing and exists so the operator
         // reads exactly what their customer will get; send-now really mails
         // it. Both are gated in the handler on the same capability as

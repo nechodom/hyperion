@@ -439,6 +439,8 @@ struct SiteRow {
     domain: String,
     packages: String,
     price: String,
+    /// Some plan on this site is at a price of its own.
+    custom_price: bool,
     since: String,
     next_bill: String,
     /// Reminder due within a week, or already past.
@@ -501,6 +503,7 @@ pub async fn get_sites_panel(
             .into_iter()
             .map(|r| SiteRow {
                 complete: r.is_complete(),
+                custom_price: r.charges.iter().any(|c| c.custom),
                 price: if r.charges.is_empty() {
                     "—".into()
                 } else {
@@ -1259,9 +1262,22 @@ fn preview_date(ts: i64) -> String {
 /// site is actually doing (read off the owning node).
 struct HeldPackage {
     activation_id: i64,
+    /// The plan this came from, for the price form. `None` once deleted.
+    package_id: Option<i64>,
     name: String,
     description: String,
     price: String,
+    /// The site pays a price of its own, not the plan's.
+    price_custom: bool,
+    /// The plan's current price, worded, beside a custom one. Empty when
+    /// the plan is gone or has no price.
+    plan_price: String,
+    /// What the price form is filled with: the amount in major units and
+    /// the interval this site is billed on.
+    price_input: String,
+    price_interval: String,
+    /// The currency the price is in; a price of its own keeps it.
+    price_currency: String,
     next_billing_at: Option<i64>,
     /// One line per feature the package forces. Empty for a package that
     /// forces nothing — which is worth showing plainly rather than
@@ -1323,6 +1339,20 @@ struct Offerable {
     id: i64,
     name: String,
     price: String,
+    /// The plan's amount in major units and its interval, for the activate
+    /// form's price field to show as its placeholder.
+    price_major: String,
+    interval: String,
+}
+
+fn offerable_from(d: &ServicePackage) -> Offerable {
+    Offerable {
+        id: d.id,
+        name: d.name.clone(),
+        price: d.pretty_price(),
+        price_major: price_major(d.price_minor),
+        interval: d.price_interval.clone().unwrap_or_default(),
+    }
 }
 
 /// Whether this site's customer actually receives a care report, how often,
@@ -1373,6 +1403,100 @@ pub struct ActivateForm {
     /// When the plan's term begins, a `YYYY-MM-DD` date. Empty = today.
     #[serde(default)]
     pub valid_from: String,
+    /// A price of this site's own, in major units. Empty = the plan's.
+    #[serde(default)]
+    pub price: String,
+    /// `monthly` | `quarterly` | `yearly`, or empty for the plan's.
+    #[serde(default)]
+    pub price_interval: String,
+}
+
+/// What the operator typed into the two price fields, as a custom price —
+/// or `None` when it says nothing the plan does not already say. An empty
+/// field takes the plan's value, so typing only an amount keeps the plan's
+/// interval and the other way round. The currency is never here: it stays
+/// the plan's.
+fn custom_price_from_form(
+    amount: &str,
+    interval: &str,
+    plan: Option<&ServicePackage>,
+) -> Result<Option<hyperion_types::CustomPrice>, String> {
+    let amount = parse_price_major(amount)
+        .map_err(|_| "Type the price as a number that is not negative, e.g. 990 or 990.50.")?;
+    let interval = match interval.trim() {
+        "" => None,
+        iv @ ("monthly" | "quarterly" | "yearly") => Some(iv.to_string()),
+        _ => return Err("Pick monthly, quarterly or yearly.".into()),
+    };
+    if amount.is_none() && interval.is_none() {
+        return Ok(None);
+    }
+    let plan_minor = plan.and_then(|p| p.price_minor);
+    let plan_interval = plan.and_then(|p| p.price_interval.clone());
+    let price_minor = amount.or(plan_minor);
+    let price_interval = interval.or_else(|| plan_interval.clone());
+    if price_minor == plan_minor && price_interval == plan_interval {
+        return Ok(None);
+    }
+    Ok(Some(hyperion_types::CustomPrice {
+        price_minor,
+        price_interval,
+    }))
+}
+
+/// The card's message after an activation: `(flash, error)`.
+///
+/// `asked_date` / `asked_custom`: the operator gave a start date / a price of
+/// the site's own. An answer without them is an owning node too old to know
+/// the field — serde skipped it, and the plan is on without it.
+fn activate_outcome(
+    resp: Result<RpcResponse, crate::dispatcher::DispatchError>,
+    name: &str,
+    asked_date: bool,
+    asked_custom: bool,
+) -> (Option<String>, Option<String>) {
+    match resp {
+        // We asked for a date and the activation that came back has none: the
+        // owning node is an older build that does not know the field, and
+        // serde skipped it. The plan IS active — from today, with features
+        // forced — which is not what was asked, and nothing else would say so.
+        Ok(RpcResponse::PackageActivate(a)) if asked_date && a.valid_from.is_none() => (
+            None,
+            Some(format!(
+                "\"{name}\" was activated, but the server that owns this site runs an older \
+                 Hyperion that ignores start dates, so it started today. Upgrade that server, \
+                 then set the date here."
+            )),
+        ),
+        // Same for a price of its own: the site is billed the plan's price.
+        Ok(RpcResponse::PackageActivate(a)) if asked_custom && !a.price_custom => (
+            None,
+            Some(format!(
+                "\"{name}\" was activated at the plan's price. The server that owns this site \
+                 runs an older Hyperion that cannot store a price of its own. Upgrade that \
+                 server, then change the price here."
+            )),
+        ),
+        // A plan dated for the future is recorded, not enforced: say so, or the
+        // operator reads "active" and expects features that are not on yet.
+        Ok(RpcResponse::PackageActivate(a)) if a.is_pending() => (
+            Some(format!(
+                "\"{name}\" is recorded and starts {}. Nothing is switched on, and no report is sent, until then.",
+                preview_date(a.effective_start())
+            )),
+            None,
+        ),
+        // Deliberately doesn't claim every feature landed: the card
+        // re-renders from the node's LIVE state right below this message,
+        // and a setter that failed shows there as "not on".
+        Ok(RpcResponse::PackageActivate(_)) => (
+            Some(format!("\"{name}\" is now active on this site.")),
+            None,
+        ),
+        Ok(RpcResponse::Error(e)) => (None, Some(e.to_string())),
+        Ok(_) => (None, Some("unexpected response".into())),
+        Err(e) => (None, Some(e.to_string())),
+    }
 }
 
 /// POST /hostings/packages/activate — an admin puts a package on a site.
@@ -1415,7 +1539,35 @@ pub async fn post_activate(
         Ok(v) => v,
         Err(e) => return render_card(&state, &ctx, form.selector, None, Some(e), None).await,
     };
+    let custom_price = match custom_price_from_form(&form.price, &form.price_interval, def.as_ref())
+    {
+        Ok(c) => c,
+        Err(e) => return render_card(&state, &ctx, form.selector, None, Some(e), None).await,
+    };
     let owner = owner_node(&state, &form.selector).await;
+    // Activating a plan the site already holds returns the row it has and
+    // ignores the price, so a price typed here would be dropped without a
+    // word — and then read as an older node below. Send it to the row's own
+    // price form instead. A node that cannot list the rows is left to answer
+    // the activation itself.
+    if custom_price.is_some() {
+        let held = fetch_activations(&state, sel.clone(), owner.as_deref()).await;
+        if held.is_some_and(|v| v.iter().any(|a| a.package_id == Some(form.package_id))) {
+            return render_card(
+                &state,
+                &ctx,
+                form.selector,
+                None,
+                Some(format!(
+                    "This site already has \"{name}\", so nothing was changed. To give it a \
+                     price of its own, use \"Change price\" on it."
+                )),
+                None,
+            )
+            .await;
+        }
+    }
+    let asked_custom = custom_price.is_some();
     let resp = crate::dispatcher::dispatch_to_node(
         &state,
         owner.as_deref(),
@@ -1424,43 +1576,167 @@ pub async fn post_activate(
             package_id: form.package_id,
             package: def,
             valid_from,
-            custom_price: None,
+            custom_price,
         },
     )
     .await;
-    let (flash, error) = match resp {
-        // We asked for a date and the activation that came back has none: the
-        // owning node is an older build that does not know the field, and
-        // serde skipped it. The plan IS active — from today, with features
-        // forced — which is not what was asked, and nothing else would say so.
-        Ok(RpcResponse::PackageActivate(a)) if valid_from.is_some() && a.valid_from.is_none() => (
-            None,
-            Some(format!(
-                "\"{name}\" was activated, but the server that owns this site runs an older \
-                 Hyperion that ignores start dates, so it started today. Upgrade that server, \
-                 then set the date here."
-            )),
-        ),
-        // A plan dated for the future is recorded, not enforced: say so, or the
-        // operator reads "active" and expects features that are not on yet.
-        Ok(RpcResponse::PackageActivate(a)) if a.is_pending() => (
-            Some(format!(
-                "\"{name}\" is recorded and starts {}. Nothing is switched on, and no report is sent, until then.",
-                preview_date(a.effective_start())
-            )),
-            None,
-        ),
-        // Deliberately doesn't claim every feature landed: the card
-        // re-renders from the node's LIVE state right below this message,
-        // and a setter that failed shows there as "not on".
-        Ok(RpcResponse::PackageActivate(_)) => (
-            Some(format!("\"{name}\" is now active on this site.")),
-            None,
-        ),
+    let (flash, error) = activate_outcome(resp, &name, valid_from.is_some(), asked_custom);
+    render_card(&state, &ctx, form.selector, flash, error, None).await
+}
+
+#[derive(Deserialize)]
+pub struct PriceForm {
+    pub selector: String,
+    pub activation_id: i64,
+    /// The plan the activation came from. Absent once its definition was
+    /// deleted: there is no plan price then to compare with or go back to.
+    #[serde(default)]
+    pub package_id: Option<i64>,
+    #[serde(default)]
+    pub price: String,
+    #[serde(default)]
+    pub price_interval: String,
+    /// `1` = "Back to plan price".
+    #[serde(default)]
+    pub reset: Option<String>,
+}
+
+/// The card's message after a price change: `(flash, error)`.
+///
+/// An owning node older than this request cannot decode it: over the network
+/// it refuses the body ("bad request body", as the other new-request checks
+/// in this crate read it), over the local socket serde names the unknown
+/// variant. Either way nothing changed, which the operator must be told in
+/// plain words rather than as a transport fault.
+fn set_price_outcome(
+    resp: Result<RpcResponse, crate::dispatcher::DispatchError>,
+    reset: bool,
+) -> (Option<String>, Option<String>) {
+    const OLD_NODE: &str = "The price was not changed. The server that owns this site runs an \
+                            older Hyperion that cannot store a price of its own. Upgrade that \
+                            server and try again.";
+    match resp {
+        Ok(RpcResponse::PackageSetPrice(a)) => {
+            let name = if a.package_name.is_empty() {
+                "The plan".to_string()
+            } else {
+                format!("\"{}\"", a.package_name)
+            };
+            let msg = if reset {
+                format!(
+                    "{name} is back on the plan's price, {}. A new price for the plan moves it again.",
+                    a.pretty_price()
+                )
+            } else {
+                format!(
+                    "{name} now costs {} on this site. A new price for the plan leaves it as it is.",
+                    a.pretty_price()
+                )
+            };
+            (Some(msg), None)
+        }
+        Ok(RpcResponse::Error(e)) if e.to_string().contains("unknown variant") => {
+            (None, Some(OLD_NODE.into()))
+        }
+        Err(crate::dispatcher::DispatchError::Remote(inner))
+            if inner.to_string().contains("bad request body") =>
+        {
+            (None, Some(OLD_NODE.into()))
+        }
         Ok(RpcResponse::Error(e)) => (None, Some(e.to_string())),
         Ok(_) => (None, Some("unexpected response".into())),
         Err(e) => (None, Some(e.to_string())),
+    }
+}
+
+/// POST /hostings/packages/price — give one site's plan a price of its own,
+/// or put it back on the plan's.
+///
+/// Gated like the start date. The plan's price is read on the MASTER (the
+/// only place definitions live) and carried to the owning node, which has
+/// none to look it up in.
+pub async fn post_set_price(
+    State(state): State<SharedState>,
+    ctx: AuthCtx,
+    Form(form): Form<PriceForm>,
+) -> Result<Response, AppError> {
+    let sel = match super::hostings::require_manage_for_selector(
+        &state,
+        &ctx,
+        &form.selector,
+        Capability::ProfilesManage,
+    )
+    .await
+    {
+        Ok(s) => s,
+        Err(r) => return Ok(r),
     };
+    let def = match form.package_id {
+        Some(id) => {
+            match hyperion_rpc_client::call(&state.agent_socket, Request::PackageGet { id }).await?
+            {
+                RpcResponse::PackageGet(p) => Some(p),
+                RpcResponse::Error(hyperion_rpc::RpcError::NotFound { .. }) => None,
+                RpcResponse::Error(e) => {
+                    return render_card(
+                        &state,
+                        &ctx,
+                        form.selector,
+                        None,
+                        Some(e.to_string()),
+                        None,
+                    )
+                    .await;
+                }
+                _ => return Err(AppError::Internal("unexpected response".into())),
+            }
+        }
+        None => None,
+    };
+    // Typing the plan's own price is going back to it, so the site follows
+    // the plan again rather than carrying a "custom" price that is not.
+    let custom = if form.reset.is_some() {
+        None
+    } else {
+        match custom_price_from_form(&form.price, &form.price_interval, def.as_ref()) {
+            Ok(c) => c,
+            Err(e) => return render_card(&state, &ctx, form.selector, None, Some(e), None).await,
+        }
+    };
+    let reset = custom.is_none();
+    if reset && def.is_none() {
+        return render_card(
+            &state,
+            &ctx,
+            form.selector,
+            None,
+            Some(
+                "The plan behind this site's price was deleted, so there is no plan price to go \
+                 back to. Type the price this site pays instead."
+                    .into(),
+            ),
+            None,
+        )
+        .await;
+    }
+    let plan_price = def.map(|d| hyperion_types::PlanPrice {
+        price_minor: d.price_minor,
+        price_currency: d.price_currency,
+        price_interval: d.price_interval,
+    });
+    let owner = owner_node(&state, &form.selector).await;
+    let resp = crate::dispatcher::dispatch_to_node(
+        &state,
+        owner.as_deref(),
+        Request::PackageSetPrice {
+            sel,
+            activation_id: form.activation_id,
+            custom,
+            plan_price,
+        },
+    )
+    .await;
+    let (flash, error) = set_price_outcome(resp, reset);
     render_card(&state, &ctx, form.selector, flash, error, None).await
 }
 
@@ -2125,11 +2401,7 @@ async fn render_card_inner(
         .iter()
         .filter(|d| d.enabled)
         .filter(|d| !activations.iter().any(|a| a.package_id == Some(d.id)))
-        .map(|d| Offerable {
-            id: d.id,
-            name: d.name.clone(),
-            price: d.pretty_price(),
-        })
+        .map(offerable_from)
         .collect();
 
     // Read from the same kv list as everything else on this card; an
@@ -2463,6 +2735,15 @@ fn build_held(
         // The PRICE SNAPSHOT, never the definition's current price: what
         // the customer agreed to is what the card must show.
         price: a.pretty_price(),
+        price_custom: a.price_custom,
+        plan_price: def
+            .map(|d| d.pretty_price())
+            .filter(|p| p != "—")
+            .unwrap_or_default(),
+        price_input: price_major(a.price_minor),
+        price_interval: a.price_interval.clone().unwrap_or_default(),
+        price_currency: a.price_currency.clone().unwrap_or_default(),
+        package_id: a.package_id,
         next_billing_at: a.next_billing_at,
         included,
         orphaned: def.is_none(),
@@ -3700,6 +3981,284 @@ mod tests {
         assert_eq!(held.price, "490.00 Kč/month");
         assert!(held.included.is_empty());
         assert_eq!(held.name, "Care package", "never renders as a blank row");
+    }
+
+    fn priced_plan(minor: i64, interval: &str) -> ServicePackage {
+        let mut p = pkg_with(PackageFeatures::default(), "");
+        p.price_minor = Some(minor);
+        p.price_currency = Some("Kč".into());
+        p.price_interval = Some(interval.into());
+        p
+    }
+
+    fn custom(minor: i64, interval: &str) -> hyperion_types::CustomPrice {
+        hyperion_types::CustomPrice {
+            price_minor: Some(minor),
+            price_interval: Some(interval.into()),
+        }
+    }
+
+    /// Only a price that differs from the plan's is sent; a field left at the
+    /// plan's default takes the plan's value; a bad amount is refused.
+    #[test]
+    fn custom_price_from_form() {
+        let plan = priced_plan(99_000, "monthly");
+        let p = Some(&plan);
+        assert_eq!(super::custom_price_from_form("", "", p), Ok(None));
+        assert_eq!(
+            super::custom_price_from_form("500", "", p),
+            Ok(Some(custom(50_000, "monthly")))
+        );
+        assert_eq!(super::custom_price_from_form("990", "", p), Ok(None));
+        assert_eq!(
+            super::custom_price_from_form("990.00", "monthly", p),
+            Ok(None)
+        );
+        assert_eq!(
+            super::custom_price_from_form("0", "", p),
+            Ok(Some(custom(0, "monthly")))
+        );
+        assert_eq!(
+            super::custom_price_from_form("", "yearly", p),
+            Ok(Some(custom(99_000, "yearly")))
+        );
+        assert!(super::custom_price_from_form("abc", "", p).is_err());
+        assert!(super::custom_price_from_form("abc", "yearly", p).is_err());
+        assert!(super::custom_price_from_form("-5", "", p).is_err());
+        assert!(super::custom_price_from_form("500", "weekly", p).is_err());
+    }
+
+    fn activation(price_custom: bool) -> HostingPackage {
+        HostingPackage {
+            id: 5,
+            hosting_id: hyperion_types::HostingId("h1".into()),
+            package_id: Some(1),
+            package_name: "Care".into(),
+            letters_lang: String::new(),
+            check_items: String::new(),
+            report_omit: String::new(),
+            valid_from: None,
+            enforcement_started: true,
+            price_minor: Some(if price_custom { 50_000 } else { 99_000 }),
+            price_currency: Some("Kč".into()),
+            price_interval: Some("monthly".into()),
+            price_custom,
+            next_billing_at: None,
+            state: hyperion_types::PackageState::Active,
+            activated_at: 1,
+            cancelled_at: None,
+            prior_state_json: None,
+        }
+    }
+
+    /// A node that cannot store a price of its own answers with the plan's
+    /// price: the plan is on, at a price nobody asked for, and the card must
+    /// say so as an error.
+    #[test]
+    fn old_node_activate_warning() {
+        let (flash, error) = activate_outcome(
+            Ok(RpcResponse::PackageActivate(activation(false))),
+            "Care",
+            false,
+            true,
+        );
+        assert_eq!(flash, None);
+        assert_eq!(
+            error.as_deref(),
+            Some(
+                "\"Care\" was activated at the plan's price. The server that owns this site \
+                 runs an older Hyperion that cannot store a price of its own. Upgrade that \
+                 server, then change the price here."
+            )
+        );
+        // A node that stored it: an ordinary success.
+        let (flash, error) = activate_outcome(
+            Ok(RpcResponse::PackageActivate(activation(true))),
+            "Care",
+            false,
+            true,
+        );
+        assert!(flash.is_some() && error.is_none());
+        // Nothing custom was asked for: the plan's price is no warning.
+        let (flash, error) = activate_outcome(
+            Ok(RpcResponse::PackageActivate(activation(false))),
+            "Care",
+            false,
+            false,
+        );
+        assert!(flash.is_some() && error.is_none());
+    }
+
+    const OLD_SET_PRICE: &str = "The price was not changed. The server that owns this site \
+                                 runs an older Hyperion that cannot store a price of its own. \
+                                 Upgrade that server and try again.";
+
+    #[test]
+    fn old_node_set_price_warning() {
+        use hyperion_rpc_client::remote::RemoteClientError;
+        let refused = Err(crate::dispatcher::DispatchError::Remote(
+            RemoteClientError::HttpError {
+                code: Some(22),
+                stderr: "HTTP 400: bad request body".into(),
+            },
+        ));
+        let (flash, error) = set_price_outcome(refused, false);
+        assert_eq!(flash, None);
+        assert_eq!(error.as_deref(), Some(OLD_SET_PRICE));
+        // The local socket's decode refusal reads the same.
+        let (_, error) = set_price_outcome(
+            Ok(RpcResponse::Error(hyperion_rpc::RpcError::Validation {
+                message: "unknown variant `package_set_price`".into(),
+            })),
+            false,
+        );
+        assert_eq!(error.as_deref(), Some(OLD_SET_PRICE));
+        // Any other refusal is the node's own words.
+        let (_, error) = set_price_outcome(
+            Ok(RpcResponse::Error(hyperion_rpc::RpcError::Validation {
+                message: "price must not be negative".into(),
+            })),
+            false,
+        );
+        assert!(error.is_some_and(|e| e.contains("price must not be negative")));
+        // Success names the price the site now pays.
+        let (flash, error) =
+            set_price_outcome(Ok(RpcResponse::PackageSetPrice(activation(true))), false);
+        assert!(error.is_none());
+        assert!(flash.is_some_and(|f| f.contains("500.00 Kč/month")));
+    }
+
+    /// The custom-priced row shows its mark, the plan's own price beside it
+    /// and both ways to change it; the roster marks it too.
+    #[test]
+    fn card_marks_a_custom_price_and_offers_the_way_back() {
+        let def = priced_plan(99_000, "monthly");
+        let render = |a: &HostingPackage, can_manage: bool| {
+            PackagesCardTpl {
+                selector: "id:abc".into(),
+                csrf_token: "tok".into(),
+                held: vec![build_held(
+                    a,
+                    Some(&def),
+                    None,
+                    &ReportDelivery::NotScheduled,
+                    1_000_000_000,
+                )],
+                in_force_count: 1,
+                offerable: Vec::new(),
+                can_manage,
+                can_install_modsec: false,
+                sells_report: false,
+                report_to: String::new(),
+                preview: None,
+                today: "2026-10-05".into(),
+                flash: None,
+                error: None,
+                check_period: "2026-10".into(),
+                check_period_label: String::new(),
+                checks: Vec::new(),
+                checks_done: 0,
+                checks_total: 0,
+                prev_period_label: String::new(),
+                prev_outstanding: 0,
+                prev_total: 0,
+                show_checks: false,
+            }
+            .render()
+            .expect("render")
+        };
+        let html = render(&activation(true), true);
+        assert!(html.contains(r#"class="pill warn""#) && html.contains("custom price"));
+        assert!(html.contains("plan price"), "{html}");
+        assert!(html.contains("990.00 Kč/month"), "{html}");
+        assert!(html.contains("/hostings/packages/price"));
+        assert!(html.contains("Change price"));
+        assert!(html.contains(r#"name="price" value="500.00""#), "{html}");
+        assert!(html.contains(r#"name="reset" value="1""#));
+        assert!(html.contains("Back to plan price"));
+
+        // On the plan's price: no mark, no way back, still a way to change it.
+        let html = render(&activation(false), true);
+        assert!(!html.contains("custom price"));
+        assert!(!html.contains("Back to plan price"));
+        assert!(html.contains("Change price"));
+
+        // Somebody who may not manage the plan sees none of it.
+        let html = render(&activation(true), false);
+        assert!(!html.contains("/hostings/packages/price"));
+        assert!(!html.contains("custom price"));
+    }
+
+    #[test]
+    fn the_activate_form_carries_each_plans_price() {
+        let html = PackagesCardTpl {
+            selector: "id:abc".into(),
+            csrf_token: "tok".into(),
+            held: Vec::new(),
+            in_force_count: 0,
+            offerable: vec![offerable_from(&priced_plan(99_000, "monthly"))],
+            can_manage: true,
+            can_install_modsec: false,
+            sells_report: false,
+            report_to: String::new(),
+            preview: None,
+            today: "2026-10-05".into(),
+            flash: None,
+            error: None,
+            check_period: "2026-10".into(),
+            check_period_label: String::new(),
+            checks: Vec::new(),
+            checks_done: 0,
+            checks_total: 0,
+            prev_period_label: String::new(),
+            prev_outstanding: 0,
+            prev_total: 0,
+            show_checks: false,
+        }
+        .render()
+        .expect("render");
+        assert!(
+            html.contains(
+                r#"data-price="990.00" data-interval="monthly">Care — 990.00 Kč/month</option>"#
+            ),
+            "{html}"
+        );
+        assert!(html.contains(r#"placeholder="990.00""#), "{html}");
+        assert!(html.contains(r#"name="price_interval""#));
+    }
+
+    #[test]
+    fn the_roster_marks_a_custom_price() {
+        let row = |custom: bool| SiteRow {
+            hosting_id: "h1".into(),
+            domain: "example.com".into(),
+            packages: "Care".into(),
+            price: "500.00 Kč/month".into(),
+            custom_price: custom,
+            since: "Mar 2026".into(),
+            next_bill: "in 3 days".into(),
+            bill_due: false,
+            done: 0,
+            total: 4,
+            complete: false,
+            outstanding: String::new(),
+            prev_outstanding: 0,
+        };
+        let render = |r: SiteRow| {
+            SitesPanelTpl {
+                period_label: "October 2026".into(),
+                rows: vec![r],
+                complete: 0,
+                recurring: Vec::new(),
+                unpriced: 0,
+                next_bill: None,
+                unreachable: Vec::new(),
+            }
+            .render()
+            .expect("render")
+        };
+        assert!(render(row(true)).contains("500.00 Kč/month · custom price"));
+        assert!(!render(row(false)).contains("custom price"));
     }
 }
 

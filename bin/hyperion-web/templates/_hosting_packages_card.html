@@ -55,6 +55,17 @@
           <span class="grow"></span>
           <span class="numeric" style="font-weight:600">{{ p.price }}</span>
         </div>
+        {# A price of this site's own, set by the operator — said to the
+           operator only, with the plan's price beside it for comparison. #}
+        {% if can_manage && p.price_custom %}
+          <div style="display:flex;align-items:baseline;gap:0.5rem;flex-wrap:wrap;margin-top:0.35rem" data-require-caps="profiles_manage">
+            <span class="grow"></span>
+            <span class="pill warn" style="font-size:12px">custom price</span>
+            {% if !p.plan_price.is_empty() %}
+              <span class="text-soft small">plan price <span class="numeric">{{ p.plan_price }}</span></span>
+            {% endif %}
+          </div>
+        {% endif %}
 
         {% if !p.description.is_empty() %}
           <p class="muted" style="margin:0.35rem 0 0;font-size:13px;line-height:1.55">{{ p.description }}</p>
@@ -193,6 +204,49 @@
           {%- else %} A plan already in force cannot be pushed into the future —
           cancel it and activate it again with the later date.{% endif %}
         </p>
+        {# A price of this site's own. Folded: it is changed rarely, and an
+           open form on every plan would read as an invitation. #}
+        <details class="chk-fold" style="margin-top:0.7rem" data-require-caps="profiles_manage">
+          <summary>Change price</summary>
+          <form hx-post="/hostings/packages/price" hx-target="#packages-card" hx-swap="outerHTML"
+                style="display:flex;gap:0.5rem;align-items:flex-end;flex-wrap:wrap">
+            <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+            <input type="hidden" name="selector" value="{{ selector }}">
+            <input type="hidden" name="activation_id" value="{{ p.activation_id }}">
+            {% if let Some(pid) = p.package_id %}<input type="hidden" name="package_id" value="{{ pid }}">{% endif %}
+            <div class="field" style="margin:0">
+              <label for="pr_{{ p.activation_id }}">Price{% if !p.price_currency.is_empty() %} <span class="hint">{{ p.price_currency }}</span>{% endif %}</label>
+              <input id="pr_{{ p.activation_id }}" type="text" name="price" value="{{ p.price_input }}"
+                     inputmode="decimal" style="width:8rem">
+            </div>
+            <div class="field" style="margin:0">
+              <label for="pi_{{ p.activation_id }}">Billed</label>
+              <select id="pi_{{ p.activation_id }}" name="price_interval">
+                <option value=""{% if p.price_interval.is_empty() %} selected{% endif %}>plan default</option>
+                <option value="monthly"{% if p.price_interval == "monthly" %} selected{% endif %}>monthly</option>
+                <option value="quarterly"{% if p.price_interval == "quarterly" %} selected{% endif %}>quarterly</option>
+                <option value="yearly"{% if p.price_interval == "yearly" %} selected{% endif %}>yearly</option>
+              </select>
+            </div>
+            <button class="btn small ghost" type="submit">Save price</button>
+          </form>
+          {% if p.price_custom %}
+          <form hx-post="/hostings/packages/price" hx-target="#packages-card" hx-swap="outerHTML"
+                style="margin-top:0.5rem">
+            <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+            <input type="hidden" name="selector" value="{{ selector }}">
+            <input type="hidden" name="activation_id" value="{{ p.activation_id }}">
+            {% if let Some(pid) = p.package_id %}<input type="hidden" name="package_id" value="{{ pid }}">{% endif %}
+            <input type="hidden" name="reset" value="1">
+            <button class="btn small ghost" type="submit">Back to plan price</button>
+          </form>
+          {% endif %}
+          <p class="text-soft small" style="margin:0.35rem 0 0;line-height:1.5">
+            A price of its own stays when the plan's price changes for the sites on
+            it. The currency stays the same. The same price as the plan's puts the
+            site back on the plan's price.
+          </p>
+        </details>
         <div style="margin-top:0.7rem" data-require-caps="profiles_manage">
           {# Cancelling restores what this package switched on — except
              anything another package the site still holds also pays for.
@@ -461,15 +515,31 @@
         <input type="hidden" name="selector" value="{{ selector }}">
         <div class="field" style="margin:0;flex:1;min-width:16rem">
           <label for="pkg_activate">Activate a package <span class="hint">switches on everything it includes</span></label>
-          <select id="pkg_activate" name="package_id">
+          {# data-price / data-interval: app.js shows the picked plan's price
+             in the fields below (placeholder, "plan default" label). #}
+          <select id="pkg_activate" name="package_id" data-price-target="pkg_price" data-interval-target="pkg_interval">
             {% for o in offerable %}
-            <option value="{{ o.id }}">{{ o.name }} — {{ o.price }}</option>
+            <option value="{{ o.id }}" data-price="{{ o.price_major }}" data-interval="{{ o.interval }}">{{ o.name }} — {{ o.price }}</option>
             {% endfor %}
           </select>
         </div>
         <div class="field" style="margin:0">
           <label for="pkg_valid_from">Valid from <span class="hint">UTC date · empty = today</span></label>
           <input id="pkg_valid_from" type="date" name="valid_from" min="2015-01-01">
+        </div>
+        <div class="field" style="margin:0">
+          <label for="pkg_price">Price <span class="hint">empty = plan's</span></label>
+          <input id="pkg_price" type="text" name="price" inputmode="decimal" style="width:8rem"
+                 placeholder="{% if let Some(o) = offerable.first() %}{{ o.price_major }}{% endif %}">
+        </div>
+        <div class="field" style="margin:0">
+          <label for="pkg_interval">Billed</label>
+          <select id="pkg_interval" name="price_interval">
+            <option value="" selected>plan default{% if let Some(o) = offerable.first() %}{% if !o.interval.is_empty() %} ({{ o.interval }}){% endif %}{% endif %}</option>
+            <option value="monthly">monthly</option>
+            <option value="quarterly">quarterly</option>
+            <option value="yearly">yearly</option>
+          </select>
         </div>
         <button class="btn" type="submit">Activate</button>
       </form>
@@ -478,7 +548,8 @@
         features a package explicitly includes are touched — everything else on
         this site is left exactly as it is. An earlier date counts the first
         report and the billing from then; a later one records the plan now and
-        switches it on that day.
+        switches it on that day. A price typed here is this site's own, in the
+        plan's currency; it stays when the plan's price changes.
       </p>
     </div>
     {% else if held.is_empty() %}

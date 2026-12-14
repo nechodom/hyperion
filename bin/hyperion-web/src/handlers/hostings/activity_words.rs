@@ -153,6 +153,7 @@ const CATALOGUE: &[(&str, &str, &str)] = &[
     ("package.enforce", "The care package's settings were applied again", "apply the care package's settings again"),
     ("package.valid_from", "The start date of a care package was changed", "change the start date of a care package"),
     ("package.reprice", "The price of a care package was changed", "change the price of a care package"),
+    ("package.set_price", "This site's care package price was changed", "change this site's care package price"),
     ("package.relist", "A care package was offered again", "offer a care package again"),
     ("package.create", "A care package was created", "create a care package"),
     ("package.update", "A care package was changed", "change a care package"),
