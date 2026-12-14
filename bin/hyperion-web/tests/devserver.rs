@@ -1587,12 +1587,19 @@ async fn seed_demo(svc: &Arc<StubService>) {
         ];
         for (n, pkg) in holders {
             let sel = hyperion_rpc::wire::HostingSelector::Id(HostingId(ids[n].clone()));
+            // One site (atelier-hora.com) pays a price of its own, so the
+            // card's "custom price" mark and the roster's can be looked at.
+            let custom_price = (n == 3).then(|| hyperion_types::CustomPrice {
+                price_minor: Some(39_000),
+                price_interval: Some("monthly".into()),
+            });
             let _ = svc
                 .package_activate(
                     sel,
                     pkg.id,
                     Some(pkg.clone()),
                     Some(now - (n as i64 + 2) * 40 * 86_400),
+                    custom_price,
                 )
                 .await;
         }

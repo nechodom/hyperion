@@ -297,6 +297,17 @@ pub const ENTRIES: &[Entry] = &[
         needs: Some(Capability::SettingsManage),
         all_sites: false,
     },
+    Entry {
+        id: 24,
+        date: "2026-12-14",
+        title: "A price of its own for one site's care plan",
+        body: "A website's care plan can now have its own price, set when you activate it or \
+               later with Change price. A new price for the plan leaves that site as it is.",
+        link: "/packages",
+        link_label: "Open Care packages",
+        needs: Some(Capability::ProfilesManage),
+        all_sites: false,
+    },
 ];
 
 /// The entries a session may see: newest first, at most [`FEED_LIMIT`],

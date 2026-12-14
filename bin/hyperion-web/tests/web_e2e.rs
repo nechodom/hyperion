@@ -11030,3 +11030,149 @@ async fn own_calendar_entries_are_added_imported_and_deleted() {
     };
     assert_eq!(list.len(), 2, "one deleted, none added by the operator");
 }
+
+/// The price form's plan is the site's OWN activation's plan, never a
+/// `package_id` sent with the form: a hand-edited form pointing at a cheaper
+/// plan must not put the site on that plan's price. An activation that is not
+/// this site's is refused.
+#[tokio::test]
+async fn set_price_reads_the_plan_from_the_sites_own_activation() {
+    use hyperion_rpc::codec::{Request as Rpc, Response as RpcResp};
+    let admin = admin_user::create("kevin", "good-pw").expect("create");
+    let (sock, _d, pool) = start_agent_with_pool().await;
+    let app = build_app(sock.clone(), admin);
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/login")
+                .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                .body(Body::from(
+                    b"username=kevin&password=good-pw&next=/".to_vec(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .expect("call");
+    let cookie = extract_cookie(&resp);
+    let new = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/hostings/new")
+                .header(header::COOKIE, &cookie)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .expect("call");
+    let csrf = extract_csrf(&body_string(new).await);
+    let post = |uri: &'static str, body: String| {
+        let app = app.clone();
+        let cookie = cookie.clone();
+        async move {
+            let resp = app
+                .oneshot(
+                    Request::builder()
+                        .method(Method::POST)
+                        .uri(uri)
+                        .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                        .header(header::COOKIE, &cookie)
+                        .body(Body::from(body))
+                        .unwrap(),
+                )
+                .await
+                .expect("call");
+            let status = resp.status();
+            (status, body_string(resp).await)
+        }
+    };
+    // Different engines: the stub names a database after the first six
+    // characters of the hosting id, which two sites made together share.
+    for (domain, db) in [("cena-e2e.cz", "mariadb"), ("jiny-e2e.cz", "postgres")] {
+        let (status, html) = post(
+            "/hostings",
+            format!("_csrf={csrf}&domain={domain}&aliases=&php=8.3&db={db}&system_user="),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(html.contains("Provisioned"), "{html}");
+    }
+    let plan = |name: &str, minor: i64| hyperion_types::PackageInput {
+        name: name.into(),
+        price_minor: Some(minor),
+        price_currency: Some("CZK".into()),
+        price_interval: Some("monthly".into()),
+        ..Default::default()
+    };
+    let mut ids = Vec::new();
+    for (name, minor) in [("Levny", 10_000), ("Drahy", 99_000)] {
+        match hyperion_rpc_client::call(&sock, Rpc::PackageCreate(plan(name, minor)))
+            .await
+            .expect("create plan")
+        {
+            RpcResp::PackageCreate(p) => ids.push(p.id),
+            other => panic!("unexpected: {other:?}"),
+        }
+    }
+    let (cheap, dear) = (ids[0], ids[1]);
+    let mut acts = Vec::new();
+    for domain in ["cena-e2e.cz", "jiny-e2e.cz"] {
+        match hyperion_rpc_client::call(
+            &sock,
+            Rpc::PackageActivate {
+                sel: hyperion_rpc::wire::HostingSelector::Domain(
+                    hyperion_validate::Domain::parse(domain).expect("domain"),
+                ),
+                package_id: dear,
+                package: None,
+                valid_from: None,
+                custom_price: Some(hyperion_types::CustomPrice {
+                    price_minor: Some(50_000),
+                    price_interval: Some("monthly".into()),
+                }),
+            },
+        )
+        .await
+        .expect("activate")
+        {
+            RpcResp::PackageActivate(a) => acts.push(a.id),
+            other => panic!("unexpected: {other:?}"),
+        }
+    }
+    let (mine, theirs) = (acts[0], acts[1]);
+
+    // "Back to plan price" with a forged package_id of the cheap plan: the
+    // site goes back to ITS plan's price, the dear one.
+    let (status, _) = post(
+        "/hostings/packages/price",
+        format!(
+            "_csrf={csrf}&selector=cena-e2e.cz&activation_id={mine}&package_id={cheap}&reset=1"
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let row = hyperion_state::packages::get_activation(&pool, mine)
+        .await
+        .expect("read")
+        .expect("row");
+    assert_eq!(row.price_minor, Some(99_000), "the site's own plan's price");
+    assert!(!row.price_custom);
+
+    // Another site's activation under this site's selector: refused, and
+    // that site's price is untouched.
+    let (status, html) = post(
+        "/hostings/packages/price",
+        format!("_csrf={csrf}&selector=cena-e2e.cz&activation_id={theirs}&reset=1"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(html.contains("not found"), "{html}");
+    let row = hyperion_state::packages::get_activation(&pool, theirs)
+        .await
+        .expect("read")
+        .expect("row");
+    assert_eq!(row.price_minor, Some(50_000));
+    assert!(row.price_custom);
+}

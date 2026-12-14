@@ -2413,8 +2413,9 @@ async fn dispatch_request(api: Arc<dyn AgentApi>, req: Request) -> Response {
             package_id,
             package,
             valid_from,
+            custom_price,
         } => match api
-            .package_activate(sel, package_id, package, valid_from)
+            .package_activate(sel, package_id, package, valid_from, custom_price)
             .await
         {
             Ok(v) => Response::PackageActivate(v),
@@ -2429,6 +2430,18 @@ async fn dispatch_request(api: Arc<dyn AgentApi>, req: Request) -> Response {
             .await
         {
             Ok(v) => Response::PackageSetValidFrom(v),
+            Err(e) => Response::Error(e),
+        },
+        Request::PackageSetPrice {
+            sel,
+            activation_id,
+            custom,
+            plan_price,
+        } => match api
+            .package_set_price(sel, activation_id, custom, plan_price)
+            .await
+        {
+            Ok(v) => Response::PackageSetPrice(v),
             Err(e) => Response::Error(e),
         },
         Request::PackageCancel { sel, activation_id } => {
@@ -4735,6 +4748,7 @@ mod tests {
             _: i64,
             _: Option<hyperion_types::ServicePackage>,
             _: Option<i64>,
+            _: Option<hyperion_types::CustomPrice>,
         ) -> Result<hyperion_types::HostingPackage, RpcError> {
             Err(RpcError::Internal {
                 message: "not supported by this agent".into(),
@@ -4745,6 +4759,17 @@ mod tests {
             _: HostingSelector,
             _: i64,
             _: i64,
+        ) -> Result<hyperion_types::HostingPackage, RpcError> {
+            Err(RpcError::Internal {
+                message: "not supported by this agent".into(),
+            })
+        }
+        async fn package_set_price(
+            &self,
+            _: HostingSelector,
+            _: i64,
+            _: Option<hyperion_types::CustomPrice>,
+            _: Option<hyperion_types::PlanPrice>,
         ) -> Result<hyperion_types::HostingPackage, RpcError> {
             Err(RpcError::Internal {
                 message: "not supported by this agent".into(),

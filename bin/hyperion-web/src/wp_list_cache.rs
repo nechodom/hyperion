@@ -209,6 +209,7 @@ const KEEPS_WP_LISTS: &[&str] = &[
     "/hostings/snapshots/delete",
     "/hostings/packages/report",
     "/hostings/packages/valid-from",
+    "/hostings/packages/price",
     "/hostings/packages/service-check",
     "/hostings/gitsync/config",
     "/hostings/gitsync/genkey",
@@ -348,6 +349,9 @@ mod tests {
         assert!(!invalidates(&Method::POST, "/hostings/vhost-options"));
         assert!(!invalidates(&Method::POST, "/hostings/ftp/account/reset"));
         assert!(!invalidates(&Method::POST, "/hostings/backups/delete-bulk"));
+        // A care plan's dates and price are billing records, not wp-content.
+        assert!(!invalidates(&Method::POST, "/hostings/packages/valid-from"));
+        assert!(!invalidates(&Method::POST, "/hostings/packages/price"));
         // Machine and account traffic never touches wp-content.
         assert!(!invalidates(&Method::POST, "/api/heartbeat"));
         assert!(!invalidates(&Method::POST, "/import/upload/chunk"));

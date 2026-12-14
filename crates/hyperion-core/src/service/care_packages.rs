@@ -2,6 +2,7 @@
 //! tick that keeps paid features on.
 
 use super::*;
+use hyperion_types::{CustomPrice, PlanPrice};
 
 impl<A: AdapterPort + 'static> HostingService<A> {
     // ================================================================
@@ -249,25 +250,9 @@ impl<A: AdapterPort + 'static> HostingService<A> {
         price_currency: Option<String>,
         price_interval: Option<String>,
     ) -> Result<u64, RpcError> {
-        if price_minor.is_some_and(|m| m < 0) {
-            return Err(RpcError::Validation {
-                message: "price must not be negative".into(),
-            });
-        }
-        let currency = price_currency
-            .map(|c| c.trim().to_string())
-            .filter(|c| !c.is_empty());
-        let interval = price_interval
-            .map(|i| i.trim().to_lowercase())
-            .filter(|i| !i.is_empty());
-        let interval_secs = match interval.as_deref() {
-            None => None,
-            Some(iv) => Some(
-                billing_interval_secs(iv).ok_or_else(|| RpcError::Validation {
-                    message: "price interval must be monthly | quarterly | yearly".into(),
-                })?,
-            ),
-        };
+        let (price_minor, interval) = normalise_price(price_minor, price_interval)?;
+        let currency = normalise_currency(price_currency);
+        let interval_secs = interval.as_deref().and_then(billing_interval_secs);
         let repriced = packages::set_price(
             &self.pool,
             package_id,
@@ -515,6 +500,7 @@ impl<A: AdapterPort + 'static> HostingService<A> {
                         price_minor: m,
                         currency: c.clone(),
                         interval: iv.clone(),
+                        custom: r.price_custom,
                     },
                 );
             }
@@ -626,6 +612,7 @@ impl<A: AdapterPort + 'static> HostingService<A> {
         package_id: i64,
         package: Option<ServicePackage>,
         valid_from: Option<i64>,
+        custom_price: Option<CustomPrice>,
     ) -> Result<HostingPackage, RpcError> {
         let detail = self.get(sel).await?;
         let now = now_secs();
@@ -689,6 +676,19 @@ impl<A: AdapterPort + 'static> HostingService<A> {
             return Ok(activation_row_to_wire(existing.clone(), def.name));
         }
 
+        // The price this site pays: its own when the operator gave one, else
+        // the plan's. Checked here, after the re-activation path above (which
+        // keeps whatever price the held row has) and before anything is
+        // written. The currency is always the plan's.
+        let (price_minor, price_interval, price_custom) = match custom_price {
+            Some(c) => {
+                let (m, iv) = normalise_price(c.price_minor, c.price_interval)?;
+                require_billable(m, iv.as_deref(), def.price_currency.as_deref())?;
+                (m, iv, true)
+            }
+            None => (def.price_minor, def.price_interval.clone(), false),
+        };
+
         // Read the site BEFORE writing to it. This is the only moment the
         // pre-package state still exists, and it is exactly what a cancel
         // puts back.
@@ -717,8 +717,7 @@ impl<A: AdapterPort + 'static> HostingService<A> {
         // click: a plan backdated to the 1st renews on the next whole interval
         // after today, and one that starts next month renews an interval after
         // that.
-        let next_billing_at = def
-            .price_interval
+        let next_billing_at = price_interval
             .as_deref()
             .and_then(|iv| advance_billing_date(valid_from.unwrap_or(now), iv, now));
         let activation_id = packages::activate(
@@ -746,9 +745,10 @@ impl<A: AdapterPort + 'static> HostingService<A> {
                 // on the master, but this row is enforced on the node that
                 // owns the hosting, which has no `service_packages` to read.
                 package_name: def.name.clone(),
-                price_minor: def.price_minor,
+                price_minor,
                 price_currency: def.price_currency.clone(),
-                price_interval: def.price_interval.clone(),
+                price_interval,
+                price_custom,
                 features: def.features,
                 next_billing_at,
                 prior_state_json,
@@ -776,7 +776,8 @@ impl<A: AdapterPort + 'static> HostingService<A> {
                 "package_id": package_id,
                 "package_name": def.name,
                 "activation_id": activation_id,
-                "price_minor": def.price_minor,
+                "price_minor": price_minor,
+                "price_custom": price_custom,
                 "next_billing_at": next_billing_at,
                 "valid_from": valid_from,
                 "pending": !starts_now,
@@ -1016,6 +1017,145 @@ impl<A: AdapterPort + 'static> HostingService<A> {
         let row = packages::get_activation(&self.pool, activation_id)
             .await
             .map_err(|e| RpcError::Internal_with(format!("package valid_from: re-read: {e}")))?
+            .ok_or(RpcError::Internal {
+                message: "activation vanished after write (concurrent delete?)".into(),
+            })?;
+        let name = row.package_name.clone();
+        Ok(activation_row_to_wire(row, name))
+    }
+
+    /// Give one activation a price of its own, or put it back on the plan's.
+    ///
+    /// `custom = Some(_)` sets the amount and interval; the currency stays the
+    /// one the site was sold in (the plan's, from `plan_price`, when the row
+    /// has none), and all three must be there (`require_billable`). `custom = None` returns to the plan's price,
+    /// taken from `plan_price` — the master resolves it, because a worker has
+    /// no definitions. Without it the node reads its own definitions table,
+    /// which is right only on the master.
+    ///
+    /// The reminder clock stays put while the interval does: correcting the
+    /// amount must not skip an imminent reminder. A row with an interval but
+    /// no clock yet gets one. A new interval re-counts
+    /// from the start of the term, as `package_set_valid_from` does.
+    pub async fn package_set_price(
+        &self,
+        sel: HostingSelector,
+        activation_id: i64,
+        custom: Option<CustomPrice>,
+        plan_price: Option<PlanPrice>,
+    ) -> Result<HostingPackage, RpcError> {
+        let detail = self.get(sel).await?;
+        let row = packages::get_activation(&self.pool, activation_id)
+            .await
+            .map_err(|e| RpcError::Internal_with(format!("package set price: {e}")))?
+            .ok_or(RpcError::NotFound {
+                kind: "package activation".into(),
+                id: activation_id.to_string(),
+            })?;
+        // The selector and the activation must agree, as in cancel.
+        if row.hosting_id != detail.id {
+            return Err(RpcError::NotFound {
+                kind: "package activation".into(),
+                id: activation_id.to_string(),
+            });
+        }
+        if !row.state.is_active() {
+            return Err(RpcError::Conflict {
+                message: "this package was cancelled — its price is history".into(),
+            });
+        }
+        let (price_minor, price_currency, price_interval, is_custom) = match custom {
+            Some(c) => {
+                let (m, iv) = normalise_price(c.price_minor, c.price_interval)?;
+                // An older activation may carry no currency of its own while
+                // its plan now has one: take the plan's and store it. The
+                // row's own always wins, so no caller can change a currency
+                // the site was already sold in.
+                let currency = normalise_currency(row.price_currency.clone()).or_else(|| {
+                    plan_price
+                        .as_ref()
+                        .and_then(|p| normalise_currency(p.price_currency.clone()))
+                });
+                require_billable(m, iv.as_deref(), currency.as_deref())?;
+                (m, currency, iv, true)
+            }
+            None => {
+                let plan = match plan_price {
+                    Some(p) => p,
+                    None => {
+                        let def = match row.package_id {
+                            Some(id) => match self.package_get(id).await {
+                                Ok(d) => Some(d),
+                                Err(RpcError::NotFound { .. }) => None,
+                                Err(e) => return Err(e),
+                            },
+                            None => None,
+                        };
+                        let Some(def) = def else {
+                            return Err(RpcError::Conflict {
+                                message: "the plan no longer exists, so there is no plan price \
+                                          to return to"
+                                    .into(),
+                            });
+                        };
+                        PlanPrice {
+                            price_minor: def.price_minor,
+                            price_currency: def.price_currency,
+                            price_interval: def.price_interval,
+                        }
+                    }
+                };
+                let (m, iv) = normalise_price(plan.price_minor, plan.price_interval)?;
+                (m, normalise_currency(plan.price_currency), iv, false)
+            }
+        };
+        let now = now_secs();
+        let next_billing_at = match price_interval.as_deref() {
+            None => None,
+            // Same interval: the clock stays put, unless there was none yet.
+            Some(iv)
+                if row.price_interval.as_deref() == Some(iv) && row.next_billing_at.is_some() =>
+            {
+                row.next_billing_at
+            }
+            Some(iv) => advance_billing_date(row.valid_from.unwrap_or(row.activated_at), iv, now),
+        };
+        let changed = packages::set_activation_price(
+            &self.pool,
+            activation_id,
+            price_minor,
+            price_currency.as_deref(),
+            price_interval.as_deref(),
+            next_billing_at,
+            is_custom,
+        )
+        .await
+        .map_err(|e| RpcError::Internal_with(format!("package set price: {e}")))?;
+        if !changed {
+            return Err(RpcError::Conflict {
+                message: "this package was cancelled while the price was being changed".into(),
+            });
+        }
+        self.append_audit(
+            "package.set_price",
+            Some(detail.id.as_str()),
+            &serde_json::json!({
+                "activation_id": activation_id,
+                "old_price_minor": row.price_minor,
+                "price_minor": price_minor,
+                "old_price_interval": row.price_interval,
+                "price_interval": price_interval,
+                "old_price_currency": row.price_currency,
+                "price_currency": price_currency,
+                "custom": is_custom,
+            })
+            .to_string(),
+            "ok",
+        )
+        .await;
+        let row = packages::get_activation(&self.pool, activation_id)
+            .await
+            .map_err(|e| RpcError::Internal_with(format!("package set price: re-read: {e}")))?
             .ok_or(RpcError::Internal {
                 message: "activation vanished after write (concurrent delete?)".into(),
             })?;
@@ -2152,6 +2292,66 @@ pub(super) fn validate_check_items(raw: &str) -> Result<String, RpcError> {
     Ok(check_items_to_json(&out))
 }
 
+/// An amount and interval as every price path accepts them: the amount not
+/// negative, the interval trimmed and lower-cased (empty = none) and one the
+/// billing sweep can step. Re-checked on the node, not trusted: the request
+/// may come from a master of another build, and a bad interval stored here
+/// would silently stop that site's reminders.
+fn normalise_price(
+    price_minor: Option<i64>,
+    price_interval: Option<String>,
+) -> Result<(Option<i64>, Option<String>), RpcError> {
+    if price_minor.is_some_and(|m| m < 0) {
+        return Err(RpcError::Validation {
+            message: "price must not be negative".into(),
+        });
+    }
+    let interval = price_interval
+        .map(|i| i.trim().to_lowercase())
+        .filter(|i| !i.is_empty());
+    if interval
+        .as_deref()
+        .is_some_and(|iv| billing_interval_secs(iv).is_none())
+    {
+        return Err(RpcError::Validation {
+            message: "price interval must be monthly | quarterly | yearly".into(),
+        });
+    }
+    Ok((price_minor, interval))
+}
+
+/// A price of a site's own must be one somebody can be billed: an amount, an
+/// interval and a currency. Without any of them the card shows no price and
+/// the roster and the billing sweep skip the site, so the customer is never
+/// billed. Returning to the plan's price is not checked here: that is the
+/// plan's own price, whatever it is.
+fn require_billable(
+    price_minor: Option<i64>,
+    price_interval: Option<&str>,
+    price_currency: Option<&str>,
+) -> Result<(), RpcError> {
+    if price_currency.map_or(true, |c| c.trim().is_empty()) {
+        return Err(RpcError::Validation {
+            message: "This plan has no price or currency yet. Give the plan a price first, \
+                      then change it for this site."
+                .into(),
+        });
+    }
+    if price_minor.is_none() || price_interval.is_none() {
+        return Err(RpcError::Validation {
+            message: "A price of its own needs both an amount and how often it is billed.".into(),
+        });
+    }
+    Ok(())
+}
+
+/// A currency trimmed, empty = none.
+fn normalise_currency(price_currency: Option<String>) -> Option<String> {
+    price_currency
+        .map(|c| c.trim().to_string())
+        .filter(|c| !c.is_empty())
+}
+
 pub(super) fn package_input_to_new(input: PackageInput) -> hyperion_state::packages::NewPackage {
     hyperion_state::packages::NewPackage {
         name: input.name,
@@ -2211,6 +2411,7 @@ pub(super) fn activation_row_to_wire(
         price_minor: r.price_minor,
         price_currency: r.price_currency,
         price_interval: r.price_interval,
+        price_custom: r.price_custom,
         next_billing_at: r.next_billing_at,
         state: r.state,
         activated_at: r.activated_at,

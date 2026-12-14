@@ -1001,6 +1001,11 @@ pub struct HostingPackage {
     pub price_minor: Option<i64>,
     pub price_currency: Option<String>,
     pub price_interval: Option<String>,
+    /// `true` when the operator gave this site a price of its own instead of
+    /// the plan's. Re-pricing the plan for the sites on it skips such rows.
+    /// `#[serde(default)]`: an older node never stored one.
+    #[serde(default)]
+    pub price_custom: bool,
     /// Reminder clock, same meaning as `ProfileApply::next_billing_at`.
     pub next_billing_at: Option<i64>,
     pub state: PackageState,
@@ -1014,6 +1019,23 @@ pub struct HostingPackage {
 
 fn default_true() -> bool {
     true
+}
+
+/// A price of its own for one site's activation. The currency is not here on
+/// purpose: it stays the plan's.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct CustomPrice {
+    pub price_minor: Option<i64>,
+    pub price_interval: Option<String>,
+}
+
+/// The plan's own price, passed by the master when a site goes back to it: a
+/// worker node has no definitions table to look it up in.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct PlanPrice {
+    pub price_minor: Option<i64>,
+    pub price_currency: Option<String>,
+    pub price_interval: Option<String>,
 }
 
 impl HostingPackage {
@@ -1899,6 +1921,8 @@ mod tests {
             price_minor: Some(49_000),
             price_currency: Some("Kč".into()),
             price_interval: Some("monthly".into()),
+            // Non-default on purpose, so the round trip proves it is carried.
+            price_custom: true,
             next_billing_at: Some(1_800_000_000),
             state: PackageState::Active,
             activated_at: 1_700_000_000,

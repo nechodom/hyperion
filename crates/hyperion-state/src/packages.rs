@@ -164,6 +164,9 @@ pub struct HostingPackageRow {
     pub price_minor: Option<i64>,
     pub price_currency: Option<String>,
     pub price_interval: Option<String>,
+    /// The operator gave this site a price of its own instead of the plan's.
+    /// [`set_price`] skips such rows. See migration 095.
+    pub price_custom: bool,
     /// The bundle as it stood at activation. This — not the definition — is
     /// what the drift tick enforces and what a cancel reasons about, so the
     /// activation is self-contained and works on a worker node.
@@ -217,6 +220,9 @@ pub struct NewActivation {
     pub price_minor: Option<i64>,
     pub price_currency: Option<String>,
     pub price_interval: Option<String>,
+    /// `true` when the price above is the site's own, not the plan's. See
+    /// [`HostingPackageRow`].
+    pub price_custom: bool,
     pub features: PackageFeatures,
     pub next_billing_at: Option<i64>,
     pub prior_state_json: Option<String>,
@@ -423,7 +429,7 @@ const SELECT_ACTIVATIONS: &str =
             a.feat_backup_interval_days, a.feat_backup_keep_days, a.feat_backup_keep_last,
             a.feat_firewall_strict, a.feat_crs, a.feat_bruteforce,
             a.letters_lang, a.check_items, a.report_omit, a.valid_from,
-            a.enforcement_started
+            a.enforcement_started, a.price_custom
      FROM hosting_packages a";
 
 /// Raw activation row. A `FromRow` struct rather than a tuple: sqlx only
@@ -466,6 +472,7 @@ struct ActivationRowRaw {
     report_omit: String,
     valid_from: Option<i64>,
     enforcement_started: i64,
+    price_custom: i64,
 }
 
 fn map_activation(r: ActivationRowRaw) -> HostingPackageRow {
@@ -477,6 +484,7 @@ fn map_activation(r: ActivationRowRaw) -> HostingPackageRow {
         price_minor: r.price_minor,
         price_currency: r.price_currency,
         price_interval: r.price_interval,
+        price_custom: r.price_custom != 0,
         letters_lang: r.letters_lang,
         check_items: r.check_items,
         report_omit: r.report_omit,
@@ -521,11 +529,12 @@ pub async fn activate(pool: &SqlitePool, a: &NewActivation, now: i64) -> Result<
             feat_monitoring, feat_hardening, feat_backup_cadence, feat_report_cadence,
             feat_backup_interval_days, feat_backup_keep_days, feat_backup_keep_last,
             feat_firewall_strict, feat_crs, feat_bruteforce,
-            letters_lang, check_items, report_omit, valid_from, enforcement_started)
-           VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            letters_lang, check_items, report_omit, valid_from, enforcement_started,
+            price_custom)
+           VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            RETURNING id"#,
     )
-    // 25 placeholders (state / cancelled_at are literals), 25 binds.
+    // 27 placeholders (state / cancelled_at are literals), 27 binds.
     .bind(a.hosting_id.as_str())
     .bind(a.package_id)
     .bind(&a.package_name)
@@ -552,6 +561,7 @@ pub async fn activate(pool: &SqlitePool, a: &NewActivation, now: i64) -> Result<
     .bind(&a.report_omit)
     .bind(a.valid_from)
     .bind(a.enforcement_started as i64)
+    .bind(a.price_custom as i64)
     .fetch_one(pool)
     .await?;
     Ok(row.0)
@@ -771,7 +781,9 @@ pub async fn set_report_omit(
 /// scheduled is not moved. `interval_secs` is `None` exactly when
 /// `price_interval` is.
 ///
-/// Cancelled activations are left alone: their price is history.
+/// Cancelled activations are left alone: their price is history. So are
+/// activations with a price of their own (`price_custom`): the operator set
+/// that one site apart on purpose.
 pub async fn set_price(
     pool: &SqlitePool,
     package_id: i64,
@@ -787,7 +799,7 @@ pub async fn set_price(
                  WHEN ? IS NULL THEN NULL \
                  WHEN next_billing_at IS NULL THEN MAX(COALESCE(valid_from, 0), ?) + ? \
                  ELSE next_billing_at END \
-         WHERE package_id = ? AND state = 'active'",
+         WHERE package_id = ? AND state = 'active' AND price_custom = 0",
     )
     .bind(price_minor)
     .bind(price_currency)
@@ -800,6 +812,37 @@ pub async fn set_price(
     .await?
     .rows_affected();
     Ok(n)
+}
+
+/// Set one ACTIVE activation's price and reminder clock, and whether that
+/// price is the site's own (`custom = true`) or the plan's again (`false`).
+///
+/// `next_billing_at` is passed in rather than derived, as in
+/// [`set_valid_from`]. Returns `false` when the row is cancelled or absent:
+/// a cancelled activation's price is history.
+pub async fn set_activation_price(
+    pool: &SqlitePool,
+    id: i64,
+    price_minor: Option<i64>,
+    price_currency: Option<&str>,
+    price_interval: Option<&str>,
+    next_billing_at: Option<i64>,
+    custom: bool,
+) -> Result<bool, StateError> {
+    let r = sqlx::query(
+        "UPDATE hosting_packages SET price_minor = ?, price_currency = ?, price_interval = ?, \
+             next_billing_at = ?, price_custom = ? \
+         WHERE id = ? AND state = 'active'",
+    )
+    .bind(price_minor)
+    .bind(price_currency)
+    .bind(price_interval)
+    .bind(next_billing_at)
+    .bind(custom as i64)
+    .bind(id)
+    .execute(pool)
+    .await?;
+    Ok(r.rows_affected() > 0)
 }
 
 /// Move one ACTIVE activation's start date and re-aim its reminder clock.
@@ -1162,6 +1205,129 @@ mod tests {
         assert_eq!(row.next_billing_at, None);
     }
 
+    /// A site with a price of its own keeps it when the plan is re-priced for
+    /// everyone else.
+    #[tokio::test]
+    async fn set_price_skips_custom_priced_activations() {
+        let pool = fresh().await;
+        let plain = activate(&pool, &activation("h1", 7, 100), 0).await.unwrap();
+        let custom = activate(&pool, &activation("h2", 7, 100), 0).await.unwrap();
+        assert!(set_activation_price(
+            &pool,
+            custom,
+            Some(50_000),
+            Some("CZK"),
+            Some("monthly"),
+            Some(3_000),
+            true,
+        )
+        .await
+        .unwrap());
+
+        let n = set_price(
+            &pool,
+            7,
+            Some(99_000),
+            Some("CZK"),
+            Some("monthly"),
+            Some(30 * 86_400),
+            1_000,
+        )
+        .await
+        .unwrap();
+        assert_eq!(n, 1, "only the plan-priced activation moves");
+        let row = get_activation(&pool, plain).await.unwrap().unwrap();
+        assert_eq!(row.price_minor, Some(99_000));
+        assert!(!row.price_custom);
+        let row = get_activation(&pool, custom).await.unwrap().unwrap();
+        assert_eq!(row.price_minor, Some(50_000), "the own price is kept");
+        assert!(row.price_custom);
+        assert_eq!(row.next_billing_at, Some(3_000));
+    }
+
+    /// Setting one activation's price writes all four columns and the flag;
+    /// going back to the plan price clears the flag; a cancelled row is
+    /// history and stays as it was.
+    #[tokio::test]
+    async fn set_activation_price_sets_and_clears_custom() {
+        let pool = fresh().await;
+        let id = activate(&pool, &activation("h1", 7, 100), 0).await.unwrap();
+
+        assert!(set_activation_price(
+            &pool,
+            id,
+            Some(50_000),
+            Some("CZK"),
+            Some("yearly"),
+            Some(4_000),
+            true,
+        )
+        .await
+        .unwrap());
+        let row = get_activation(&pool, id).await.unwrap().unwrap();
+        assert_eq!(row.price_minor, Some(50_000));
+        assert_eq!(row.price_currency.as_deref(), Some("CZK"));
+        assert_eq!(row.price_interval.as_deref(), Some("yearly"));
+        assert_eq!(row.next_billing_at, Some(4_000));
+        assert!(row.price_custom);
+        assert_eq!(row.package_name, "pkg-7", "nothing else on the row moves");
+
+        assert!(set_activation_price(
+            &pool,
+            id,
+            Some(49_000),
+            Some("Kč"),
+            Some("monthly"),
+            Some(5_000),
+            false,
+        )
+        .await
+        .unwrap());
+        let row = get_activation(&pool, id).await.unwrap().unwrap();
+        assert_eq!(row.price_minor, Some(49_000));
+        assert_eq!(row.price_currency.as_deref(), Some("Kč"));
+        assert_eq!(row.price_interval.as_deref(), Some("monthly"));
+        assert_eq!(row.next_billing_at, Some(5_000));
+        assert!(!row.price_custom, "back on the plan price");
+
+        cancel(&pool, id, 6_000).await.unwrap();
+        let before = get_activation(&pool, id).await.unwrap().unwrap();
+        assert!(
+            !set_activation_price(&pool, id, Some(1), Some("EUR"), None, None, true)
+                .await
+                .unwrap(),
+            "a cancelled activation is not re-priced"
+        );
+        let after = get_activation(&pool, id).await.unwrap().unwrap();
+        assert_eq!(before, after, "a cancelled activation is history");
+        assert!(
+            !set_activation_price(&pool, 999, Some(1), None, None, None, true)
+                .await
+                .unwrap(),
+            "an absent activation"
+        );
+    }
+
+    #[tokio::test]
+    async fn activate_stores_custom_flag() {
+        let pool = fresh().await;
+        let id = activate(
+            &pool,
+            &NewActivation {
+                price_custom: true,
+                ..activation("h1", 7, 100)
+            },
+            0,
+        )
+        .await
+        .unwrap();
+        let row = get_activation(&pool, id).await.unwrap().unwrap();
+        assert!(row.price_custom);
+        let id = activate(&pool, &activation("h2", 7, 100), 0).await.unwrap();
+        let row = get_activation(&pool, id).await.unwrap().unwrap();
+        assert!(!row.price_custom);
+    }
+
     /// A definition's language must reach the sites ALREADY on it.
     ///
     /// Unlike the price and the bundle, which stay snapshotted because they are
@@ -1352,6 +1518,7 @@ mod tests {
             price_minor: Some(price_minor),
             price_currency: Some("Kč".into()),
             price_interval: Some("monthly".into()),
+            price_custom: false,
             // Non-empty on purpose, like the bundle below: a dropped bind
             // would leave it empty and a test that activated with "" could not
             // tell.

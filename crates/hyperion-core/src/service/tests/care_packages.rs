@@ -116,9 +116,15 @@ async fn a_plans_checklist_reaches_its_sites_and_survives_an_edit() {
     // than nothing — "0 of 0" would render as a finished month.
     assert_eq!(s.care_check_items(&detail.id).await.len(), 4);
 
-    s.package_activate(HostingSelector::Id(detail.id.clone()), pkg.id, None, None)
-        .await
-        .expect("activate");
+    s.package_activate(
+        HostingSelector::Id(detail.id.clone()),
+        pkg.id,
+        None,
+        None,
+        None,
+    )
+    .await
+    .expect("activate");
     let ids: Vec<String> = s
         .care_check_items(&detail.id)
         .await
@@ -190,10 +196,10 @@ async fn care_overview_carries_each_sites_agreed_price_and_dates() {
     let yearly = s.package_create(yearly).await.expect("yearly");
 
     let sel = HostingSelector::Id(detail.id.clone());
-    s.package_activate(sel.clone(), care.id, None, Some(now - 90 * 86_400))
+    s.package_activate(sel.clone(), care.id, None, Some(now - 90 * 86_400), None)
         .await
         .expect("care on");
-    s.package_activate(sel, yearly.id, None, None)
+    s.package_activate(sel, yearly.id, None, None, None)
         .await
         .expect("yearly on");
 
@@ -294,9 +300,15 @@ async fn care_overview_has_no_next_report_without_a_plan_selling_one() {
         .package_create(care_input("Care", PackageFeatures::default()))
         .await
         .expect("plan");
-    s.package_activate(HostingSelector::Id(detail.id.clone()), plan.id, None, None)
-        .await
-        .expect("on");
+    s.package_activate(
+        HostingSelector::Id(detail.id.clone()),
+        plan.id,
+        None,
+        None,
+        None,
+    )
+    .await
+    .expect("on");
     let rows = s.care_overview("2026-11".into()).await.expect("overview");
     assert_eq!(rows[0].next_report, None);
 }
@@ -332,6 +344,7 @@ async fn package_relist_moves_the_activations_this_node_owns() {
             price_minor: None,
             price_currency: None,
             price_interval: None,
+            price_custom: false,
             features: PackageFeatures::default(),
             next_billing_at: None,
             prior_state_json: None,
@@ -409,6 +422,7 @@ async fn package_reprice_moves_the_activations_this_node_owns() {
             price_minor: Some(49_000),
             price_currency: Some("Kč".into()),
             price_interval: Some("monthly".into()),
+            price_custom: false,
             features: PackageFeatures::default(),
             next_billing_at: Some(9_999_999_999),
             prior_state_json: None,
@@ -478,7 +492,13 @@ async fn activation_captures_prior_state_and_applies_the_bundle() {
     assert_eq!(def.active_count, 0);
 
     let act = s
-        .package_activate(HostingSelector::Id(detail.id.clone()), def.id, None, None)
+        .package_activate(
+            HostingSelector::Id(detail.id.clone()),
+            def.id,
+            None,
+            None,
+            None,
+        )
         .await
         .expect("activate");
 
@@ -533,7 +553,7 @@ async fn re_activating_a_held_package_reasserts_without_a_second_row() {
         .expect("define");
     let sel = HostingSelector::Id(detail.id.clone());
     let first = s
-        .package_activate(sel.clone(), def.id, None, None)
+        .package_activate(sel.clone(), def.id, None, None, None)
         .await
         .expect("activate");
 
@@ -543,7 +563,7 @@ async fn re_activating_a_held_package_reasserts_without_a_second_row() {
         .await
         .expect("drift");
     let again = s
-        .package_activate(sel.clone(), def.id, None, None)
+        .package_activate(sel.clone(), def.id, None, None, None)
         .await
         .expect("re-activate");
 
@@ -598,7 +618,7 @@ async fn cancel_restores_exactly_what_the_package_changed() {
         .expect("define");
     let sel = HostingSelector::Id(detail.id.clone());
     let act = s
-        .package_activate(sel.clone(), def.id, None, None)
+        .package_activate(sel.clone(), def.id, None, None, None)
         .await
         .expect("activate");
 
@@ -675,10 +695,10 @@ async fn cancel_leaves_a_feature_another_package_still_pays_for() {
         .expect("define watch");
     let sel = HostingSelector::Id(detail.id.clone());
     let act_plus = s
-        .package_activate(sel.clone(), plus.id, None, None)
+        .package_activate(sel.clone(), plus.id, None, None, None)
         .await
         .expect("activate plus");
-    s.package_activate(sel.clone(), watch.id, None, None)
+    s.package_activate(sel.clone(), watch.id, None, None, None)
         .await
         .expect("activate watch");
     assert!(monitoring_on(&pool, &detail.id).await);
@@ -724,7 +744,7 @@ async fn enforce_tick_puts_back_features_that_were_switched_off() {
         .await
         .expect("define");
     let sel = HostingSelector::Id(detail.id.clone());
-    s.package_activate(sel.clone(), def.id, None, None)
+    s.package_activate(sel.clone(), def.id, None, None, None)
         .await
         .expect("activate");
 
@@ -820,7 +840,7 @@ async fn firewall_package_enforces_warns_once_and_restores_exactly() {
         .await
         .expect("define");
     let act = s
-        .package_activate(sel.clone(), def.id, None, None)
+        .package_activate(sel.clone(), def.id, None, None, None)
         .await
         .expect("activate");
     let opts = s.get(sel.clone()).await.expect("get").vhost_options;
@@ -940,7 +960,7 @@ async fn enforce_tick_is_inert_without_packages_and_after_a_cancel() {
         .expect("define");
     let sel = HostingSelector::Id(detail.id.clone());
     let act = s
-        .package_activate(sel.clone(), def.id, None, None)
+        .package_activate(sel.clone(), def.id, None, None, None)
         .await
         .expect("activate");
     s.package_cancel(sel, act.id).await.expect("cancel");
@@ -975,7 +995,7 @@ async fn deleting_a_definition_keeps_the_activation_enforceable() {
         .expect("define");
     let sel = HostingSelector::Id(detail.id.clone());
     let act = s
-        .package_activate(sel.clone(), def.id, None, None)
+        .package_activate(sel.clone(), def.id, None, None, None)
         .await
         .expect("activate");
 
@@ -1040,7 +1060,7 @@ async fn packages_on_one_hosting_do_not_reach_another() {
         .await
         .expect("define");
     let act = s
-        .package_activate(HostingSelector::Id(a.id.clone()), def.id, None, None)
+        .package_activate(HostingSelector::Id(a.id.clone()), def.id, None, None, None)
         .await
         .expect("activate on a");
 
@@ -1121,7 +1141,7 @@ async fn a_backdated_plan_counts_reports_and_billing_from_its_date() {
     let started = now - 100 * 86_400;
 
     let act = s
-        .package_activate(sel.clone(), def.id, None, Some(started))
+        .package_activate(sel.clone(), def.id, None, Some(started), None)
         .await
         .expect("activate backdated");
     assert_eq!(act.valid_from, Some(started));
@@ -1182,7 +1202,7 @@ async fn a_future_plan_does_nothing_until_it_starts() {
     let start = now + 20 * 86_400;
 
     let act = s
-        .package_activate(sel.clone(), def.id, None, Some(start))
+        .package_activate(sel.clone(), def.id, None, Some(start), None)
         .await
         .expect("activate for the future");
     assert!(act.is_pending());
@@ -1213,7 +1233,7 @@ async fn a_future_plan_does_nothing_until_it_starts() {
         .is_empty());
     // …and re-activating it must not start it early.
     let again = s
-        .package_activate(sel.clone(), def.id, None, None)
+        .package_activate(sel.clone(), def.id, None, None, None)
         .await
         .expect("re-activate");
     assert_eq!(again.id, act.id);
@@ -1277,7 +1297,13 @@ async fn cancelling_a_waiting_plan_restores_nothing() {
         .expect("define");
     let sel = HostingSelector::Id(detail.id.clone());
     let act = s
-        .package_activate(sel.clone(), def.id, None, Some(now_secs() + 5 * 86_400))
+        .package_activate(
+            sel.clone(),
+            def.id,
+            None,
+            Some(now_secs() + 5 * 86_400),
+            None,
+        )
         .await
         .expect("activate");
     s.package_cancel(sel, act.id).await.expect("cancel");
@@ -1320,7 +1346,7 @@ async fn changing_a_start_date_follows_the_rules() {
 
     // In force → backdate: fine, and it re-aims the billing clock.
     let act = s
-        .package_activate(sel.clone(), def.id, None, None)
+        .package_activate(sel.clone(), def.id, None, None, None)
         .await
         .expect("activate");
     assert_eq!(act.valid_from, None);
@@ -1368,7 +1394,7 @@ async fn changing_a_start_date_follows_the_rules() {
     // Waiting → later: fine. Waiting → today: starts at once.
     s.package_cancel(sel.clone(), act.id).await.expect("cancel");
     let waiting = s
-        .package_activate(sel.clone(), def.id, None, Some(now + 30 * 86_400))
+        .package_activate(sel.clone(), def.id, None, Some(now + 30 * 86_400), None)
         .await
         .expect("activate for later");
     assert!(waiting.is_pending());
@@ -1425,7 +1451,7 @@ async fn a_plans_report_sections_follow_an_edit() {
         .await
         .expect("define");
     let sel = HostingSelector::Id(detail.id.clone());
-    s.package_activate(sel.clone(), def.id, None, None)
+    s.package_activate(sel.clone(), def.id, None, None, None)
         .await
         .expect("activate");
     let omit_now = || async {
@@ -1508,7 +1534,7 @@ async fn two_plans_send_every_section_either_includes() {
         .await
         .unwrap();
     for id in [a.id, b.id, c.id] {
-        s.package_activate(sel.clone(), id, None, None)
+        s.package_activate(sel.clone(), id, None, None, None)
             .await
             .expect("activate");
     }
@@ -1573,9 +1599,15 @@ async fn crs_plan_installs_the_missing_engine_rate_limited() {
         ))
         .await
         .expect("define");
-    s.package_activate(HostingSelector::Id(detail.id.clone()), def.id, None, None)
-        .await
-        .expect("activate");
+    s.package_activate(
+        HostingSelector::Id(detail.id.clone()),
+        def.id,
+        None,
+        None,
+        None,
+    )
+    .await
+    .expect("activate");
 
     // Wanted and missing: an attempt, stamped.
     s.package_crs_engine_ensure().await;
@@ -1615,4 +1647,668 @@ async fn crs_plan_installs_the_missing_engine_rate_limited() {
         .expect("seed");
     assert!(!s.package_crs_engine_ensure().await);
     assert_eq!(stamp().await, Some(old));
+}
+
+// ============================================================
+//  A price of its own for one site's plan.
+// ============================================================
+
+fn custom(price_minor: i64, interval: &str) -> hyperion_types::CustomPrice {
+    hyperion_types::CustomPrice {
+        price_minor: Some(price_minor),
+        price_interval: Some(interval.into()),
+    }
+}
+
+/// The plan every custom-price test sells: 990 CZK a month.
+async fn czk_plan(s: &HostingService<MockAdapterPort>) -> ServicePackage {
+    s.package_create(PackageInput {
+        price_minor: Some(99_000),
+        price_currency: Some("CZK".into()),
+        price_interval: Some("monthly".into()),
+        ..care_input("Péče", PackageFeatures::default())
+    })
+    .await
+    .expect("define")
+}
+
+fn quarter() -> i64 {
+    hyperion_types::billing_interval_secs("quarterly").expect("quarterly")
+}
+
+#[tokio::test]
+async fn activate_with_custom_price_stores_it_and_marks_custom() {
+    let pool = open_memory().await.expect("open");
+    let s = svc(pool.clone(), package_mocks());
+    let detail = hosting_for_packages(&s, "vlastni.cz").await;
+    let def = czk_plan(&s).await;
+    let before = now_secs();
+    let act = s
+        .package_activate(
+            HostingSelector::Id(detail.id.clone()),
+            def.id,
+            None,
+            None,
+            Some(custom(50_000, " Quarterly ")),
+        )
+        .await
+        .expect("activate");
+    let after = now_secs();
+    assert_eq!(act.price_minor, Some(50_000));
+    assert_eq!(
+        act.price_currency.as_deref(),
+        Some("CZK"),
+        "the plan's currency"
+    );
+    assert_eq!(act.price_interval.as_deref(), Some("quarterly"));
+    assert!(act.price_custom);
+    let next = act.next_billing_at.expect("a clock");
+    assert!(
+        (before + quarter()..=after + quarter()).contains(&next),
+        "one quarter after the start, not one month: {next}"
+    );
+}
+
+#[tokio::test]
+async fn activate_pending_plan_with_custom_price_enforces_nothing() {
+    let pool = open_memory().await.expect("open");
+    let s = svc(pool.clone(), package_mocks());
+    let detail = hosting_for_packages(&s, "pozdeji.cz").await;
+    let def = czk_plan(&s).await;
+    let start = now_secs() + 10 * 86_400;
+    let act = s
+        .package_activate(
+            HostingSelector::Id(detail.id.clone()),
+            def.id,
+            None,
+            Some(start),
+            Some(custom(50_000, "quarterly")),
+        )
+        .await
+        .expect("activate for later");
+    assert!(act.is_pending());
+    assert_eq!(act.price_minor, Some(50_000));
+    assert!(act.price_custom);
+    assert_eq!(act.next_billing_at, Some(start + quarter()));
+}
+
+#[tokio::test]
+async fn set_price_amount_only_keeps_the_clock() {
+    let pool = open_memory().await.expect("open");
+    let s = svc(pool.clone(), package_mocks());
+    let detail = hosting_for_packages(&s, "castka.cz").await;
+    let def = czk_plan(&s).await;
+    let sel = HostingSelector::Id(detail.id.clone());
+    let act = s
+        .package_activate(sel.clone(), def.id, None, None, None)
+        .await
+        .expect("activate");
+    assert!(!act.price_custom);
+    let got = s
+        .package_set_price(sel, act.id, Some(custom(30_000, "monthly")), None)
+        .await
+        .expect("set price");
+    assert_eq!(got.price_minor, Some(30_000));
+    assert_eq!(got.price_currency.as_deref(), Some("CZK"));
+    assert_eq!(got.price_interval.as_deref(), Some("monthly"));
+    assert!(got.price_custom);
+    assert_eq!(
+        got.next_billing_at, act.next_billing_at,
+        "same interval, same clock"
+    );
+}
+
+#[tokio::test]
+async fn set_price_interval_change_reaims_the_clock() {
+    let pool = open_memory().await.expect("open");
+    let s = svc(pool.clone(), package_mocks());
+    let detail = hosting_for_packages(&s, "obdobi.cz").await;
+    let def = czk_plan(&s).await;
+    let sel = HostingSelector::Id(detail.id.clone());
+    let start = now_secs() - 40 * 86_400;
+    let act = s
+        .package_activate(sel.clone(), def.id, None, Some(start), None)
+        .await
+        .expect("activate");
+    let got = s
+        .package_set_price(sel.clone(), act.id, Some(custom(900_000, "yearly")), None)
+        .await
+        .expect("set price");
+    let year = hyperion_types::billing_interval_secs("yearly").expect("yearly");
+    assert_eq!(got.price_interval.as_deref(), Some("yearly"));
+    assert_eq!(
+        got.next_billing_at,
+        Some(start + year),
+        "counted from the term's start"
+    );
+
+    // No interval at all is a price nobody is billed: refused, nothing moves.
+    let err = s
+        .package_set_price(
+            sel,
+            act.id,
+            Some(hyperion_types::CustomPrice {
+                price_minor: Some(100_000),
+                price_interval: Some("  ".into()),
+            }),
+            None,
+        )
+        .await
+        .expect_err("a price without an interval");
+    assert!(
+        matches!(&err, RpcError::Validation { message } if message == NEEDS_BOTH),
+        "{err}"
+    );
+    let row = hyperion_state::packages::get_activation(&pool, act.id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(row.price_interval.as_deref(), Some("yearly"));
+    assert_eq!(row.next_billing_at, Some(start + year));
+}
+
+const NO_CURRENCY: &str = "This plan has no price or currency yet. Give the plan a price first, \
+                           then change it for this site.";
+const NEEDS_BOTH: &str = "A price of its own needs both an amount and how often it is billed.";
+
+/// A custom price nobody can be billed for is refused at activation: no
+/// currency on the plan, or no amount / no interval in the result.
+#[tokio::test]
+async fn activate_refuses_an_unbillable_custom_price() {
+    let pool = open_memory().await.expect("open");
+    let s = svc(pool.clone(), package_mocks());
+    let detail = hosting_for_packages(&s, "bezmeny.cz").await;
+    let sel = HostingSelector::Id(detail.id.clone());
+    // A plan with an amount but no currency.
+    let no_cur = s
+        .package_create(PackageInput {
+            price_minor: Some(99_000),
+            price_currency: None,
+            price_interval: Some("monthly".into()),
+            ..care_input("Bez měny", PackageFeatures::default())
+        })
+        .await
+        .expect("define");
+    let err = s
+        .package_activate(
+            sel.clone(),
+            no_cur.id,
+            None,
+            None,
+            Some(custom(50_000, "monthly")),
+        )
+        .await
+        .expect_err("no currency");
+    assert!(
+        matches!(&err, RpcError::Validation { message } if message == NO_CURRENCY),
+        "{err}"
+    );
+    // A priced plan, but the custom price has no interval / no amount.
+    let def = czk_plan(&s).await;
+    for c in [
+        hyperion_types::CustomPrice {
+            price_minor: Some(50_000),
+            price_interval: None,
+        },
+        hyperion_types::CustomPrice {
+            price_minor: None,
+            price_interval: Some("monthly".into()),
+        },
+    ] {
+        let err = s
+            .package_activate(sel.clone(), def.id, None, None, Some(c))
+            .await
+            .expect_err("half a price");
+        assert!(
+            matches!(&err, RpcError::Validation { message } if message == NEEDS_BOTH),
+            "{err}"
+        );
+    }
+    assert!(
+        hyperion_state::packages::list_for_hosting(&pool, &detail.id)
+            .await
+            .expect("held")
+            .is_empty(),
+        "nothing written"
+    );
+    // The plan's own price on the currency-less plan is still allowed.
+    s.package_activate(sel, no_cur.id, None, None, None)
+        .await
+        .expect("plan price is not subject to the rule");
+}
+
+/// Same rule on set price: the row's currency must exist, and the result
+/// must have an amount and an interval. Going back to the plan's price is not
+/// subject to it.
+#[tokio::test]
+async fn set_price_refuses_an_unbillable_custom_price() {
+    let pool = open_memory().await.expect("open");
+    let s = svc(pool.clone(), package_mocks());
+    let detail = hosting_for_packages(&s, "nebilovano.cz").await;
+    let sel = HostingSelector::Id(detail.id.clone());
+    let no_cur = s
+        .package_create(PackageInput {
+            price_minor: Some(99_000),
+            price_currency: None,
+            price_interval: Some("monthly".into()),
+            ..care_input("Bez měny", PackageFeatures::default())
+        })
+        .await
+        .expect("define");
+    let act = s
+        .package_activate(sel.clone(), no_cur.id, None, None, None)
+        .await
+        .expect("activate");
+    let err = s
+        .package_set_price(sel.clone(), act.id, Some(custom(50_000, "monthly")), None)
+        .await
+        .expect_err("no currency on the row");
+    assert!(
+        matches!(&err, RpcError::Validation { message } if message == NO_CURRENCY),
+        "{err}"
+    );
+    let row = hyperion_state::packages::get_activation(&pool, act.id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(row.price_minor, Some(99_000));
+    assert!(!row.price_custom);
+    // Back to the plan's price: allowed even without a currency.
+    s.package_set_price(
+        sel.clone(),
+        act.id,
+        None,
+        Some(hyperion_types::PlanPrice {
+            price_minor: Some(99_000),
+            price_currency: None,
+            price_interval: Some("monthly".into()),
+        }),
+    )
+    .await
+    .expect("back to the plan");
+
+    let def = czk_plan(&s).await;
+    let act = s
+        .package_activate(sel.clone(), def.id, None, None, None)
+        .await
+        .expect("activate priced");
+    let err = s
+        .package_set_price(
+            sel,
+            act.id,
+            Some(hyperion_types::CustomPrice {
+                price_minor: None,
+                price_interval: Some("yearly".into()),
+            }),
+            None,
+        )
+        .await
+        .expect_err("no amount");
+    assert!(
+        matches!(&err, RpcError::Validation { message } if message == NEEDS_BOTH),
+        "{err}"
+    );
+}
+
+/// A row with an interval but no clock (e.g. written before the clock
+/// existed) gets one when its price is set, even on the same interval.
+#[tokio::test]
+async fn set_price_same_interval_starts_a_missing_clock() {
+    let pool = open_memory().await.expect("open");
+    let s = svc(pool.clone(), package_mocks());
+    let detail = hosting_for_packages(&s, "hodiny.cz").await;
+    let start = now_secs() - 10 * 86_400;
+    let id = hyperion_state::packages::activate(
+        &pool,
+        &hyperion_state::packages::NewActivation {
+            report_omit: String::new(),
+            valid_from: Some(start),
+            enforcement_started: true,
+            hosting_id: detail.id.clone(),
+            package_id: 42,
+            package_name: "Péče".into(),
+            letters_lang: "cs".into(),
+            check_items: String::new(),
+            price_minor: Some(99_000),
+            price_currency: Some("CZK".into()),
+            price_interval: Some("monthly".into()),
+            price_custom: false,
+            features: PackageFeatures::default(),
+            next_billing_at: None,
+            prior_state_json: None,
+        },
+        0,
+    )
+    .await
+    .expect("activate");
+    let got = s
+        .package_set_price(
+            HostingSelector::Id(detail.id.clone()),
+            id,
+            Some(custom(50_000, "monthly")),
+            None,
+        )
+        .await
+        .expect("set price");
+    let month = hyperion_types::billing_interval_secs("monthly").expect("monthly");
+    assert_eq!(got.next_billing_at, Some(start + month), "clock computed");
+}
+
+/// An activation with no currency of its own takes the plan's from
+/// `plan_price` and stores it; one with a currency keeps it whatever the plan
+/// now says; with neither the price is refused.
+#[tokio::test]
+async fn set_price_takes_the_plans_currency_only_when_the_row_has_none() {
+    let pool = open_memory().await.expect("open");
+    let s = svc(pool.clone(), package_mocks());
+    let detail = hosting_for_packages(&s, "mena.cz").await;
+    let sel = HostingSelector::Id(detail.id.clone());
+    let activate = |currency: Option<&str>| hyperion_state::packages::NewActivation {
+        report_omit: String::new(),
+        valid_from: None,
+        enforcement_started: true,
+        hosting_id: detail.id.clone(),
+        package_id: 42,
+        package_name: "Péče".into(),
+        letters_lang: "cs".into(),
+        check_items: String::new(),
+        price_minor: Some(99_000),
+        price_currency: currency.map(str::to_string),
+        price_interval: Some("monthly".into()),
+        price_custom: false,
+        features: PackageFeatures::default(),
+        next_billing_at: None,
+        prior_state_json: None,
+    };
+    let plan = |currency: Option<&str>| hyperion_types::PlanPrice {
+        price_minor: Some(99_000),
+        price_currency: currency.map(str::to_string),
+        price_interval: Some("monthly".into()),
+    };
+
+    // No currency on the row, the plan has one: stored with the custom price.
+    let id = hyperion_state::packages::activate(&pool, &activate(None), 0)
+        .await
+        .expect("activate");
+    let got = s
+        .package_set_price(
+            sel.clone(),
+            id,
+            Some(custom(50_000, "monthly")),
+            Some(plan(Some(" CZK "))),
+        )
+        .await
+        .expect("set price with the plan's currency");
+    assert!(got.price_custom);
+    assert_eq!(got.price_minor, Some(50_000));
+    let row = hyperion_state::packages::get_activation(&pool, id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(row.price_currency.as_deref(), Some("CZK"), "now on the row");
+    s.package_cancel(sel.clone(), id).await.expect("cancel");
+
+    // The row's own currency wins over whatever the plan says now.
+    let id = hyperion_state::packages::activate(&pool, &activate(Some("Kč")), 0)
+        .await
+        .expect("activate");
+    let got = s
+        .package_set_price(
+            sel.clone(),
+            id,
+            Some(custom(50_000, "monthly")),
+            Some(plan(Some("EUR"))),
+        )
+        .await
+        .expect("set price");
+    assert_eq!(got.price_currency.as_deref(), Some("Kč"));
+    s.package_cancel(sel.clone(), id).await.expect("cancel");
+
+    // No currency anywhere: refused, nothing moves.
+    let id = hyperion_state::packages::activate(&pool, &activate(None), 0)
+        .await
+        .expect("activate");
+    let err = s
+        .package_set_price(
+            sel.clone(),
+            id,
+            Some(custom(50_000, "monthly")),
+            Some(plan(None)),
+        )
+        .await
+        .expect_err("no currency anywhere");
+    assert!(
+        matches!(&err, RpcError::Validation { message } if message == NO_CURRENCY),
+        "{err}"
+    );
+    let err = s
+        .package_set_price(sel, id, Some(custom(50_000, "monthly")), None)
+        .await
+        .expect_err("no currency, no plan price");
+    assert!(
+        matches!(&err, RpcError::Validation { message } if message == NO_CURRENCY),
+        "{err}"
+    );
+    let row = hyperion_state::packages::get_activation(&pool, id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(row.price_minor, Some(99_000));
+    assert!(!row.price_custom);
+    assert!(row.price_currency.is_none());
+}
+
+/// The audit says which currency the price was in, before and after.
+#[tokio::test]
+async fn set_price_audit_carries_the_currency() {
+    let pool = open_memory().await.expect("open");
+    let s = svc(pool.clone(), package_mocks());
+    let detail = hosting_for_packages(&s, "zaznam.cz").await;
+    let def = czk_plan(&s).await;
+    let sel = HostingSelector::Id(detail.id.clone());
+    let act = s
+        .package_activate(sel.clone(), def.id, None, None, None)
+        .await
+        .expect("activate");
+    s.package_set_price(sel, act.id, Some(custom(30_000, "monthly")), None)
+        .await
+        .expect("set price");
+    let entry = hyperion_state::audit::list(&pool, 1000)
+        .await
+        .expect("audit")
+        .into_iter()
+        .find(|e| e.action == "package.set_price")
+        .expect("an audit row");
+    let v: serde_json::Value = serde_json::from_str(&entry.payload_json).expect("json");
+    assert_eq!(v["old_price_currency"], "CZK");
+    assert_eq!(v["price_currency"], "CZK");
+    assert_eq!(v["old_price_minor"], 99_000);
+    assert_eq!(v["price_minor"], 30_000);
+}
+
+#[tokio::test]
+async fn set_price_back_to_plan_uses_the_passed_plan_price() {
+    let pool = open_memory().await.expect("open");
+    let s = svc(pool.clone(), package_mocks());
+    let detail = hosting_for_packages(&s, "zpet.cz").await;
+    // The definition lives on the master: this node has no row for id 42.
+    let id = hyperion_state::packages::activate(
+        &pool,
+        &hyperion_state::packages::NewActivation {
+            report_omit: String::new(),
+            valid_from: None,
+            enforcement_started: true,
+            hosting_id: detail.id.clone(),
+            package_id: 42,
+            package_name: "Péče".into(),
+            letters_lang: "cs".into(),
+            check_items: String::new(),
+            price_minor: Some(50_000),
+            price_currency: Some("CZK".into()),
+            price_interval: Some("monthly".into()),
+            price_custom: true,
+            features: PackageFeatures::default(),
+            next_billing_at: Some(9_999_999_999),
+            prior_state_json: None,
+        },
+        0,
+    )
+    .await
+    .expect("activate");
+    let sel = HostingSelector::Id(detail.id.clone());
+
+    // Without the plan's price and without the definition there is nothing
+    // to go back to.
+    let err = s
+        .package_set_price(sel.clone(), id, None, None)
+        .await
+        .expect_err("no plan price to return to");
+    assert!(err.to_string().contains("no longer exists"), "{err}");
+
+    let got = s
+        .package_set_price(
+            sel,
+            id,
+            None,
+            Some(hyperion_types::PlanPrice {
+                price_minor: Some(99_000),
+                price_currency: Some("CZK".into()),
+                price_interval: Some("monthly".into()),
+            }),
+        )
+        .await
+        .expect("back to the plan");
+    assert_eq!(got.price_minor, Some(99_000));
+    assert_eq!(got.price_currency.as_deref(), Some("CZK"));
+    assert_eq!(got.price_interval.as_deref(), Some("monthly"));
+    assert!(!got.price_custom);
+    assert_eq!(
+        got.next_billing_at,
+        Some(9_999_999_999),
+        "same interval, same clock"
+    );
+}
+
+#[tokio::test]
+async fn set_price_refuses_negative_amount_and_bad_interval() {
+    let pool = open_memory().await.expect("open");
+    let s = svc(pool.clone(), package_mocks());
+    let detail = hosting_for_packages(&s, "spatne.cz").await;
+    let def = czk_plan(&s).await;
+    let sel = HostingSelector::Id(detail.id.clone());
+    let act = s
+        .package_activate(sel.clone(), def.id, None, None, None)
+        .await
+        .expect("activate");
+    let err = s
+        .package_set_price(sel.clone(), act.id, Some(custom(-1, "monthly")), None)
+        .await
+        .expect_err("negative");
+    assert!(err.to_string().contains("must not be negative"), "{err}");
+    let err = s
+        .package_set_price(sel.clone(), act.id, Some(custom(1, "weekly")), None)
+        .await
+        .expect_err("weekly");
+    assert!(
+        err.to_string().contains("monthly | quarterly | yearly"),
+        "{err}"
+    );
+    // Activation validates the same way, before anything is written.
+    s.package_cancel(sel.clone(), act.id).await.expect("cancel");
+    assert!(s
+        .package_activate(sel.clone(), def.id, None, None, Some(custom(1, "weekly")))
+        .await
+        .is_err());
+    assert!(
+        hyperion_state::packages::list_for_hosting(&pool, &detail.id)
+            .await
+            .expect("held")
+            .is_empty()
+    );
+    let row = hyperion_state::packages::get_activation(&pool, act.id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(row.price_minor, Some(99_000), "nothing changed");
+    assert!(!row.price_custom);
+}
+
+#[tokio::test]
+async fn set_price_refuses_another_hostings_activation() {
+    let pool = open_memory().await.expect("open");
+    let s = svc(pool.clone(), package_mocks_two_sites());
+    s.create(req_no_db("prvni.cz")).await.expect("create");
+    s.create(req_no_db("druhy.cz")).await.expect("create other");
+    let one = HostingSelector::Domain(Domain::parse("prvni.cz").expect("parse"));
+    let two = HostingSelector::Domain(Domain::parse("druhy.cz").expect("parse"));
+    let def = czk_plan(&s).await;
+    let act = s
+        .package_activate(one, def.id, None, None, None)
+        .await
+        .expect("activate");
+    let err = s
+        .package_set_price(two, act.id, Some(custom(1, "monthly")), None)
+        .await
+        .expect_err("another site's plan");
+    assert!(matches!(err, RpcError::NotFound { .. }), "{err}");
+    let row = hyperion_state::packages::get_activation(&pool, act.id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(row.price_minor, Some(99_000));
+}
+
+#[tokio::test]
+async fn set_price_refuses_cancelled_activation() {
+    let pool = open_memory().await.expect("open");
+    let s = svc(pool.clone(), package_mocks());
+    let detail = hosting_for_packages(&s, "zruseno.cz").await;
+    let def = czk_plan(&s).await;
+    let sel = HostingSelector::Id(detail.id.clone());
+    let act = s
+        .package_activate(sel.clone(), def.id, None, None, None)
+        .await
+        .expect("activate");
+    s.package_cancel(sel.clone(), act.id).await.expect("cancel");
+    let err = s
+        .package_set_price(sel, act.id, Some(custom(1, "monthly")), None)
+        .await
+        .expect_err("cancelled");
+    assert!(matches!(err, RpcError::Conflict { .. }), "{err}");
+}
+
+/// The bulk re-price is for sites on the plan's price; a site with a price
+/// of its own keeps it.
+#[tokio::test]
+async fn reprice_leaves_custom_priced_site_alone() {
+    let pool = open_memory().await.expect("open");
+    let s = svc(pool.clone(), package_mocks());
+    let detail = hosting_for_packages(&s, "sleva.cz").await;
+    let def = czk_plan(&s).await;
+    let act = s
+        .package_activate(
+            HostingSelector::Id(detail.id.clone()),
+            def.id,
+            None,
+            None,
+            Some(custom(50_000, "monthly")),
+        )
+        .await
+        .expect("activate");
+    let n = s
+        .package_reprice(
+            def.id,
+            Some(120_000),
+            Some("CZK".into()),
+            Some("monthly".into()),
+        )
+        .await
+        .expect("reprice");
+    assert_eq!(n, 0);
+    let row = hyperion_state::packages::get_activation(&pool, act.id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(row.price_minor, Some(50_000));
+    assert!(row.price_custom);
 }

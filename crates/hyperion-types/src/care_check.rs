@@ -609,6 +609,7 @@ mod tests {
             price_minor: m,
             currency: "Kč".into(),
             interval: iv.into(),
+            custom: false,
         };
         assert_eq!(c(49_000, "monthly").monthly_minor(), Some(49_000));
         assert_eq!(c(30_000, "quarterly").monthly_minor(), Some(10_000));
@@ -1247,6 +1248,9 @@ pub struct CareCharge {
     pub currency: String,
     /// `monthly` / `quarterly` / `yearly`.
     pub interval: String,
+    /// The site's own price rather than the plan's.
+    #[serde(default)]
+    pub custom: bool,
 }
 
 impl CareCharge {
