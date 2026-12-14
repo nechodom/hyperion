@@ -1428,8 +1428,8 @@ pub struct ActivateForm {
 /// or `None` when it says nothing the plan does not already say. An empty
 /// field takes the plan's value, so typing only an amount keeps the plan's
 /// interval and the other way round. The currency is never here: it stays
-/// the plan's (`currency`: the plan's at activation, the activation row's on a
-/// price change).
+/// the plan's (`currency`: the plan's at activation, `price_change_currency`'s
+/// on a price change).
 ///
 /// A price of its own must be billable — an amount, an interval and a
 /// currency — or the site shows no price and is never billed.
@@ -1679,6 +1679,40 @@ fn set_price_outcome(
     }
 }
 
+/// The currency a price change is checked in: the activation's own, or the
+/// plan's when an older activation was stored without one. The node resolves
+/// it the same way and stores it, and never lets the plan's replace one the
+/// site already has.
+fn price_change_currency<'a>(
+    activation: Option<&'a str>,
+    plan: Option<&'a ServicePackage>,
+) -> Option<&'a str> {
+    activation
+        .filter(|c| !c.trim().is_empty())
+        .or_else(|| plan.and_then(|p| p.price_currency.as_deref()))
+        .filter(|c| !c.trim().is_empty())
+}
+
+/// The site's activations for a price change, or the card's error.
+///
+/// Unlike `fetch_activations`, a node that answered with a refusal is not
+/// "did not answer": the operator needs its words to act on them.
+fn price_change_activations(
+    resp: Result<RpcResponse, crate::dispatcher::DispatchError>,
+) -> Result<Vec<HostingPackage>, String> {
+    match resp {
+        Ok(RpcResponse::PackageActivations(v)) => Ok(v),
+        Ok(RpcResponse::Error(e)) => Err(format!(
+            "The price was not changed. The server that owns this site answered: {e}"
+        )),
+        Ok(_) => Err("The price was not changed: unexpected response.".into()),
+        Err(e) => Err(format!(
+            "The price was not changed. The server that owns this site could not be \
+             reached: {e}"
+        )),
+    }
+}
+
 /// POST /hostings/packages/price — give one site's plan a price of its own,
 /// or put it back on the plan's.
 ///
@@ -1702,23 +1736,22 @@ pub async fn post_set_price(
         Err(r) => return Ok(r),
     };
     // The plan and the currency come from the site's OWN activation, read off
-    // the owning node — never from the form, which anyone can edit to point
-    // at a cheaper plan's price.
+    // the owning node (the currency from its plan only when the row has none)
+    // — never from the form, which anyone can edit to point at a cheaper
+    // plan's price.
     let owner = owner_node(&state, &form.selector).await;
-    let Some(held) = fetch_activations(&state, sel.clone(), owner.as_deref()).await else {
-        return render_card(
-            &state,
-            &ctx,
-            form.selector,
-            None,
-            Some(
-                "The server that owns this site did not answer, so the price was not changed. \
-                 Try again."
-                    .into(),
-            ),
-            None,
-        )
-        .await;
+    let resp = crate::dispatcher::dispatch_to_node(
+        &state,
+        owner.as_deref(),
+        Request::PackageActivations {
+            sel: sel.clone(),
+            history: false,
+        },
+    )
+    .await;
+    let held = match price_change_activations(resp) {
+        Ok(v) => v,
+        Err(e) => return render_card(&state, &ctx, form.selector, None, Some(e), None).await,
     };
     let Some(activation) = held.into_iter().find(|a| a.id == form.activation_id) else {
         let e = hyperion_rpc::RpcError::NotFound {
@@ -1760,7 +1793,7 @@ pub async fn post_set_price(
             &form.price,
             &form.price_interval,
             def.as_ref(),
-            activation.price_currency.as_deref(),
+            price_change_currency(activation.price_currency.as_deref(), def.as_ref()),
         ) {
             Ok(c) => c,
             Err(e) => return render_card(&state, &ctx, form.selector, None, Some(e), None).await,
@@ -4337,6 +4370,64 @@ mod tests {
             set_price_outcome(Ok(RpcResponse::PackageSetPrice(activation(true))), false);
         assert!(error.is_none());
         assert!(flash.is_some_and(|f| f.contains("500.00 Kč/month")));
+    }
+
+    /// The activation's own currency wins; the plan's fills in only for an
+    /// older activation stored without one.
+    #[test]
+    fn price_change_currency_prefers_the_activation() {
+        let plan = priced_plan(99_000, "monthly");
+        let mut eur = plan.clone();
+        eur.price_currency = Some("EUR".into());
+        assert_eq!(price_change_currency(Some("Kč"), Some(&eur)), Some("Kč"));
+        assert_eq!(
+            price_change_currency(None, Some(&eur)),
+            Some("EUR"),
+            "no currency of its own"
+        );
+        assert_eq!(price_change_currency(Some("  "), Some(&eur)), Some("EUR"));
+        let mut no_cur = plan;
+        no_cur.price_currency = Some(" ".into());
+        assert_eq!(price_change_currency(None, Some(&no_cur)), None);
+        assert_eq!(price_change_currency(None, None), None);
+        assert_eq!(price_change_currency(Some("Kč"), None), Some("Kč"));
+    }
+
+    /// A node that answered with a refusal is quoted, not reported as silent;
+    /// one that could not be reached says so.
+    #[test]
+    fn price_change_activations_says_what_the_node_did() {
+        assert_eq!(
+            price_change_activations(Ok(RpcResponse::PackageActivations(vec![activation(false)])))
+                .map(|v| v.len()),
+            Ok(1)
+        );
+        let err =
+            price_change_activations(Ok(RpcResponse::Error(hyperion_rpc::RpcError::Validation {
+                message: "the site is in the trash".into(),
+            })))
+            .expect_err("a refusal");
+        assert!(
+            err.starts_with("The price was not changed. The server that owns this site answered: ")
+                && err.contains("the site is in the trash"),
+            "{err}"
+        );
+        let err =
+            price_change_activations(Err(crate::dispatcher::DispatchError::NodeUnreachable {
+                node_id: "w1".into(),
+                kind: "timeout".into(),
+            }))
+            .expect_err("unreachable");
+        assert!(
+            err.starts_with(
+                "The price was not changed. The server that owns this site could not be \
+                 reached: "
+            ) && err.contains("w1"),
+            "{err}"
+        );
+        assert!(price_change_activations(Ok(RpcResponse::HostingDelete))
+            .expect_err("odd answer")
+            .contains("unexpected response"));
     }
 
     /// The custom-priced row shows its mark, the plan's own price beside it

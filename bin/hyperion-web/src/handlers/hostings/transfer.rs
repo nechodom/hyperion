@@ -218,6 +218,155 @@ pub(super) fn carry_report_text(lines: &[String]) -> String {
     lines.iter().map(|l| format!("{l}\n")).collect()
 }
 
+/// A care plan that landed on the target without its custom-price mark.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct LostCustomPrice {
+    pub(super) package_name: String,
+    /// The activation on the TARGET to put the mark back on.
+    pub(super) target_activation_id: i64,
+    /// The source's price, sent back as the custom price so the amount is
+    /// the one the customer agreed to, whatever the target now holds.
+    pub(super) custom: hyperion_types::CustomPrice,
+    pub(super) pretty_price: String,
+}
+
+/// The source's custom-priced plans that the target holds without the mark.
+///
+/// A target older than the mark skips the manifest field and stores the plan
+/// on the plan's terms, so the next bulk re-price of the plan would overwrite
+/// the site's price. Matched by plan id: names are snapshots and can repeat.
+/// A plan the target does not hold at all is the importer's own "NOT carried"
+/// line, not this.
+pub(super) fn custom_prices_to_restore(
+    source: &[hyperion_types::HostingPackage],
+    target: &[hyperion_types::HostingPackage],
+) -> Vec<LostCustomPrice> {
+    source
+        .iter()
+        .filter(|s| s.price_custom && s.state.is_active())
+        .filter_map(|s| {
+            let id = s.package_id?;
+            let t = target
+                .iter()
+                .find(|t| t.package_id == Some(id) && t.state.is_active())?;
+            (!t.price_custom).then(|| LostCustomPrice {
+                package_name: s.package_name.clone(),
+                target_activation_id: t.id,
+                custom: hyperion_types::CustomPrice {
+                    price_minor: s.price_minor,
+                    price_interval: s.price_interval.clone(),
+                },
+                pretty_price: s.pretty_price(),
+            })
+        })
+        .collect()
+}
+
+/// Job-log line: the mark was put back on the target.
+pub(super) fn custom_price_restored_line(name: &str) -> String {
+    format!("care plan {name}: custom price mark restored on the target")
+}
+
+/// The warning when the mark could not be put back. Loud on purpose: the
+/// price is right today and silently wrong after the next plan re-price.
+pub(super) fn custom_price_lost_warning(name: &str, pretty: &str, target_node: &str) -> String {
+    format!(
+        "care plan {name}: WARNING — the custom price ({pretty}) was carried, but \
+         {target_node} runs an older Hyperion that cannot mark it as custom. The next price \
+         change of the plan will overwrite it. Upgrade {target_node}, then open the site's \
+         Care package card and use \"Change price\"."
+    )
+}
+
+/// Whether a `PackageSetPrice` answer put the mark back.
+pub(super) fn custom_price_restored(
+    resp: &Result<RpcResponse, crate::dispatcher::DispatchError>,
+) -> bool {
+    matches!(resp, Ok(RpcResponse::PackageSetPrice(a)) if a.price_custom)
+}
+
+/// A site's active care plans, read off the node that holds them.
+async fn read_activations(
+    state: &SharedState,
+    node: Option<&str>,
+    sel: HostingSelector,
+) -> Result<Vec<hyperion_types::HostingPackage>, String> {
+    match crate::dispatcher::dispatch_to_node(
+        state,
+        node,
+        Request::PackageActivations {
+            sel,
+            history: false,
+        },
+    )
+    .await
+    {
+        Ok(RpcResponse::PackageActivations(v)) => Ok(v),
+        Ok(RpcResponse::Error(e)) => Err(e.to_string()),
+        Ok(_) => Err("unexpected response".into()),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+/// Put the custom-price mark back on every plan the target dropped it from.
+/// Returns the job-log text and the warnings that must also reach the final
+/// summary. Never fails the job: the site has landed, at the right price.
+async fn restore_custom_prices(
+    state: &SharedState,
+    target_node: &str,
+    new_id: &hyperion_types::HostingId,
+    source_custom: &[hyperion_types::HostingPackage],
+) -> (String, Vec<String>) {
+    let sel = HostingSelector::Id(new_id.clone());
+    let target = match read_activations(state, Some(target_node), sel.clone()).await {
+        Ok(v) => v,
+        Err(e) => {
+            let names: Vec<&str> = source_custom
+                .iter()
+                .map(|a| a.package_name.as_str())
+                .collect();
+            let w = format!(
+                "care plans {}: WARNING — could not check on {target_node} that the custom \
+                 price is still marked ({e}). Open the site's Care package card there and \
+                 check it.",
+                names.join(", ")
+            );
+            return (format!("{w}\n"), vec![w]);
+        }
+    };
+    let mut log = String::new();
+    let mut warnings = Vec::new();
+    for lost in custom_prices_to_restore(source_custom, &target) {
+        let resp = crate::dispatcher::dispatch_to_node(
+            state,
+            Some(target_node),
+            Request::PackageSetPrice {
+                sel: sel.clone(),
+                activation_id: lost.target_activation_id,
+                custom: Some(lost.custom.clone()),
+                plan_price: None,
+            },
+        )
+        .await;
+        if custom_price_restored(&resp) {
+            log += &custom_price_restored_line(&lost.package_name);
+            log.push('\n');
+        } else {
+            let error = match &resp {
+                Ok(RpcResponse::Error(e)) => e.to_string(),
+                Ok(_) => "no custom mark in the answer".to_string(),
+                Err(e) => e.to_string(),
+            };
+            tracing::warn!(target_node, %error, "move: restoring a custom care price failed");
+            let w = custom_price_lost_warning(&lost.package_name, &lost.pretty_price, target_node);
+            log += &w;
+            log.push('\n');
+            warnings.push(w);
+        }
+    }
+    (log, warnings)
+}
+
 /// The master's copy of a bundle pulled off a worker, removed when the job
 /// is done with it — success or failure. It is a real copy (the source's own
 /// export is a hardlink of its backup), so leaving it meant a week of master
@@ -1259,6 +1408,27 @@ pub(super) async fn run_migration_job(
         )
         .await;
 
+    // ---- 0b. Custom care prices on the source ----
+    // Read now, while the source is live: after the import they are checked
+    // on the target, where an older build drops the mark without a word.
+    let source_custom: Vec<hyperion_types::HostingPackage> =
+        match read_activations(&state, source_dispatch, sel.clone()).await {
+            Ok(v) => v.into_iter().filter(|a| a.price_custom).collect(),
+            Err(e) => {
+                reporter
+                    .step(
+                        "Pre-flight: care plans",
+                        4,
+                        &format!(
+                            "could not read the source's care plans ({e}), so the custom-price \
+                             check after the import is skipped\n"
+                        ),
+                    )
+                    .await;
+                Vec::new()
+            }
+        };
+
     // ---- 1. Export bundle on source ----
     reporter
         .step(
@@ -1390,12 +1560,17 @@ pub(super) async fn run_migration_job(
     let grants_note =
         carry_access_grants(&state, bundle.source_hosting_id.as_str(), new_id.as_str()).await;
     let kv_note = carry_master_kv(&state, bundle.source_hosting_id.as_str(), new_id.as_str()).await;
+    let (care_note, care_warnings) = if source_custom.is_empty() {
+        (String::new(), Vec::new())
+    } else {
+        restore_custom_prices(&state, &target_node, &new_id, &source_custom).await
+    };
     reporter
         .step(
             "Imported on target",
             85,
             &format!(
-                "new_hosting_id={}\n{grants_note}{kv_note}{}",
+                "new_hosting_id={}\n{grants_note}{kv_note}{}{care_note}",
                 new_id.as_str(),
                 carry_report_text(&carry_report)
             ),
@@ -1440,6 +1615,10 @@ pub(super) async fn run_migration_job(
         }
     };
 
+    // Same as a failed suspend: a lost custom-price mark goes into the summary
+    // the operator reads, not only the import step's log above.
+    let care_summary: String = care_warnings.iter().map(|w| format!("{w}\n")).collect();
+
     tracing::info!(
         selector = %selector_text,
         target_node = %target_node,
@@ -1453,7 +1632,7 @@ pub(super) async fn run_migration_job(
             100,
             &format!(
                 "Move complete. New website id {} on {target_node}.\n\
-                 {original_state}\n\n\
+                 {original_state}\n{care_summary}\n\
                  Next steps to go live:\n\
                  1. Point this domain's DNS at {target_node}'s IP.\n\
                  2. On the target, re-issue the TLS certificate (SSL tab) — keys never travel.\n\
@@ -1623,5 +1802,116 @@ mod bundle_id_tests {
         assert!(!is_bundle_id("mig_../../../../etc/passwd"));
         assert!(!is_bundle_id("mig_0123456789abcdefghijklmn.p"));
         assert!(!is_bundle_id("mig_0123456789abcdefghijklmn/p"));
+    }
+}
+
+#[cfg(test)]
+mod custom_price_carry_tests {
+    use super::*;
+    use hyperion_types::{HostingPackage, PackageState};
+
+    fn plan(id: i64, package_id: i64, name: &str, custom: bool) -> HostingPackage {
+        HostingPackage {
+            id,
+            hosting_id: hyperion_types::HostingId("h1".into()),
+            package_id: Some(package_id),
+            package_name: name.into(),
+            letters_lang: String::new(),
+            check_items: String::new(),
+            report_omit: String::new(),
+            valid_from: None,
+            enforcement_started: true,
+            price_minor: Some(if custom { 50_000 } else { 99_000 }),
+            price_currency: Some("Kč".into()),
+            price_interval: Some("monthly".into()),
+            price_custom: custom,
+            next_billing_at: None,
+            state: PackageState::Active,
+            activated_at: 1,
+            cancelled_at: None,
+            prior_state_json: None,
+        }
+    }
+
+    #[test]
+    fn a_kept_mark_needs_nothing() {
+        let source = [plan(1, 7, "Care", true)];
+        let target = [plan(30, 7, "Care", true)];
+        assert!(custom_prices_to_restore(&source, &target).is_empty());
+    }
+
+    #[test]
+    fn a_lost_mark_is_put_back_with_the_source_price() {
+        let source = [plan(1, 7, "Care", true)];
+        let mut landed = plan(30, 7, "Care", false);
+        // An older target stores the amount but not the mark.
+        landed.price_minor = Some(50_000);
+        let got = custom_prices_to_restore(&source, &[landed]);
+        assert_eq!(
+            got,
+            vec![LostCustomPrice {
+                package_name: "Care".into(),
+                target_activation_id: 30,
+                custom: hyperion_types::CustomPrice {
+                    price_minor: Some(50_000),
+                    price_interval: Some("monthly".into()),
+                },
+                pretty_price: "500.00 Kč/month".into(),
+            }]
+        );
+    }
+
+    #[test]
+    fn a_plan_missing_on_the_target_says_nothing_new() {
+        let source = [plan(1, 7, "Care", true)];
+        assert!(custom_prices_to_restore(&source, &[]).is_empty());
+        // A cancelled row on the target is not the plan landing.
+        let mut gone = plan(30, 7, "Care", false);
+        gone.state = PackageState::Cancelled;
+        assert!(custom_prices_to_restore(&source, &[gone]).is_empty());
+    }
+
+    #[test]
+    fn different_plans_are_not_confused() {
+        // Two plans, same name; only plan 8 lost its mark.
+        let source = [plan(1, 7, "Care", true), plan(2, 8, "Care", true)];
+        let target = [plan(30, 7, "Care", true), plan(31, 8, "Care", false)];
+        let got = custom_prices_to_restore(&source, &target);
+        assert_eq!(got.len(), 1);
+        assert_eq!(got[0].target_activation_id, 31);
+        // A plan on the plan's price at the source is never "lost".
+        let source = [plan(1, 7, "Care", false)];
+        let target = [plan(30, 7, "Care", false)];
+        assert!(custom_prices_to_restore(&source, &target).is_empty());
+    }
+
+    #[test]
+    fn the_messages_name_the_plan_price_and_node() {
+        assert_eq!(
+            custom_price_restored_line("Care"),
+            "care plan Care: custom price mark restored on the target"
+        );
+        assert_eq!(
+            custom_price_lost_warning("Care", "500.00 Kč/month", "w2"),
+            "care plan Care: WARNING — the custom price (500.00 Kč/month) was carried, but w2 \
+             runs an older Hyperion that cannot mark it as custom. The next price change of the \
+             plan will overwrite it. Upgrade w2, then open the site's Care package card and use \
+             \"Change price\"."
+        );
+    }
+
+    #[test]
+    fn only_an_answer_with_the_mark_counts_as_restored() {
+        assert!(custom_price_restored(&Ok(RpcResponse::PackageSetPrice(
+            plan(30, 7, "Care", true)
+        ))));
+        assert!(!custom_price_restored(&Ok(RpcResponse::PackageSetPrice(
+            plan(30, 7, "Care", false)
+        ))));
+        assert!(!custom_price_restored(&Ok(RpcResponse::Error(
+            hyperion_rpc::RpcError::Validation {
+                message: "unknown variant `package_set_price`".into(),
+            }
+        ))));
     }
 }

@@ -1994,6 +1994,110 @@ async fn set_price_same_interval_starts_a_missing_clock() {
     assert_eq!(got.next_billing_at, Some(start + month), "clock computed");
 }
 
+/// An activation with no currency of its own takes the plan's from
+/// `plan_price` and stores it; one with a currency keeps it whatever the plan
+/// now says; with neither the price is refused.
+#[tokio::test]
+async fn set_price_takes_the_plans_currency_only_when_the_row_has_none() {
+    let pool = open_memory().await.expect("open");
+    let s = svc(pool.clone(), package_mocks());
+    let detail = hosting_for_packages(&s, "mena.cz").await;
+    let sel = HostingSelector::Id(detail.id.clone());
+    let activate = |currency: Option<&str>| hyperion_state::packages::NewActivation {
+        report_omit: String::new(),
+        valid_from: None,
+        enforcement_started: true,
+        hosting_id: detail.id.clone(),
+        package_id: 42,
+        package_name: "Péče".into(),
+        letters_lang: "cs".into(),
+        check_items: String::new(),
+        price_minor: Some(99_000),
+        price_currency: currency.map(str::to_string),
+        price_interval: Some("monthly".into()),
+        price_custom: false,
+        features: PackageFeatures::default(),
+        next_billing_at: None,
+        prior_state_json: None,
+    };
+    let plan = |currency: Option<&str>| hyperion_types::PlanPrice {
+        price_minor: Some(99_000),
+        price_currency: currency.map(str::to_string),
+        price_interval: Some("monthly".into()),
+    };
+
+    // No currency on the row, the plan has one: stored with the custom price.
+    let id = hyperion_state::packages::activate(&pool, &activate(None), 0)
+        .await
+        .expect("activate");
+    let got = s
+        .package_set_price(
+            sel.clone(),
+            id,
+            Some(custom(50_000, "monthly")),
+            Some(plan(Some(" CZK "))),
+        )
+        .await
+        .expect("set price with the plan's currency");
+    assert!(got.price_custom);
+    assert_eq!(got.price_minor, Some(50_000));
+    let row = hyperion_state::packages::get_activation(&pool, id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(row.price_currency.as_deref(), Some("CZK"), "now on the row");
+    s.package_cancel(sel.clone(), id).await.expect("cancel");
+
+    // The row's own currency wins over whatever the plan says now.
+    let id = hyperion_state::packages::activate(&pool, &activate(Some("Kč")), 0)
+        .await
+        .expect("activate");
+    let got = s
+        .package_set_price(
+            sel.clone(),
+            id,
+            Some(custom(50_000, "monthly")),
+            Some(plan(Some("EUR"))),
+        )
+        .await
+        .expect("set price");
+    assert_eq!(got.price_currency.as_deref(), Some("Kč"));
+    s.package_cancel(sel.clone(), id).await.expect("cancel");
+
+    // No currency anywhere: refused, nothing moves.
+    let id = hyperion_state::packages::activate(&pool, &activate(None), 0)
+        .await
+        .expect("activate");
+    let err = s
+        .package_set_price(
+            sel.clone(),
+            id,
+            Some(custom(50_000, "monthly")),
+            Some(plan(None)),
+        )
+        .await
+        .expect_err("no currency anywhere");
+    assert!(
+        matches!(&err, RpcError::Validation { message } if message == NO_CURRENCY),
+        "{err}"
+    );
+    let err = s
+        .package_set_price(sel, id, Some(custom(50_000, "monthly")), None)
+        .await
+        .expect_err("no currency, no plan price");
+    assert!(
+        matches!(&err, RpcError::Validation { message } if message == NO_CURRENCY),
+        "{err}"
+    );
+    let row = hyperion_state::packages::get_activation(&pool, id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(row.price_minor, Some(99_000));
+    assert!(!row.price_custom);
+    assert!(row.price_currency.is_none());
+}
+
 /// The audit says which currency the price was in, before and after.
 #[tokio::test]
 async fn set_price_audit_carries_the_currency() {

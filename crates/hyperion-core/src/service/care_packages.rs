@@ -1027,7 +1027,8 @@ impl<A: AdapterPort + 'static> HostingService<A> {
     /// Give one activation a price of its own, or put it back on the plan's.
     ///
     /// `custom = Some(_)` sets the amount and interval; the currency stays the
-    /// one the site was sold in, and all three must be there (`require_billable`). `custom = None` returns to the plan's price,
+    /// one the site was sold in (the plan's, from `plan_price`, when the row
+    /// has none), and all three must be there (`require_billable`). `custom = None` returns to the plan's price,
     /// taken from `plan_price` — the master resolves it, because a worker has
     /// no definitions. Without it the node reads its own definitions table,
     /// which is right only on the master.
@@ -1066,8 +1067,17 @@ impl<A: AdapterPort + 'static> HostingService<A> {
         let (price_minor, price_currency, price_interval, is_custom) = match custom {
             Some(c) => {
                 let (m, iv) = normalise_price(c.price_minor, c.price_interval)?;
-                require_billable(m, iv.as_deref(), row.price_currency.as_deref())?;
-                (m, row.price_currency.clone(), iv, true)
+                // An older activation may carry no currency of its own while
+                // its plan now has one: take the plan's and store it. The
+                // row's own always wins, so no caller can change a currency
+                // the site was already sold in.
+                let currency = normalise_currency(row.price_currency.clone()).or_else(|| {
+                    plan_price
+                        .as_ref()
+                        .and_then(|p| normalise_currency(p.price_currency.clone()))
+                });
+                require_billable(m, iv.as_deref(), currency.as_deref())?;
+                (m, currency, iv, true)
             }
             None => {
                 let plan = match plan_price {
