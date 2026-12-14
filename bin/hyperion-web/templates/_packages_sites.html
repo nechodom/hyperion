@@ -20,7 +20,7 @@ This list is not complete: {{ unreachable|join(", ") }} did not answer.
 <div class="group">
   <div class="ghead">
     {{ period_label }} checks
-    {% if !rows.is_empty() %}<span class="ghead-note">{{ complete }} of {{ rows.len() }} website{% if rows.len() != 1 %}s{% endif %} done</span>{% endif %}
+    {% if !rows.is_empty() %}<span class="ghead-note">{{ complete }} of {{ rows.len() }} website{% if rows.len() != 1 %}s{% endif %} checked</span>{% endif %}
   </div>
   {% if rows.is_empty() %}
     <div class="item text-soft">

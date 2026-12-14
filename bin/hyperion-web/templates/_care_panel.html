@@ -49,7 +49,7 @@
       </span>
       <span class="dash-list-meta">
         {% if r.prev_outstanding > 0 %}<span class="pill err" title="Last month closed with work outstanding">Last month unfinished</span>{% endif %}
-        {% if r.complete %}<span class="dot ok"></span>Ready
+        {% if r.complete %}<span class="dot ok"></span>Done
         {% else %}<span class="dot warn"></span>{{ r.total - r.done }} check{% if r.total - r.done != 1 %}s{% endif %} left{% endif %}
       </span>
     </a>
